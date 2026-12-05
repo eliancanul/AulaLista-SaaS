@@ -72,7 +72,11 @@ export type UiIconName =
   | "folder"
   | "document"
   | "chat"
-  | "users";
+  | "users"
+  | "notebook"
+  | "clipboard"
+  | "calendar"
+  | "calendar-check";
 
 export function UiIcon({
   name,
@@ -293,6 +297,38 @@ export function UiIcon({
           <circle cx="10" cy="8.5" r="3.5" />
           <path d="M20 20v-1.5a3 3 0 0 0-2.2-2.9" />
           <path d="M15.2 5.2a3.5 3.5 0 0 1 0 6.6" />
+        </svg>
+      );
+    case "notebook":
+      return (
+        <svg {...shared}>
+          <path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v14a1.5 1.5 0 0 1-1.5 1.5h-11Z" />
+          <path d="M6.5 3.5v17" />
+          <path d="M4.5 8h4M4.5 12h4M4.5 16h4" />
+          <path d="M11 8.5h5" />
+        </svg>
+      );
+    case "clipboard":
+      return (
+        <svg {...shared}>
+          <path d="M9 4.5H7A1.5 1.5 0 0 0 5.5 6v13A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 17 4.5h-2" />
+          <rect x="9" y="3" width="6" height="3" rx="1" />
+          <path d="m9 13 2 2 4-4" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg {...shared}>
+          <rect x="4" y="5" width="16" height="15.5" rx="2" />
+          <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+        </svg>
+      );
+    case "calendar-check":
+      return (
+        <svg {...shared}>
+          <rect x="4" y="5" width="16" height="15.5" rx="2" />
+          <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+          <path d="m9.5 15 1.8 1.8 3.5-3.6" />
         </svg>
       );
   }

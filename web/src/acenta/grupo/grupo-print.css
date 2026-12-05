@@ -1,0 +1,35 @@
+/* Entrega del mes en papel Carta. Se inyecta junto con tokens.css en el iframe de impresión. */
+@page { size: letter portrait; margin: 0.5in; }
+html, body { margin: 0; padding: 0; background: var(--ac-surface); color: var(--ac-ink); font: 9.5pt/1.35 var(--ac-font-sans); }
+* { box-sizing: border-box; }
+.gp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gp-doc-cover { border-bottom: 1px solid var(--ac-border-ink); padding-bottom: 8pt; margin-bottom: 4pt; }
+.gp-doc-cover h1 { font: 400 22pt var(--ac-font-serif); margin: 4pt 0; }
+.gp-doc-cover p { margin: 0; color: var(--ac-ink-secondary); }
+.gp-doc-section { break-before: page; page-break-before: always; }
+.gp-doc-section.is-attendance { break-before: auto; page-break-before: auto; margin-top: 12pt; }
+.gp-doc-head p { margin: 0; color: var(--ac-ink-secondary); font-size: 8.5pt; }
+.gp-doc-head h2 { font: 400 16pt var(--ac-font-serif); margin: 2pt 0 8pt; break-after: avoid; }
+.gp-doc-block h3 { font-size: 10pt; margin: 10pt 0 4pt; break-after: avoid; }
+/* Una semana de anexos por hoja para que la tabla quepa completa. */
+.gp-doc-week + .gp-doc-week { break-before: page; page-break-before: always; }
+.gp-table { width: 100%; border-collapse: collapse; }
+.gp-table th, .gp-table td { border: 0.5pt solid var(--ac-border); padding: 2pt 4pt; text-align: left; vertical-align: top; }
+.gp-table thead th { background: var(--ac-canvas-subtle); font-size: 8pt; }
+.gp-table thead { display: table-header-group; }
+.gp-table tr { break-inside: avoid; }
+.gp-table tfoot td, .gp-table tfoot th { font-weight: 600; }
+.gp-n { width: 20pt; text-align: right !important; color: var(--ac-ink-secondary); }
+.gp-c { text-align: center !important; }
+.gp-doc-day { display: block; }
+.gp-doc-annex { display: block; font-weight: 400; font-size: 7pt; }
+.gp-annex-table td.gp-c { font-weight: 600; }
+.gp-mark.is-notDone { color: var(--ac-danger-ink); }
+.gp-mark.is-absent, .gp-mark.is-pending { color: var(--ac-ink-muted); font-weight: 400; }
+.gp-score { font-weight: 600; }
+.gp-score.is-low { color: var(--ac-danger-ink); }
+.gp-score.is-pending { color: var(--ac-ink-muted); }
+.gp-doc-list { padding-left: 14pt; }
+.gp-doc-list li { margin-bottom: 6pt; }
+.gp-doc-list a { color: var(--ac-ink); overflow-wrap: anywhere; }
+.gp-doc-legend, .gp-doc-empty { color: var(--ac-ink-secondary); }

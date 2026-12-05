@@ -10,6 +10,7 @@ import React, {
 import {
   AcentaController,
   isPanelView,
+  isGroupView,
   type PanelView,
   editableResource,
   type EditorState,
@@ -37,6 +38,7 @@ import { SupportPanel } from "./SupportPanel";
 import { AccountView } from "./AccountView";
 import { DocumentsView } from "./DocumentsView";
 import { BillingView } from "./BillingView";
+import type { GroupPrototype } from "./grupo";
 import {
   collectDebugBundle,
   installDebugTelemetry,
@@ -52,12 +54,13 @@ export function AccessView() {
   useEffect(() => { void auth.start(); }, [auth]);
   return <AuthAccessView auth={auth} />;
 }
-function AccountLinks() {
+function AccountLinks({ hidePlan = false }: { hidePlan?: boolean }) {
+  // El prototipo «Mi grupo» oculta plan y uso por ahora; BillingView y su API siguen intactos.
   return (
     <nav className="account-links" aria-label="Cuenta">
-      <span>Mi plan</span>
+      {!hidePlan && <span>Mi plan</span>}
       <span>Avisos</span>
-      <span>Uso</span>
+      {!hidePlan && <span>Uso</span>}
       <span>Mi cuenta</span>
     </nav>
   );
@@ -406,14 +409,16 @@ function Editor({
   );
 }
 export function AcentaApp({
-  controller, onLogout,
+  controller, onLogout, grupo,
 }: {
   controller: AcentaController | null;
   onLogout?: () => void;
+  /** Prototipo «Mi grupo»: solo lo pasa su harness de pruebas. */
+  grupo?: GroupPrototype;
 }) {
-  return controller ? <Workspace controller={controller} onLogout={onLogout} /> : <AccessView />;
+  return controller ? <Workspace controller={controller} onLogout={onLogout} grupo={grupo} /> : <AccessView />;
 }
-function Workspace({ controller, onLogout }: { controller: AcentaController; onLogout?: () => void }) {
+function Workspace({ controller, onLogout, grupo }: { controller: AcentaController; onLogout?: () => void; grupo?: GroupPrototype }) {
   const s = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const schoolState = useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
   const analytic = useSyncExternalStore(controller.analytic.subscribe, controller.analytic.snapshot);
@@ -453,7 +458,7 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
   const [expanded, setExpanded] = useState(
     () =>
       typeof window !== "undefined" &&
-      Boolean(onLogout) &&
+      Boolean(onLogout || grupo) &&
       window.innerWidth > 800,
   );
   const activeSchool = controller.schools.getActiveSchool();
@@ -762,6 +767,54 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
             <UiIcon name="home" size={17} />
             {expanded && <span>Inicio</span>}
           </button>
+          {grupo ? <>
+            {expanded && (
+              <button
+                type="button"
+                aria-label={`Mi grupo · ${grupo.groupName}`}
+                className={`sidebar-nav-item${isGroupView(s.view) && s.view.startsWith("grupo-") ? " is-parent-selected" : ""}`}
+                onClick={() => controller.navigate("grupo-bitacora")}
+              >
+                <UiIcon name="users" size={17} />
+                <span>Mi grupo · {grupo.groupName}</span>
+              </button>
+            )}
+            {([
+              ["grupo-bitacora", "Bitácora", "notebook"],
+              ["grupo-alumnos", "Alumnos", "users"],
+              ["grupo-ciclo", "Ciclo escolar", "calendar"],
+            ] as const).map(([view, label, icon]) => (
+              <button
+                key={view}
+                type="button"
+                aria-label={label}
+                aria-current={s.view === view ? "page" : undefined}
+                title={expanded ? undefined : `Mi grupo · ${label}`}
+                className={`sidebar-nav-item sidebar-nav-sub${s.view === view ? " selected" : ""}`}
+                onClick={() => controller.navigate(view)}
+              >
+                {!expanded && <UiIcon name={icon} size={17} />}
+                {expanded && <span>{label}</span>}
+              </button>
+            ))}
+            {([
+              ["evaluar", "Evaluar", "clipboard"],
+              ["entrega", "Entrega del mes", "calendar-check"],
+            ] as const).map(([view, label, icon]) => (
+              <button
+                key={view}
+                type="button"
+                aria-label={label}
+                aria-current={s.view === view ? "page" : undefined}
+                title={expanded ? undefined : label}
+                className={`sidebar-nav-item${s.view === view ? " selected" : ""}`}
+                onClick={() => controller.navigate(view)}
+              >
+                <UiIcon name={icon} size={17} />
+                {expanded && <span>{label}</span>}
+              </button>
+            ))}
+          </> : <>
           <button
             type="button"
             aria-label="Anexos"
@@ -799,6 +852,7 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
               />
             )}
           </button>
+          </>}
         </div>
         <div className="rail-divider" role="separator" />
         <div className="sidebar-nav-group is-secondary">
@@ -841,7 +895,7 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
             <UiIcon name="chat" size={17} />
             {expanded && <span>Soporte</span>}
           </button>
-          <button
+          {!grupo && <button
             type="button"
             aria-label="Plan y uso"
             title={expanded ? undefined : "Plan y uso"}
@@ -850,7 +904,7 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
           >
             <UiIcon name="clock" size={17} />
             {expanded && <span>Plan y uso</span>}
-          </button>
+          </button>}
           <button
             type="button"
             aria-label="Mi cuenta"
@@ -883,14 +937,14 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
         className={
           conversational
             ? "conversation-main"
-            : s.view === "annexes" || s.view === "documents" || s.view === "printer" || s.view === "billing" || s.view === "account"
+            : s.view === "annexes" || s.view === "documents" || s.view === "printer" || s.view === "billing" || s.view === "account" || isGroupView(s.view)
               ? "studio-main"
               : s.view === "example"
                 ? "home-main"
                 : "content-main"
         }
       >
-        {!conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
+        {!conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && !isGroupView(s.view) && <AccountLinks hidePlan={Boolean(grupo)} />}
         {conversational ? <Chat controller={controller} panelView={panelView}
           onContext={() => openPanel("chat-context")} onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
           panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
@@ -919,7 +973,7 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
                 />
                 <button className="text-action" onClick={actionExample}>Ajustar planeación · ejemplo</button>
               </>}
-          </WorkspacePanel>} /> : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
+          </WorkspacePanel>} /> : isGroupView(s.view) && grupo ? <grupo.Screen view={s.view} navigate={(view) => controller.navigate(view)} /> : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
               <Logo />
