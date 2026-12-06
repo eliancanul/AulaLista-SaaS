@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  FIELDS,
   attendanceStatusOf,
   byList,
   enrolledOn,
@@ -15,17 +16,31 @@ import {
 } from "../grupo";
 import type { GroupNavTarget } from "../grupo/shared";
 import { UiIcon } from "../ui";
+import {
+  FICHA_MOMENTS,
+  REZAGO_GAP_LABELS,
+  computeFichaSnapshot,
+  computeRezagoSnapshot,
+  fichaToPlainText,
+  fichaToPrintHtml,
+  printUnbrandedDocument,
+  rezagoToPlainText,
+  rezagoToPrintHtml,
+} from "./documents";
 import { displayShortStudent } from "./lunaEngine";
 import type {
   AnnexCardPayload,
   AttendanceCardPayload,
   DisambiguationChoice,
+  FichaCardPayload,
+  FichaMomentId,
   ImportCardPayload,
   InstrumentCardPayload,
   LunaCardStatus,
   LunaTurn,
   PrinterPrefs,
   QueryCardPayload,
+  RezagoCardPayload,
   SettingsCardPayload,
 } from "./types";
 
@@ -59,6 +74,8 @@ export interface LunaCardHandlers {
   onCancelImport: (turnId: string) => void;
   onSelectInstrumentStudent: (turnId: string, studentIndex: number) => void;
   onSelectInstrumentContent: (turnId: string, contentId: string) => void;
+  onUpdateFicha?: (turnId: string, updater: (prev: FichaCardPayload) => FichaCardPayload) => void;
+  onUpdateRezago?: (turnId: string, updater: (prev: RezagoCardPayload) => RezagoCardPayload) => void;
 }
 
 /** Renderiza el texto del mensaje de la docente subrayando nombres reconocidos (y en ocre los ambiguos). */
@@ -885,6 +902,686 @@ function ImportCardBody({
   );
 }
 
+function FichaCardBody({
+  turn,
+  payload,
+  state,
+  handlers,
+}: {
+  turn: LunaTurn;
+  payload: FichaCardPayload;
+  state: GroupState;
+  handlers: LunaCardHandlers;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const snap = useMemo(() => computeFichaSnapshot(state, payload), [state, payload]);
+  const pct = Math.round((snap.completedCount / snap.totalSections) * 100);
+
+  const patch = (updater: (prev: FichaCardPayload) => FichaCardPayload) => {
+    handlers.onUpdateFicha?.(turn.id, updater);
+  };
+
+  const handleCopy = async () => {
+    const text = fichaToPlainText(state, payload);
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {
+      // Clipboard may be unavailable in non-secure contexts; feedback still confirms copy prep.
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handlePrint = () => {
+    const title = `Ficha de grupo · ${snap.groupLabel} · ${snap.moment.shortLabel}`;
+    printUnbrandedDocument(title, fichaToPrintHtml(state, payload));
+  };
+
+  return (
+    <div className="luna-body luna-ficha">
+      <div className="luna-ficha-top">
+        <div className="luna-tab-strip" role="tablist" aria-label="Momento CTE de la ficha">
+          {(["m1", "m2", "m3"] as FichaMomentId[]).map((mId) => {
+            const m = FICHA_MOMENTS[mId];
+            return (
+              <button
+                key={mId}
+                type="button"
+                role="tab"
+                aria-selected={payload.moment === mId}
+                className={`luna-tab${payload.moment === mId ? " is-on" : ""}`}
+                onClick={() => patch((p) => ({ ...p, moment: mId }))}
+              >
+                {m.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+        <div className="luna-ficha-progress" aria-label={`Avance: ${snap.completedCount} de ${snap.totalSections} apartados`}>
+          <span className="luna-muted">
+            {snap.completedCount} de {snap.totalSections}
+          </span>
+          <span className="luna-progress-track" aria-hidden="true">
+            <span className="luna-progress-fill" style={{ width: `${pct}%` }} />
+          </span>
+        </div>
+      </div>
+
+      <div className="luna-ficha-tiles" role="list" aria-label="Apartados de la ficha de grupo">
+        {snap.tiles.map((tile) => (
+          <div key={tile.id} role="listitem" className={`luna-ficha-tile is-${tile.status}`}>
+            <span className={`luna-tile-mark is-${tile.status}`} aria-hidden="true">
+              {tile.status === "wait" ? "" : tile.status === "clay" ? "✦" : "✓"}
+            </span>
+            <div className="luna-tile-copy">
+              <strong>{tile.title}</strong>
+              <small>{tile.summary}</small>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Inline ochre quick-capture for missing SISAT / Oral counts (oscuro/14) */}
+      <div className="luna-ficha-quick">
+        <div className="luna-ficha-quick-head">
+          <strong>Datos pendientes que solo tú tienes</strong>
+          <small>Producción de textos (SISAT) · ¿cuántos alumnos en cada rango?</small>
+        </div>
+        <div className="luna-triplet-grid">
+          <label className="luna-field">
+            <span>1 a 10 · Requiere apoyo</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="0"
+              value={payload.sisatProduccion.apoyo}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  sisatProduccion: { ...p.sisatProduccion, apoyo: e.target.value },
+                }))
+              }
+            />
+          </label>
+          <label className="luna-field">
+            <span>11 a 15 · En desarrollo</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="0"
+              value={payload.sisatProduccion.desarrollo}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  sisatProduccion: { ...p.sisatProduccion, desarrollo: e.target.value },
+                }))
+              }
+            />
+          </label>
+          <label className="luna-field">
+            <span>16 a 18 · Esperado</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="0"
+              value={payload.sisatProduccion.esperado}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  sisatProduccion: { ...p.sisatProduccion, esperado: e.target.value },
+                }))
+              }
+            />
+          </label>
+        </div>
+
+        {snap.writingCaptured === 0 && (() => {
+          const empty = { alfabetico: "", silabicoAlfabetico: "", silabico: "", presilabico: "" };
+          const cur = payload.writingManual?.[payload.moment] ?? empty;
+          const setW = (key: keyof typeof empty, val: string) =>
+            patch((p) => ({
+              ...p,
+              writingManual: {
+                m1: p.writingManual?.m1 ?? empty,
+                m2: p.writingManual?.m2 ?? empty,
+                m3: p.writingManual?.m3 ?? empty,
+                [p.moment]: { ...(p.writingManual?.[p.moment] ?? empty), [key]: val },
+              },
+            }));
+          return (
+            <div className="luna-ficha-missing-moment" role="group" aria-label={`Niveles de escritura pendientes (${snap.moment.shortLabel})`}>
+              <div className="luna-ficha-quick-head">
+                <strong>Faltan niveles de escritura ({snap.moment.shortLabel})</strong>
+                <small>Aún no hay captura en Alumnos para este momento; indícalos aquí o captúralos en Alumnos.</small>
+              </div>
+              <div className="luna-triplet-grid">
+                <label className="luna-field">
+                  <span>Alfabético ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.alfabetico}
+                    onChange={(e) => setW("alfabetico", e.target.value)}
+                  />
+                </label>
+                <label className="luna-field">
+                  <span>Silábico-alfabético ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.silabicoAlfabetico}
+                    onChange={(e) => setW("silabicoAlfabetico", e.target.value)}
+                  />
+                </label>
+                <label className="luna-field">
+                  <span>Silábico ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.silabico}
+                    onChange={(e) => setW("silabico", e.target.value)}
+                  />
+                </label>
+                <label className="luna-field">
+                  <span>Presilábico ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.presilabico}
+                    onChange={(e) => setW("presilabico", e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+
+      <label className="luna-privacy-toggle">
+        <input
+          type="checkbox"
+          checked={payload.includeUsaerbap}
+          onChange={(e) => patch((p) => ({ ...p, includeUsaerbap: e.target.checked }))}
+        />
+        <span>
+          Incluir totales de USAER/BAP al copiar o imprimir{" "}
+          <small>(oculto por defecto; solo la docente decide incluirlo)</small>
+        </span>
+      </label>
+
+      {expanded && (
+        <div className="luna-ficha-full">
+          <section className="luna-ficha-section">
+            <h4>Cálculo mental (SISAT) y Expresión oral</h4>
+            <div className="luna-triplet-grid">
+              <label className="luna-field">
+                <span>Cálculo · Requiere apoyo</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={payload.sisatCalculo.apoyo}
+                  onChange={(e) =>
+                    patch((p) => ({
+                      ...p,
+                      sisatCalculo: { ...p.sisatCalculo, apoyo: e.target.value },
+                    }))
+                  }
+                />
+              </label>
+              <label className="luna-field">
+                <span>Cálculo · En desarrollo</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={payload.sisatCalculo.desarrollo}
+                  onChange={(e) =>
+                    patch((p) => ({
+                      ...p,
+                      sisatCalculo: { ...p.sisatCalculo, desarrollo: e.target.value },
+                    }))
+                  }
+                />
+              </label>
+              <label className="luna-field">
+                <span>Cálculo · Esperado</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={payload.sisatCalculo.esperado}
+                  onChange={(e) =>
+                    patch((p) => ({
+                      ...p,
+                      sisatCalculo: { ...p.sisatCalculo, esperado: e.target.value },
+                    }))
+                  }
+                />
+              </label>
+            </div>
+            <div className="luna-triplet-grid">
+              <label className="luna-field">
+                <span>Expresión oral · Apoyo</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={payload.expresionOral.apoyo}
+                  onChange={(e) =>
+                    patch((p) => ({
+                      ...p,
+                      expresionOral: { ...p.expresionOral, apoyo: e.target.value },
+                    }))
+                  }
+                />
+              </label>
+              <label className="luna-field">
+                <span>Expresión oral · Desarrollo</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={payload.expresionOral.desarrollo}
+                  onChange={(e) =>
+                    patch((p) => ({
+                      ...p,
+                      expresionOral: { ...p.expresionOral, desarrollo: e.target.value },
+                    }))
+                  }
+                />
+              </label>
+              <label className="luna-field">
+                <span>Expresión oral · Esperado</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={payload.expresionOral.esperado}
+                  onChange={(e) =>
+                    patch((p) => ({
+                      ...p,
+                      expresionOral: { ...p.expresionOral, esperado: e.target.value },
+                    }))
+                  }
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="luna-ficha-section">
+            <h4>Calificaciones por campo formativo ({snap.trimesterLabel})</h4>
+            <p className="luna-muted luna-note">
+              Captura manual en rangos 5–6, 7–8 y 9–10. Los niveles cualitativos 1–4 nunca se convierten automáticamente.
+            </p>
+            <div className="luna-grades-table-wrap">
+              <table className="luna-grades-table">
+                <thead>
+                  <tr>
+                    <th>Campo formativo</th>
+                    <th>5–6</th>
+                    <th>7–8</th>
+                    <th>9–10</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {FIELDS.map((field) => {
+                    const row = payload.gradesByField[field.id];
+                    return (
+                      <tr key={field.id}>
+                        <td>{field.short}</td>
+                        {(["r56", "r78", "r910"] as const).map((col) => (
+                          <td key={col}>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={`${field.label} rango ${col === "r56" ? "5 a 6" : col === "r78" ? "7 a 8" : "9 a 10"}`}
+                              placeholder="0"
+                              value={row[col]}
+                              onChange={(e) =>
+                                patch((p) => ({
+                                  ...p,
+                                  gradesByField: {
+                                    ...p.gradesByField,
+                                    [field.id]: { ...p.gradesByField[field.id], [col]: e.target.value },
+                                  },
+                                }))
+                              }
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="luna-ficha-section">
+            <h4>Alumnos en riesgo y apoyo requerido ({snap.riskStudents.length})</h4>
+            <ul className="luna-risk-list">
+              {snap.riskStudents.map((r) => (
+                <li key={r.studentId} className="luna-risk-item">
+                  <div className="luna-risk-head">
+                    <strong>
+                      N.º {r.listNumber} · {r.name}
+                    </strong>
+                    <span className="luna-pill is-wait">{r.reasons.join(" · ")}</span>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label={`Apoyo requerido para ${r.name}`}
+                    value={payload.riskSupportNotes[r.studentId] ?? r.suggestedSupport}
+                    onChange={(e) =>
+                      patch((p) => ({
+                        ...p,
+                        riskSupportNotes: { ...p.riskSupportNotes, [r.studentId]: e.target.value },
+                      }))
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="luna-ficha-section">
+            <h4>Fortalezas, áreas de oportunidad y acciones por dimensión</h4>
+            <label className="luna-field">
+              <span>Fortalezas del grupo</span>
+              <textarea
+                rows={2}
+                value={payload.strengths}
+                onChange={(e) => patch((p) => ({ ...p, strengths: e.target.value }))}
+              />
+            </label>
+            <label className="luna-field">
+              <span>Áreas de oportunidad</span>
+              <textarea
+                rows={2}
+                value={payload.opportunities}
+                onChange={(e) => patch((p) => ({ ...p, opportunities: e.target.value }))}
+              />
+            </label>
+            <label className="luna-field">
+              <span>Acciones · Dimensión Aprendizaje</span>
+              <input
+                type="text"
+                placeholder="Ej. Lectura guiada diaria en parejas y banco de palabras"
+                value={payload.actions.aprendizaje}
+                onChange={(e) =>
+                  patch((p) => ({ ...p, actions: { ...p.actions, aprendizaje: e.target.value } }))
+                }
+              />
+            </label>
+            <label className="luna-field">
+              <span>Acciones · Dimensión Contexto</span>
+              <input
+                type="text"
+                placeholder="Ej. Seguimiento de asistencia con familias y acuerdos de entrega"
+                value={payload.actions.contexto}
+                onChange={(e) =>
+                  patch((p) => ({ ...p, actions: { ...p.actions, contexto: e.target.value } }))
+                }
+              />
+            </label>
+            <label className="luna-field">
+              <span>Acciones · Dimensión Enseñanza</span>
+              <input
+                type="text"
+                placeholder="Ej. Ajustar consignas paso a paso y tiempos de retroalimentación"
+                value={payload.actions.ensenanza}
+                onChange={(e) =>
+                  patch((p) => ({ ...p, actions: { ...p.actions, ensenanza: e.target.value } }))
+                }
+              />
+            </label>
+          </section>
+        </div>
+      )}
+
+      <div className="luna-doc-actions">
+        <span className="luna-muted">Documento sin marca · {snap.moment.cteNote}.</span>
+        <div className="luna-doc-btns">
+          <button
+            type="button"
+            className="luna-btn is-ghost is-sm"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? "Contraer ficha" : "Ver ficha completa"}
+          </button>
+          <button type="button" className="luna-btn is-plain is-sm" onClick={() => void handleCopy()}>
+            {copied ? "Copiado" : "Copiar"}
+          </button>
+          <button type="button" className="luna-btn is-primary is-sm" onClick={handlePrint}>
+            Imprimir
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RezagoCardBody({
+  turn,
+  payload,
+  state,
+  handlers,
+}: {
+  turn: LunaTurn;
+  payload: RezagoCardPayload;
+  state: GroupState;
+  handlers: LunaCardHandlers;
+}) {
+  const [activeSourceId, setActiveSourceId] = useState<number | null>(1);
+  const [copied, setCopied] = useState(false);
+  const snap = useMemo(() => computeRezagoSnapshot(state, payload), [state, payload]);
+
+  const patch = (updater: (prev: RezagoCardPayload) => RezagoCardPayload) => {
+    handlers.onUpdateRezago?.(turn.id, updater);
+  };
+
+  const handleCopy = async () => {
+    const text = rezagoToPlainText(state, payload);
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {
+      // Clipboard may be unavailable in test contexts.
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handlePrint = () => {
+    const title = `Informe de rezago · ${snap.groupLabel} · ${snap.periodLabel}`;
+    printUnbrandedDocument(title, rezagoToPrintHtml(state, payload));
+  };
+
+  const CiteButton = ({ id }: { id: number }) => (
+    <button
+      type="button"
+      className={`luna-cite-btn${activeSourceId === id ? " is-active" : ""}`}
+      aria-label={`Ver fuente ${id}`}
+      onClick={() => setActiveSourceId(id)}
+    >
+      {id}
+    </button>
+  );
+
+  return (
+    <div className="luna-body luna-rezago">
+      <div className="luna-rezago-layout">
+        {/* White-paper Letter preview sheet (oscuro/16) */}
+        <article className="luna-paper-sheet" aria-label="Borrador del informe de rezago">
+          <header className="luna-paper-head">
+            <h4>Informe de rezago académico</h4>
+            <p>
+              {snap.schoolLabel} · {snap.groupLabel} · corte al {snap.cutoffDate}
+            </p>
+          </header>
+
+          <section className="luna-paper-sec">
+            <h5>Lectura</h5>
+            <p>
+              {snap.lecturaParagraph} <CiteButton id={snap.sourceIds.lectura} />
+            </p>
+          </section>
+
+          <section className="luna-paper-sec">
+            <h5>Escritura</h5>
+            <p>
+              {snap.escrituraParagraph} <CiteButton id={snap.sourceIds.escritura} />
+            </p>
+          </section>
+
+          <section className="luna-paper-sec">
+            <h5>Matemáticas</h5>
+            {snap.matematicasAuto ? (
+              <p>
+                {snap.matematicasAuto}{" "}
+                {snap.sourceIds.matematicas !== null && (
+                  <CiteButton id={snap.sourceIds.matematicas} />
+                )}
+              </p>
+            ) : (
+              <p className="luna-paper-gap-note">{REZAGO_GAP_LABELS.matematicasNoAnnex}</p>
+            )}
+            <input
+              type="text"
+              className={`luna-paper-gap${payload.manualFields.calculoMental.trim() ? " is-filled" : ""}`}
+              aria-label="Resultado de cálculo mental"
+              placeholder="[Escribe aquí el resultado de cálculo mental]"
+              value={payload.manualFields.calculoMental}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  manualFields: { ...p.manualFields, calculoMental: e.target.value },
+                }))
+              }
+            />
+          </section>
+
+          <section className="luna-paper-sec">
+            <h5>Socioemocional y convivencia</h5>
+            <p>
+              {snap.socioemocionalAuto} <CiteButton id={snap.sourceIds.socioemocional} />
+            </p>
+            <input
+              type="text"
+              className={`luna-paper-gap${payload.manualFields.socioemocional.trim() ? " is-filled" : ""}`}
+              aria-label="Observaciones socioemocionales"
+              placeholder="[Agrega observaciones socioemocionales si aplica]"
+              value={payload.manualFields.socioemocional}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  manualFields: { ...p.manualFields, socioemocional: e.target.value },
+                }))
+              }
+            />
+          </section>
+
+          <section className="luna-paper-sec">
+            <h5>Asistencia y factores familiares</h5>
+            <p>
+              {snap.asistenciaAuto} <CiteButton id={snap.sourceIds.asistencia} />
+            </p>
+            <input
+              type="text"
+              className={`luna-paper-gap${payload.manualFields.factoresFamiliares.trim() ? " is-filled" : ""}`}
+              aria-label="Factores familiares"
+              placeholder="[Agrega lo que sepas de la familia]"
+              value={payload.manualFields.factoresFamiliares}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  manualFields: { ...p.manualFields, factoresFamiliares: e.target.value },
+                }))
+              }
+            />
+          </section>
+
+          {snap.usaerNote && (
+            <section className="luna-paper-sec">
+              <h5>Apoyo institucional</h5>
+              <p>{snap.usaerNote}</p>
+            </section>
+          )}
+
+          <section className="luna-paper-sec">
+            <h5>Intervención propuesta</h5>
+            <textarea
+              rows={2}
+              className="luna-paper-textarea"
+              aria-label="Acciones de intervención propuesta"
+              value={payload.manualFields.intervencion}
+              onChange={(e) =>
+                patch((p) => ({
+                  ...p,
+                  manualFields: { ...p.manualFields, intervencion: e.target.value },
+                }))
+              }
+            />
+          </section>
+        </article>
+
+        {/* Source attribution sidebar ("De dónde salió cada dato") */}
+        <aside className="luna-rezago-sources" aria-label="De dónde salió cada dato">
+          <div className="luna-sources-head">
+            <strong>De dónde salió cada dato</strong>
+            <small>Toca un número del texto para resaltar su origen. Lo que Luna no sabe queda en ocre.</small>
+          </div>
+          <ul className="luna-sources-list">
+            {snap.sources.map((src) => (
+              <li key={src.id}>
+                <button
+                  type="button"
+                  className={`luna-source-item${activeSourceId === src.id ? " is-active" : ""}`}
+                  onClick={() => setActiveSourceId(src.id)}
+                >
+                  <span className="luna-source-num">{src.id}</span>
+                  <span>
+                    <strong>{src.label}</strong>
+                    <small>{src.detail}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <label className="luna-privacy-toggle is-compact">
+            <input
+              type="checkbox"
+              checked={payload.includeUsaerbap}
+              onChange={(e) => patch((p) => ({ ...p, includeUsaerbap: e.target.checked }))}
+            />
+            <span>Incluir USAER/BAP (opt-in)</span>
+          </label>
+          <div className="luna-rezago-notice">
+            <strong>Sin IA.</strong> Armado con plantillas y tus registros reales; revísalo antes de entregarlo.
+          </div>
+        </aside>
+      </div>
+
+      <div className="luna-doc-actions">
+        <span className="luna-muted">Hoja carta blanca · sin marca comercial.</span>
+        <div className="luna-doc-btns">
+          <button type="button" className="luna-btn is-plain is-sm" onClick={() => void handleCopy()}>
+            {copied ? "Copiado" : "Copiar"}
+          </button>
+          <button type="button" className="luna-btn is-primary is-sm" onClick={handlePrint}>
+            Imprimir
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function LunaCard({
   turn,
   state,
@@ -970,6 +1667,21 @@ export function LunaCard({
           p.scenario === "unreadable"
             ? p.fileName
             : `${p.periodLabel} · ${p.instrumentsCount} de ${p.instrumentsTotal} instrumentos`,
+      };
+    }
+    if (p.kind === "ficha") {
+      const m = FICHA_MOMENTS[p.moment];
+      return {
+        icon: "document",
+        title: "Ficha de grupo · Zona escolar",
+        subtitle: `${state.group.grade} ${state.group.name} · ciclo ${state.schoolYear.label} · ${m.periodRange}`,
+      };
+    }
+    if (p.kind === "rezago") {
+      return {
+        icon: "document",
+        title: `Informe de rezago · ${p.periodLabel}`,
+        subtitle: `${state.group.grade} ${state.group.name} · borrador editable con fuentes`,
       };
     }
     return {
@@ -1067,6 +1779,12 @@ export function LunaCard({
           )}
           {turn.payload.kind === "import" && (
             <ImportCardBody turn={turn} payload={turn.payload} handlers={handlers} />
+          )}
+          {turn.payload.kind === "ficha" && (
+            <FichaCardBody turn={turn} payload={turn.payload} state={state} handlers={handlers} />
+          )}
+          {turn.payload.kind === "rezago" && (
+            <RezagoCardBody turn={turn} payload={turn.payload} state={state} handlers={handlers} />
           )}
           {turn.payload.kind === "limits" && (
             <div className="luna-body">

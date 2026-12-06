@@ -435,7 +435,19 @@ export function Chat({
     ? !busy
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
-  const canSubmit = Boolean(activeDraft.trim()) && (Boolean(groupRepo) || backendReady);
+  const isLocalRule = Boolean(groupRepo) && matchesLunaRule(activeDraft.trim());
+  const backendUnavailable =
+    !useAgentChat &&
+    state.availability === "unavailable" &&
+    agentState.availability === "unavailable";
+  const localFallbackAllowed =
+    Boolean(groupRepo) &&
+    backendUnavailable &&
+    !busy &&
+    !thread.pending &&
+    !thread.needsRefresh;
+
+  const canSubmit = Boolean(activeDraft.trim()) && (isLocalRule || backendReady || localFallbackAllowed);
 
   const showLegacyContextRevision = !useAgentChat && !archive && !!thread.document && thread.document.context.revision > 0;
   const showAgentContextRevision = useAgentChat && !!agentThread.channel && agentThread.channel.context_revision > 0;
@@ -480,11 +492,12 @@ export function Chat({
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
-    if (groupRepo && (matchesLunaRule(trimmed) || !backendReady)) {
+    if (groupRepo && (matchesLunaRule(trimmed) || localFallbackAllowed)) {
       runLocalPrompt(trimmed);
       setDraftValue("");
       return;
     }
+    if (!backendReady) return;
     if (useAgentChat) {
       void controller.agentChat.submit(activeTarget);
     } else {
@@ -625,6 +638,24 @@ export function Chat({
         prev.map((t) =>
           t.id === turnId && t.payload.kind === "instrument"
             ? { ...t, payload: { ...t.payload, activeContentId: contentId } }
+            : t,
+        ),
+      );
+    },
+    onUpdateFicha: (turnId, updater) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "ficha"
+            ? { ...t, status: "saved", payload: updater(t.payload) }
+            : t,
+        ),
+      );
+    },
+    onUpdateRezago: (turnId, updater) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "rezago"
+            ? { ...t, payload: updater(t.payload) }
             : t,
         ),
       );

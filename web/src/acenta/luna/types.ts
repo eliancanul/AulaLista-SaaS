@@ -1,5 +1,6 @@
 import type {
   AttendanceStatus,
+  Field,
   GroupState,
   ISODate,
   InstrumentKind,
@@ -143,6 +144,62 @@ export interface SettingsCardPayload {
   note: string;
 }
 
+export type FichaMomentId = "m1" | "m2" | "m3";
+
+export interface FichaTriplet {
+  apoyo: string;
+  desarrollo: string;
+  esperado: string;
+}
+
+export interface FichaGradeRanges {
+  r56: string;
+  r78: string;
+  r910: string;
+}
+
+export interface FichaWritingManual {
+  alfabetico: string;
+  silabicoAlfabetico: string;
+  silabico: string;
+  presilabico: string;
+}
+
+export interface FichaCardPayload {
+  kind: "ficha";
+  moment: FichaMomentId;
+  /** USAER/BAP siempre excluido por defecto; solo se incluye si la docente lo activa explícitamente. */
+  includeUsaerbap: boolean;
+  sisatProduccion: FichaTriplet;
+  sisatCalculo: FichaTriplet;
+  expresionOral: FichaTriplet;
+  /** Captura manual por momento si Alumnos aún no tiene niveles de escritura para ese momento. */
+  writingManual?: Record<FichaMomentId, FichaWritingManual>;
+  /** Calificaciones 5–10 por campo formativo en rangos 5–6, 7–8, 9–10. Nunca convertidas de 1–4. */
+  gradesByField: Record<Field, FichaGradeRanges>;
+  strengths: string;
+  opportunities: string;
+  actions: {
+    aprendizaje: string;
+    contexto: string;
+    ensenanza: string;
+  };
+  riskSupportNotes: Record<string, string>;
+}
+
+export interface RezagoCardPayload {
+  kind: "rezago";
+  periodLabel: string;
+  /** USAER/BAP siempre excluido por defecto; opt-in explícito de la docente. */
+  includeUsaerbap: boolean;
+  manualFields: {
+    calculoMental: string;
+    socioemocional: string;
+    factoresFamiliares: string;
+    intervencion: string;
+  };
+}
+
 export interface LimitsCardPayload {
   kind: "limits";
   reason: string;
@@ -156,6 +213,8 @@ export type LunaCardPayload =
   | QueryCardPayload
   | SettingsCardPayload
   | ImportCardPayload
+  | FichaCardPayload
+  | RezagoCardPayload
   | LimitsCardPayload;
 
 export interface LunaTurn {

@@ -47,7 +47,7 @@ def build_epson_pdf_message(
     msg["From"] = from_email
     msg["To"] = to_email
     # Subject is kept concise; body stays strictly empty.
-    msg["Subject"] = subject[:120] if subject else "AulaLista PDF"
+    msg["Subject"] = subject[:120] if subject else "Documento PDF"
     safe_name = (
         filename.replace("/", "_")
         .replace("\\", "_")
