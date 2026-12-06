@@ -9,11 +9,18 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import (
     DateTime,
     ForeignKey,
@@ -261,6 +268,8 @@ class GroupCreate(_Body):
     grade: str
     name: str = ""
     subjects: list[str] = Field(default_factory=list, max_length=MAX_SUBJECTS_PER_GROUP)
+    start_on: date | None = None
+    end_on: date | None = None
 
     @field_validator("grade")
     @classmethod
@@ -279,6 +288,12 @@ class GroupCreate(_Body):
         if len({n.casefold() for n in names}) != len(names):
             raise ValueError("duplicate_subject")
         return names
+
+    @model_validator(mode="after")
+    def _bounds(self):
+        if self.start_on and self.end_on and self.start_on > self.end_on:
+            raise ValueError("invalid_school_year_bounds")
+        return self
 
 
 class GroupPatch(_Body):
@@ -541,7 +556,19 @@ class SchoolGroupsService:
             row = load_school(session, scope_id, school_id, lock=True)
             if confirm != row.name:
                 raise MaterialError(422, "confirmation_required")
-            # Las FK borran en cascada grupos, materias, canales, turnos y perfiles.
+            # Purga primero cada grupo (incluyendo historial inmutable) con SECURITY DEFINER.
+            group_ids = session.scalars(
+                select(ClassGroup.id)
+                .where(
+                    ClassGroup.scope_id == scope_id, ClassGroup.school_id == school_id
+                )
+                .order_by(ClassGroup.id)
+            ).all()
+            for gid in group_ids:
+                session.execute(
+                    text("SELECT purge_group(:scope, :group)"),
+                    {"scope": scope_id, "group": gid},
+                )
             session.delete(row)
 
     # -------------------------------------------------------------- grupos
@@ -576,12 +603,17 @@ class SchoolGroupsService:
                 )
             )
             if existing is not None:
+                from aulalista_api.group_records import GroupSchoolYear
+
                 subjects = group_subjects(session, scope_id, key)
-                if (existing.school_id, existing.grade, existing.name) != (
-                    body.school_id,
-                    body.grade,
-                    body.name,
-                ) or [s.name for s in subjects] != body.subjects:
+                year = session.get(GroupSchoolYear, key)
+                year_bounds = (year.start_on, year.end_on) if year else (None, None)
+                if (
+                    (existing.school_id, existing.grade, existing.name)
+                    != (body.school_id, body.grade, body.name)
+                    or [s.name for s in subjects] != body.subjects
+                    or year_bounds != (body.start_on, body.end_on)
+                ):
                     raise MaterialError(409, "conflict")
                 return group_document(existing, subjects)
             load_school(session, scope_id, body.school_id)
@@ -599,6 +631,16 @@ class SchoolGroupsService:
             )
             session.add(group)
             _flush_or_conflict(session)
+            from aulalista_api.group_records import GroupSchoolYear
+
+            session.add(
+                GroupSchoolYear(
+                    group_id=key,
+                    scope_id=scope_id,
+                    start_on=body.start_on,
+                    end_on=body.end_on,
+                )
+            )
             session.add_all(
                 GroupSubject(
                     id=uuid4(),
@@ -633,7 +675,10 @@ class SchoolGroupsService:
             row = load_group(session, scope_id, group_id, lock=True)
             if confirm != group_label(row):
                 raise MaterialError(422, "confirmation_required")
-            session.delete(row)
+            session.execute(
+                text("SELECT purge_group(:scope, :group)"),
+                {"scope": scope_id, "group": group_id},
+            )
 
     # ------------------------------------------------------------ materias
 
