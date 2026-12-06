@@ -1,6 +1,6 @@
 # 0016 · «Mi grupo» conversacional con Luna
 
-Estado: contrato de producto y UX. Issues: #151 tarjeta base, #152 asistencia y anexos, #153 instrumentos, #154 consultas y ajustes, #155 resguardo de USAER/BAP. No hay código todavía.
+Estado: contrato de producto y UX. Issues: #151 tarjeta base, #152 asistencia y anexos, #153 instrumentos, #154 consultas y ajustes, #158 ciclo escolar, #159 datos de alumnos, #160 ficha de grupo, #161 informe de rezago; #155 resolvió el resguardo de USAER/BAP. No hay código todavía.
 Mockups: [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14 pantallas) y [pantallas «Barro»](mockups/rediseno-acenta/barro/oscuro/). Todos los datos son ficticios.
 Lenguaje visual: [0017](0017-rediseno-barro.md). Prototipo base: PR #148 (`proto/mi-grupo`).
 
