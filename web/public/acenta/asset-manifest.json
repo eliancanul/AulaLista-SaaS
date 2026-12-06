@@ -92,14 +92,6 @@
     "tables": 19
   },
   {
-    "path": "foto-aprobada-recorte.png",
-    "bytes": 765008,
-    "sha256": "f2d58f4b902c989335dac9497f6b38aca1fbd36c0a36db0964cc5d334737c989",
-    "mime": "image/png",
-    "width": 784,
-    "height": 769
-  },
-  {
     "path": "google-g-oficial.svg",
     "bytes": 10463,
     "sha256": "120ab6d85f85b1b4934bb0bf2a55b3dc56f11d1942c45e6aca026be02351ef06",

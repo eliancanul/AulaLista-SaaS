@@ -163,9 +163,6 @@ textarea {
 .field-hint {
   font-size: 16px;
 }
-.small-text {
-  font-size: 14px;
-}
 .text-action {
   background: transparent;
   border: 0;
@@ -309,132 +306,6 @@ textarea {
   border-color: var(--ac-ochre-border);
   border-left-color: var(--ac-ochre-dot);
   color: var(--ac-ochre-ink);
-}
-/* Access: live Figma 97:226, including its human-edited 96px heading. */
-.access {
-  min-height: 100dvh;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.access-left {
-  position: relative;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--ac-canvas);
-}
-.access-brand {
-  position: absolute;
-  left: 64px;
-  top: 48px;
-}
-.access-selector {
-  width: 420px;
-  max-width: calc(100% - 64px);
-  /* Keep Figma’s y=360 at 960px; give shorter windows their space back. */
-  margin: clamp(128px, calc(100dvh - 600px), 360px) auto 32px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 24px;
-}
-.access-selector h1 {
-  font-size: 96px;
-  line-height: 1.25;
-}
-.google {
-  border-radius: 4px;
-  border-color: #747775;
-  width: 100%;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  font:
-    500 14px Arial,
-    sans-serif;
-}
-.access-form {
-  width: 420px;
-  max-width: calc(100% - 64px);
-  margin: 164px auto 32px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 24px;
-}
-.access-form h1 {
-  font-size: 38px;
-  line-height: 1.25;
-}
-.access-form form {
-  width: 100%;
-}
-.access-form label {
-  display: block;
-  font-size: 16px;
-  margin-bottom: 8px;
-}
-.access-form input[type="email"] {
-  width: 100%;
-  height: 52px;
-  border-radius: 8px;
-}
-.access-form .field-hint,
-.access-form .validation {
-  font-size: 14px;
-  margin-top: 8px;
-}
-.validation {
-  color: var(--action);
-}
-.wide {
-  width: 100%;
-  margin-top: 24px;
-}
-.access-form .marketing {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
-  margin: 32px 0 0;
-}
-.marketing input {
-  margin: 0;
-  accent-color: var(--action);
-  width: 18px;
-  height: 18px;
-}
-.access-legal {
-  margin: auto auto 62px;
-  flex-shrink: 0;
-  width: 420px;
-  max-width: calc(100% - 64px);
-  display: flex;
-  gap: 16px;
-}
-.access-legal button {
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--action);
-  font-size: 14px;
-  padding: 0;
-  text-align: left;
-}
-.access-photo {
-  position: relative;
-  background: var(--selection);
-}
-.access-photo img {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 51% center;
 }
 .workspace {
   display: flex;
@@ -1514,9 +1385,6 @@ dialog::backdrop {
   .composer-controls .send {
     margin-left: auto;
   }
-  .access-selector h1 {
-    font-size: clamp(48px, 6.65vw, 96px);
-  }
   .editor-header,
   .preview-column,
   .elements-column {
@@ -1645,31 +1513,6 @@ dialog::backdrop {
   .tool-tabs {
     flex-wrap: wrap;
     gap: 0;
-  }
-  .access {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .access-left {
-    min-height: 100dvh;
-  }
-  .access-photo {
-    display: none;
-  }
-  .access-brand {
-    left: 32px;
-    top: 32px;
-  }
-  .access-selector {
-    margin-top: clamp(180px, 35dvh, 320px);
-  }
-  .access-selector h1 {
-    font-size: 64px;
-  }
-  .access-form {
-    margin-top: 140px;
-  }
-  .access-legal {
-    margin-bottom: 32px;
   }
   .exit-guard {
     margin: 8vh auto;
