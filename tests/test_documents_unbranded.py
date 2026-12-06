@@ -20,7 +20,7 @@ from aulalista_api.openai_annex import (
     AnnexGenerationSpec,
     DeterministicFakeAnnexGenerator,
 )
-from aulalista_api.pdf_annex import render_annex_pdf, render_test_page_pdf
+from aulalista_api.pdf_annex import render_annex_pdf
 from aulalista_api.print_jobs import _slugify_filename
 
 BRAND_RE = re.compile(r"acenta|aulalista", re.IGNORECASE)
@@ -140,34 +140,170 @@ def test_fake_annex_generator_and_pdf_metadata_contain_no_brand() -> None:
     assert not BRAND_RE.search(inspected)
 
 
-def test_printer_test_page_and_email_contain_no_brand() -> None:
-    pdf = render_test_page_pdf(
-        printer_email="impresora.grupo@print.epsonconnect.com",
-        default_copies=30,
-        default_print_time="07:00",
+def test_print_jobs_service_epson_emails_contain_no_brand() -> None:
+    """Ejecuta PrintJobsService real para test_page y annex y verifica asunto, archivo y PDF."""
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from aulalista_api.print_jobs import PrintJob, PrintJobsService
+
+    class RecordingMailSender:
+        def __init__(self) -> None:
+            self.sent: list[dict] = []
+
+        def send_pdf(
+            self,
+            *,
+            to_email: str,
+            filename: str,
+            pdf_bytes: bytes,
+            subject: str = "",
+        ) -> None:
+            mime = build_epson_pdf_message(
+                from_email="envios@escuela.example",
+                to_email=to_email,
+                filename=filename,
+                pdf_bytes=pdf_bytes,
+                subject=subject,
+            )
+            self.sent.append(
+                {
+                    "to_email": to_email,
+                    "filename": filename,
+                    "pdf_bytes": pdf_bytes,
+                    "subject": subject,
+                    "mime_subject": mime["Subject"],
+                    "mime_raw": mime.as_string(),
+                }
+            )
+
+    engine = create_engine("sqlite:///:memory:")
+    PrintJob.__table__.create(engine)
+
+    scope_id = uuid4()
+    actor_id = uuid4()
+    test_job_id = uuid4()
+    annex_job_id = uuid4()
+    now = datetime.now(UTC)
+
+    with Session(engine) as session:
+        session.add_all(
+            [
+                PrintJob(
+                    id=test_job_id,
+                    scope_id=scope_id,
+                    actor_id=actor_id,
+                    annex_id=None,
+                    job_kind="test_page",
+                    annex_revision=None,
+                    annex_title="Hoja de prueba",
+                    printer_email="impresora.grupo@print.epsonconnect.com",
+                    copies=1,
+                    scheduled_for=now,
+                    status="sending",
+                    attempts=1,
+                    idempotency_key="unbranded-test-page",
+                ),
+                PrintJob(
+                    id=annex_job_id,
+                    scope_id=scope_id,
+                    actor_id=actor_id,
+                    annex_id=uuid4(),
+                    job_kind="annex",
+                    annex_revision=1,
+                    annex_title="Anexo 10 · Periódico mural",
+                    printer_email="impresora.grupo@print.epsonconnect.com",
+                    copies=30,
+                    scheduled_for=now,
+                    status="sending",
+                    attempts=1,
+                    idempotency_key="unbranded-annex",
+                ),
+            ]
+        )
+        session.commit()
+
+    sender = RecordingMailSender()
+    service = PrintJobsService(engine=engine, mail_sender=sender)  # type: ignore[arg-type]
+
+    test_result = service._execute_claimed_job(
+        {
+            "job_id": test_job_id,
+            "job_kind": "test_page",
+            "annex_title": "Hoja de prueba",
+            "printer_email": "impresora.grupo@print.epsonconnect.com",
+            "copies": 1,
+            "annex": None,
+            "settings_snapshot": (30, "07:00"),
+        }
     )
-    inspected = _extract_pdf_text_and_metadata(pdf)
-    assert not BRAND_RE.search(inspected)
+    assert test_result["status"] == "sent"
 
-    filename = _slugify_filename("Anexo 10 · Periódico mural", 30)
-    assert not BRAND_RE.search(filename)
+    annex_result = service._execute_claimed_job(
+        {
+            "job_id": annex_job_id,
+            "job_kind": "annex",
+            "annex_title": "Anexo 10 · Periódico mural",
+            "printer_email": "impresora.grupo@print.epsonconnect.com",
+            "copies": 30,
+            "annex": {
+                "title": "Anexo 10 · Periódico mural",
+                "subject": "Español",
+                "grade": "4° Primaria",
+                "instructions": "Lee el texto y responde las preguntas.",
+                "content": {
+                    "subtitle": "Actividad del salón",
+                    "sections": [
+                        {
+                            "heading": "Preguntas",
+                            "prompt": "Contesta con claridad.",
+                            "items": [
+                                {
+                                    "kind": "question",
+                                    "text": "¿Cuál es la idea principal?",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            },
+            "settings_snapshot": (30, "07:00"),
+        }
+    )
+    assert annex_result["status"] == "sent"
+    assert len(sender.sent) == 2
 
-    msg_default = build_epson_pdf_message(
+    test_mail, annex_mail = sender.sent
+    assert test_mail["filename"] == "hoja_de_prueba.pdf"
+    assert test_mail["subject"] == "Hoja de prueba"
+    assert annex_mail["filename"] == _slugify_filename("Anexo 10 · Periódico mural", 30)
+    assert annex_mail["subject"] == "Anexo 10 · Periódico mural (30x)"
+
+    for mail in sender.sent:
+        assert not BRAND_RE.search(mail["filename"]), (
+            f"Marca en filename: {mail['filename']}"
+        )
+        assert not BRAND_RE.search(mail["subject"]), (
+            f"Marca en subject: {mail['subject']}"
+        )
+        assert not BRAND_RE.search(mail["mime_subject"]), (
+            f"Marca en MIME Subject: {mail['mime_subject']}"
+        )
+        assert not BRAND_RE.search(mail["mime_raw"]), "Marca en MIME crudo"
+        assert not BRAND_RE.search(_extract_pdf_text_and_metadata(mail["pdf_bytes"])), (
+            "Marca en PDF enviado por PrintJobsService"
+        )
+
+    # También cubre el fallback cuando build_epson_pdf_message recibe subject vacío.
+    msg_fallback = build_epson_pdf_message(
         from_email="envios@escuela.example",
         to_email="impresora.grupo@print.epsonconnect.com",
-        filename="hoja_de_prueba.pdf",
-        pdf_bytes=pdf,
+        filename=test_mail["filename"],
+        pdf_bytes=test_mail["pdf_bytes"],
         subject="",
     )
-    assert not BRAND_RE.search(msg_default["Subject"])
-    assert not BRAND_RE.search(msg_default.as_string())
-
-    msg_annex = build_epson_pdf_message(
-        from_email="envios@escuela.example",
-        to_email="impresora.grupo@print.epsonconnect.com",
-        filename=filename,
-        pdf_bytes=pdf,
-        subject="Anexo 10 · Periódico mural (30x)",
-    )
-    assert not BRAND_RE.search(msg_annex["Subject"])
-    assert not BRAND_RE.search(msg_annex.as_string())
+    assert not BRAND_RE.search(msg_fallback["Subject"])
+    assert not BRAND_RE.search(msg_fallback.as_string())

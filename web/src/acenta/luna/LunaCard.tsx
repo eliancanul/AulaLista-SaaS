@@ -18,6 +18,7 @@ import type { GroupNavTarget } from "../grupo/shared";
 import { UiIcon } from "../ui";
 import {
   FICHA_MOMENTS,
+  REZAGO_GAP_LABELS,
   computeFichaSnapshot,
   computeRezagoSnapshot,
   fichaToPlainText,
@@ -1034,6 +1035,71 @@ function FichaCardBody({
             />
           </label>
         </div>
+
+        {snap.writingCaptured === 0 && (() => {
+          const empty = { alfabetico: "", silabicoAlfabetico: "", silabico: "", presilabico: "" };
+          const cur = payload.writingManual?.[payload.moment] ?? empty;
+          const setW = (key: keyof typeof empty, val: string) =>
+            patch((p) => ({
+              ...p,
+              writingManual: {
+                m1: p.writingManual?.m1 ?? empty,
+                m2: p.writingManual?.m2 ?? empty,
+                m3: p.writingManual?.m3 ?? empty,
+                [p.moment]: { ...(p.writingManual?.[p.moment] ?? empty), [key]: val },
+              },
+            }));
+          return (
+            <div className="luna-ficha-missing-moment" role="group" aria-label={`Niveles de escritura pendientes (${snap.moment.shortLabel})`}>
+              <div className="luna-ficha-quick-head">
+                <strong>Faltan niveles de escritura ({snap.moment.shortLabel})</strong>
+                <small>Aún no hay captura en Alumnos para este momento; indícalos aquí o captúralos en Alumnos.</small>
+              </div>
+              <div className="luna-triplet-grid">
+                <label className="luna-field">
+                  <span>Alfabético ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.alfabetico}
+                    onChange={(e) => setW("alfabetico", e.target.value)}
+                  />
+                </label>
+                <label className="luna-field">
+                  <span>Silábico-alfabético ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.silabicoAlfabetico}
+                    onChange={(e) => setW("silabicoAlfabetico", e.target.value)}
+                  />
+                </label>
+                <label className="luna-field">
+                  <span>Silábico ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.silabico}
+                    onChange={(e) => setW("silabico", e.target.value)}
+                  />
+                </label>
+                <label className="luna-field">
+                  <span>Presilábico ({snap.moment.shortLabel})</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={cur.presilabico}
+                    onChange={(e) => setW("presilabico", e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       <label className="luna-privacy-toggle">
@@ -1149,7 +1215,7 @@ function FichaCardBody({
           </section>
 
           <section className="luna-ficha-section">
-            <h4>Calificaciones por campo formativo ({snap.moment.trimester}.er trimestre)</h4>
+            <h4>Calificaciones por campo formativo ({snap.trimesterLabel})</h4>
             <p className="luna-muted luna-note">
               Captura manual en rangos 5–6, 7–8 y 9–10. Los niveles cualitativos 1–4 nunca se convierten automáticamente.
             </p>
@@ -1362,22 +1428,29 @@ function RezagoCardBody({
           <section className="luna-paper-sec">
             <h5>Lectura</h5>
             <p>
-              {snap.lecturaParagraph} <CiteButton id={1} />
+              {snap.lecturaParagraph} <CiteButton id={snap.sourceIds.lectura} />
             </p>
           </section>
 
           <section className="luna-paper-sec">
             <h5>Escritura</h5>
             <p>
-              {snap.escrituraParagraph} <CiteButton id={2} />
+              {snap.escrituraParagraph} <CiteButton id={snap.sourceIds.escritura} />
             </p>
           </section>
 
           <section className="luna-paper-sec">
             <h5>Matemáticas</h5>
-            <p>
-              {snap.matematicasAuto} <CiteButton id={3} />
-            </p>
+            {snap.matematicasAuto ? (
+              <p>
+                {snap.matematicasAuto}{" "}
+                {snap.sourceIds.matematicas !== null && (
+                  <CiteButton id={snap.sourceIds.matematicas} />
+                )}
+              </p>
+            ) : (
+              <p className="luna-paper-gap-note">{REZAGO_GAP_LABELS.matematicasNoAnnex}</p>
+            )}
             <input
               type="text"
               className={`luna-paper-gap${payload.manualFields.calculoMental.trim() ? " is-filled" : ""}`}
@@ -1396,7 +1469,7 @@ function RezagoCardBody({
           <section className="luna-paper-sec">
             <h5>Socioemocional y convivencia</h5>
             <p>
-              {snap.socioemocionalAuto} <CiteButton id={4} />
+              {snap.socioemocionalAuto} <CiteButton id={snap.sourceIds.socioemocional} />
             </p>
             <input
               type="text"
@@ -1416,7 +1489,7 @@ function RezagoCardBody({
           <section className="luna-paper-sec">
             <h5>Asistencia y factores familiares</h5>
             <p>
-              {snap.asistenciaAuto} <CiteButton id={5} />
+              {snap.asistenciaAuto} <CiteButton id={snap.sourceIds.asistencia} />
             </p>
             <input
               type="text"

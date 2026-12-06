@@ -16,6 +16,7 @@ import {
   byList,
   enrolledOn,
   formatLong,
+  periodName,
   type Field,
   type GroupState,
   type Student,
@@ -25,6 +26,7 @@ import type {
   FichaGradeRanges,
   FichaMomentId,
   FichaTriplet,
+  FichaWritingManual,
   RezagoCardPayload,
 } from "./types";
 
@@ -83,6 +85,7 @@ export interface FichaRiskStudent {
 
 export interface FichaSnapshot {
   moment: (typeof FICHA_MOMENTS)[FichaMomentId];
+  trimesterLabel: string;
   schoolLabel: string;
   groupLabel: string;
   cycleLabel: string;
@@ -103,6 +106,11 @@ export interface FichaSnapshot {
     silabico: number;
     presilabico: number;
   };
+  /** Alumnos activos que ya cuentan con nivel de escritura registrado para el momento pedido. */
+  writingCaptured: number;
+  /** True cuando no existe captura para el momento pedido (ni en Alumnos ni manual en la tarjeta). */
+  writingMissing: boolean;
+  /** Número de alumnos activos distintos con al menos una nota de conducta (excluye bajas). */
   behaviorCount: number;
   participationCount: number;
   annexCompliancePct: number;
@@ -110,6 +118,43 @@ export interface FichaSnapshot {
   tiles: FichaSectionTile[];
   completedCount: number;
   totalSections: number;
+}
+
+const GAP_MARKER = "[Por completar]";
+
+function resolveTrimesterLabel(state: GroupState, momentId: FichaMomentId): string {
+  const expectedN: 1 | 2 | 3 = momentId === "m1" ? 1 : momentId === "m2" ? 2 : 3;
+  const matched =
+    state.schoolYear.periods.find((p) => p.n === expectedN) ??
+    state.schoolYear.periods[expectedN - 1];
+  return periodName(matched ? matched.n : expectedN);
+}
+
+function emptyWritingManual(): FichaWritingManual {
+  return { alfabetico: "", silabicoAlfabetico: "", silabico: "", presilabico: "" };
+}
+
+function writingManualFilled(w?: FichaWritingManual): boolean {
+  if (!w) return false;
+  return Boolean(
+    w.alfabetico.trim() ||
+      w.silabicoAlfabetico.trim() ||
+      w.silabico.trim() ||
+      w.presilabico.trim(),
+  );
+}
+
+function parseManualCount(raw: string): number {
+  const n = Number.parseInt(raw.trim(), 10);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function normalizeSubject(subject?: string): string {
+  return (subject ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 }
 
 function tripletFilled(t: FichaTriplet): boolean {
@@ -145,7 +190,8 @@ export function createInitialFichaPayload(
     state.schoolYear,
   );
   const above80 = att.rows.filter((r) => (r.rate ?? 1) > 0.8).length;
-  const alfabeticos = active.filter((s) => (s.writingLevel?.[moment] ?? s.writingLevel?.m1) === "alfabetico").length;
+  const writingCaptured = active.filter((s) => Boolean(s.writingLevel?.[moment])).length;
+  const alfabeticos = active.filter((s) => s.writingLevel?.[moment] === "alfabetico").length;
   const lecturaApoyo = active.filter((s) => s.sisat?.lectura === "requiere_apoyo").length;
   const lecturaDes = active.filter((s) => s.sisat?.lectura === "en_desarrollo").length;
 
@@ -157,6 +203,11 @@ export function createInitialFichaPayload(
     humano: emptyGrade(),
   };
 
+  const strengths =
+    writingCaptured > 0
+      ? `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 % y ${alfabeticos} consolidaron el nivel alfabético de escritura (${FICHA_MOMENTS[moment].shortLabel}).`
+      : `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 %.`;
+
   return {
     kind: "ficha",
     moment,
@@ -164,8 +215,13 @@ export function createInitialFichaPayload(
     sisatProduccion: { apoyo: "", desarrollo: "", esperado: "" },
     sisatCalculo: { apoyo: "", desarrollo: "", esperado: "" },
     expresionOral: { apoyo: "", desarrollo: "", esperado: "" },
+    writingManual: {
+      m1: emptyWritingManual(),
+      m2: emptyWritingManual(),
+      m3: emptyWritingManual(),
+    },
     gradesByField,
-    strengths: `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 % y ${alfabeticos} consolidaron el nivel alfabético de escritura.`,
+    strengths,
     opportunities: `Fortalecer comprensión lectora (${lecturaApoyo} requieren apoyo y ${lecturaDes} están en desarrollo) y acompañar a quienes acumulan más faltas.`,
     actions: {
       aprendizaje: "",
@@ -181,7 +237,9 @@ export function computeFichaSnapshot(
   payload: FichaCardPayload,
 ): FichaSnapshot {
   const moment = FICHA_MOMENTS[payload.moment];
+  const trimesterLabel = resolveTrimesterLabel(state, payload.moment);
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
+  const activeIds = new Set(active.map((s) => s.id));
   const range = { start: state.schoolYear.start, end: state.today };
   const att = attendanceTotals(active, state.attendance, range, state.schoolYear);
   const attByStudent = new Map(att.rows.map((r) => [r.studentId, r]));
@@ -225,19 +283,40 @@ export function computeFichaSnapshot(
     else above80 += 1;
   }
 
+  // Estrictamente el momento pedido: nunca se toman datos de m1 cuando falta m2 o m3.
   const writingCounts = {
     alfabetico: 0,
     silabicoAlfabetico: 0,
     silabico: 0,
     presilabico: 0,
   };
+  let writingCaptured = 0;
   for (const s of active) {
-    const lv = s.writingLevel?.[payload.moment] ?? s.writingLevel?.m1;
+    const lv = s.writingLevel?.[payload.moment];
+    if (!lv) continue;
+    writingCaptured += 1;
     if (lv === "alfabetico") writingCounts.alfabetico += 1;
     else if (lv === "silabico_alfabetico") writingCounts.silabicoAlfabetico += 1;
     else if (lv === "silabico") writingCounts.silabico += 1;
     else if (lv === "presilabico") writingCounts.presilabico += 1;
   }
+
+  const manualWriting = payload.writingManual?.[payload.moment];
+  const hasManualWriting = writingCaptured === 0 && writingManualFilled(manualWriting);
+  if (hasManualWriting && manualWriting) {
+    writingCounts.alfabetico = parseManualCount(manualWriting.alfabetico);
+    writingCounts.silabicoAlfabetico = parseManualCount(manualWriting.silabicoAlfabetico);
+    writingCounts.silabico = parseManualCount(manualWriting.silabico);
+    writingCounts.presilabico = parseManualCount(manualWriting.presilabico);
+  }
+  const writingMissing = writingCaptured === 0 && !hasManualWriting;
+
+  // Conducta cuenta alumnos activos distintos con al menos una nota (excluye bajas).
+  const behaviorStudentIds = new Set(
+    state.behavior.filter((b) => activeIds.has(b.studentId)).map((b) => b.studentId),
+  );
+  const behaviorCount = behaviorStudentIds.size;
+  const participationCount = state.participation.filter((p) => activeIds.has(p.studentId)).length;
 
   let totalDone = 0;
   let totalExpected = 0;
@@ -259,7 +338,8 @@ export function computeFichaSnapshot(
     const reasons: string[] = [];
     if (pct < 85) reasons.push(`Asistencia ${pct} %`);
     if (s.sisat?.lectura === "requiere_apoyo") reasons.push("Lectura SISAT: requiere apoyo");
-    const wl = s.writingLevel?.[payload.moment] ?? s.writingLevel?.m1;
+    // Solo usa el nivel de escritura del momento pedido (sin fallback a m1).
+    const wl = s.writingLevel?.[payload.moment];
     if (wl === "silabico" || wl === "presilabico") {
       reasons.push(`Escritura: ${wl === "silabico" ? "silábico" : "presilábico"}`);
     }
@@ -286,6 +366,35 @@ export function computeFichaSnapshot(
       payload.actions.contexto.trim() ||
       payload.actions.ensenanza.trim(),
   );
+
+  const writingInProcess =
+    writingCounts.silabicoAlfabetico + writingCounts.silabico + writingCounts.presilabico;
+  const writingTile: FichaSectionTile = writingMissing
+    ? {
+        id: "escritura",
+        title: "Niveles de escritura",
+        summary: `Falta capturar (${moment.shortLabel})`,
+        source: `Alumnos · Escritura (${moment.shortLabel})`,
+        status: "wait",
+      }
+    : hasManualWriting
+      ? {
+          id: "escritura",
+          title: "Niveles de escritura",
+          summary: `${writingCounts.alfabetico} alfabéticos · ${writingInProcess} en proceso`,
+          source: `Captura docente (${moment.shortLabel})`,
+          status: "ok",
+        }
+      : {
+          id: "escritura",
+          title: "Niveles de escritura",
+          summary:
+            writingCaptured < active.length
+              ? `${writingCounts.alfabetico} alfabéticos · faltan ${active.length - writingCaptured}`
+              : `${writingCounts.alfabetico} alfabéticos · ${writingInProcess} en proceso`,
+          source: `Alumnos · Escritura (${moment.shortLabel})`,
+          status: writingCaptured < active.length ? "wait" : "ok",
+        };
 
   const tiles: FichaSectionTile[] = [
     {
@@ -362,17 +471,11 @@ export function computeFichaSnapshot(
     {
       id: "convivencia",
       title: "Convivencia",
-      summary: `${state.behavior.length} registro${state.behavior.length === 1 ? "" : "s"}`,
+      summary: `${behaviorCount} alumno${behaviorCount === 1 ? "" : "s"} con registro`,
       source: "Bitácora · Conducta",
       status: "ok",
     },
-    {
-      id: "escritura",
-      title: "Niveles de escritura",
-      summary: `${writingCounts.alfabetico} alfabéticos · ${writingCounts.silabicoAlfabetico + writingCounts.silabico + writingCounts.presilabico} en proceso`,
-      source: `Alumnos · Escritura (${moment.shortLabel})`,
-      status: "ok",
-    },
+    writingTile,
     {
       id: "riesgo",
       title: "Alumnos en riesgo",
@@ -422,7 +525,7 @@ export function computeFichaSnapshot(
     {
       id: "participacion",
       title: "Participación",
-      summary: `${state.participation.length} registro${state.participation.length === 1 ? "" : "s"}`,
+      summary: `${participationCount} registro${participationCount === 1 ? "" : "s"}`,
       source: "Bitácora · Participación",
       status: "ok",
     },
@@ -432,6 +535,7 @@ export function computeFichaSnapshot(
 
   return {
     moment,
+    trimesterLabel,
     schoolLabel: state.group.school,
     groupLabel: `${state.group.grade} ${state.group.name}`,
     cycleLabel: state.schoolYear.label,
@@ -447,8 +551,10 @@ export function computeFichaSnapshot(
     notebooks,
     attendanceRanges: { below60, between60And80, above80 },
     writingCounts,
-    behaviorCount: state.behavior.length,
-    participationCount: state.participation.length,
+    writingCaptured,
+    writingMissing,
+    behaviorCount,
+    participationCount,
     annexCompliancePct,
     riskStudents,
     tiles,
@@ -457,12 +563,26 @@ export function computeFichaSnapshot(
   };
 }
 
+function formatTripletText(t: FichaTriplet): string {
+  if (!tripletFilled(t)) return GAP_MARKER;
+  return `${t.esperado || GAP_MARKER} esperado, ${t.desarrollo || GAP_MARKER} en desarrollo, ${t.apoyo || GAP_MARKER} requiere apoyo`;
+}
+
+function formatTripletHtml(t: FichaTriplet): string {
+  if (!tripletFilled(t)) return `<span class="doc-gap">${GAP_MARKER}</span>`;
+  return `Esperado: ${escapeHtml(t.esperado || GAP_MARKER)} · En desarrollo: ${escapeHtml(t.desarrollo || GAP_MARKER)} · Requiere apoyo: ${escapeHtml(t.apoyo || GAP_MARKER)}`;
+}
+
 export function fichaToPlainText(state: GroupState, payload: FichaCardPayload): string {
   const s = computeFichaSnapshot(state, payload);
+  const writingLine = s.writingMissing
+    ? `- Niveles de escritura (${s.moment.shortLabel}): [Por completar: sin captura para este momento]`
+    : `- Niveles de escritura (${s.moment.shortLabel}): ${s.writingCounts.alfabetico} alfabético, ${s.writingCounts.silabicoAlfabetico} silábico-alfabético, ${s.writingCounts.silabico} silábico, ${s.writingCounts.presilabico} presilábico`;
+
   const lines: string[] = [
     `FICHA DE GRUPO · ZONA ESCOLAR`,
     `${s.schoolLabel} · ${s.groupLabel} · Ciclo ${s.cycleLabel}`,
-    `Momento CTE: ${s.moment.label} · Corte al ${s.cutoffDate}`,
+    `Momento CTE: ${s.moment.label} · ${s.trimesterLabel} · Corte al ${s.cutoffDate}`,
     ``,
     `1. DATOS GENERALES`,
     `- Matrícula activa: ${s.activeCount} (${s.girlsCount} niñas, ${s.boysCount} niños)`,
@@ -478,21 +598,21 @@ export function fichaToPlainText(state: GroupState, payload: FichaCardPayload): 
     ``,
     `2. INDICADORES DEL GRUPO`,
     `- Asistencia: >80 % (${s.attendanceRanges.above80}), 60–80 % (${s.attendanceRanges.between60And80}), <60 % (${s.attendanceRanges.below60})`,
-    `- Niveles de escritura (${s.moment.shortLabel}): ${s.writingCounts.alfabetico} alfabético, ${s.writingCounts.silabicoAlfabetico} silábico-alfabético, ${s.writingCounts.silabico} silábico, ${s.writingCounts.presilabico} presilábico`,
+    writingLine,
     `- Lectura SISAT: ${s.sisatLectura.esperado} esperado, ${s.sisatLectura.enDesarrollo} en desarrollo, ${s.sisatLectura.requiereApoyo} requiere apoyo`,
-    `- Producción de textos SISAT: ${payload.sisatProduccion.esperado || "—"} esperado, ${payload.sisatProduccion.desarrollo || "—"} en desarrollo, ${payload.sisatProduccion.apoyo || "—"} requiere apoyo`,
-    `- Cálculo mental SISAT: ${payload.sisatCalculo.esperado || "—"} esperado, ${payload.sisatCalculo.desarrollo || "—"} en desarrollo, ${payload.sisatCalculo.apoyo || "—"} requiere apoyo`,
-    `- Expresión oral: ${payload.expresionOral.esperado || "—"} esperado, ${payload.expresionOral.desarrollo || "—"} en desarrollo, ${payload.expresionOral.apoyo || "—"} requiere apoyo`,
+    `- Producción de textos SISAT: ${formatTripletText(payload.sisatProduccion)}`,
+    `- Cálculo mental SISAT: ${formatTripletText(payload.sisatCalculo)}`,
+    `- Expresión oral: ${formatTripletText(payload.expresionOral)}`,
     `- Libretas: ${s.notebooks.alDia} al día, ${s.notebooks.incompletas} incompletas, ${s.notebooks.sinTrabajo} sin trabajo`,
-    `- Convivencia y participación: ${s.behaviorCount} registros de conducta · ${s.participationCount} registros de participación · ${s.annexCompliancePct} % cumplimiento en anexos`,
+    `- Convivencia y participación: ${s.behaviorCount} alumno${s.behaviorCount === 1 ? "" : "s"} con notas de conducta · ${s.participationCount} registros de participación · ${s.annexCompliancePct} % cumplimiento en anexos`,
     ``,
-    `3. CALIFICACIONES POR CAMPO FORMATIVO (${s.moment.trimester}.er trimestre · rangos 5–10 capturados por la docente)`,
+    `3. CALIFICACIONES POR CAMPO FORMATIVO (${s.trimesterLabel} · rangos 5–10 capturados por la docente)`,
   );
 
   for (const field of FIELDS) {
     const g = payload.gradesByField[field.id];
     lines.push(
-      `- ${field.label}: 5–6 (${g.r56 || "—"}) · 7–8 (${g.r78 || "—"}) · 9–10 (${g.r910 || "—"})`,
+      `- ${field.label}: 5–6 (${g.r56.trim() || GAP_MARKER}) · 7–8 (${g.r78.trim() || GAP_MARKER}) · 9–10 (${g.r910.trim() || GAP_MARKER})`,
     );
   }
 
@@ -508,11 +628,11 @@ export function fichaToPlainText(state: GroupState, payload: FichaCardPayload): 
   lines.push(
     ``,
     `5. ANÁLISIS Y ACCIONES POR DIMENSIÓN`,
-    `- Fortalezas: ${payload.strengths || "Sin capturar"}`,
-    `- Áreas de oportunidad: ${payload.opportunities || "Sin capturar"}`,
-    `- Dimensión Aprendizaje: ${payload.actions.aprendizaje || "Sin capturar"}`,
-    `- Dimensión Contexto: ${payload.actions.contexto || "Sin capturar"}`,
-    `- Dimensión Enseñanza: ${payload.actions.ensenanza || "Sin capturar"}`,
+    `- Fortalezas: ${payload.strengths.trim() || GAP_MARKER}`,
+    `- Áreas de oportunidad: ${payload.opportunities.trim() || GAP_MARKER}`,
+    `- Dimensión Aprendizaje: ${payload.actions.aprendizaje.trim() || GAP_MARKER}`,
+    `- Dimensión Contexto: ${payload.actions.contexto.trim() || GAP_MARKER}`,
+    `- Dimensión Enseñanza: ${payload.actions.ensenanza.trim() || GAP_MARKER}`,
   );
 
   return lines.join("\n");
@@ -520,9 +640,12 @@ export function fichaToPlainText(state: GroupState, payload: FichaCardPayload): 
 
 export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): string {
   const s = computeFichaSnapshot(state, payload);
+  const gapOr = (val: string) =>
+    val.trim() ? escapeHtml(val.trim()) : `<span class="doc-gap">${GAP_MARKER}</span>`;
+
   const gradeRows = FIELDS.map((f) => {
     const g = payload.gradesByField[f.id];
-    return `<tr><td>${escapeHtml(f.label)}</td><td class="num">${escapeHtml(g.r56 || "—")}</td><td class="num">${escapeHtml(g.r78 || "—")}</td><td class="num">${escapeHtml(g.r910 || "—")}</td></tr>`;
+    return `<tr><td>${escapeHtml(f.label)}</td><td class="num">${gapOr(g.r56)}</td><td class="num">${gapOr(g.r78)}</td><td class="num">${gapOr(g.r910)}</td></tr>`;
   }).join("");
 
   const riskRows = s.riskStudents.length
@@ -538,12 +661,16 @@ export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): 
     ? `<tr><th>USAER / BAP</th><td>${s.usaerCount} con USAER · ${s.bapCount} con BAP</td></tr>`
     : "";
 
+  const writingCell = s.writingMissing
+    ? `<span class="doc-gap">[Por completar: sin captura para este momento]</span>`
+    : `Alfabético: ${s.writingCounts.alfabetico} · Silábico-alfabético: ${s.writingCounts.silabicoAlfabetico} · Silábico: ${s.writingCounts.silabico} · Presilábico: ${s.writingCounts.presilabico}`;
+
   return `
     <article class="doc-sheet">
       <header class="doc-head">
         <h1>Ficha de grupo · Zona escolar</h1>
         <p class="doc-sub">${escapeHtml(s.schoolLabel)} · ${escapeHtml(s.groupLabel)} · Ciclo ${escapeHtml(s.cycleLabel)}</p>
-        <p class="doc-meta">${escapeHtml(s.moment.label)} · Corte al ${escapeHtml(s.cutoffDate)}</p>
+        <p class="doc-meta">${escapeHtml(s.moment.label)} · ${escapeHtml(s.trimesterLabel)} · Corte al ${escapeHtml(s.cutoffDate)}</p>
       </header>
 
       <section class="doc-sec">
@@ -554,19 +681,19 @@ export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): 
             ${usaerRow}
             <tr><th>Escribe su nombre</th><td>${s.ownName.si} consolidado · ${s.ownName.enProceso} en proceso · ${s.ownName.no} no</td></tr>
             <tr><th>Asistencia</th><td>&gt;80 %: ${s.attendanceRanges.above80} · 60–80 %: ${s.attendanceRanges.between60And80} · &lt;60 %: ${s.attendanceRanges.below60}</td></tr>
-            <tr><th>Niveles de escritura (${escapeHtml(s.moment.shortLabel)})</th><td>Alfabético: ${s.writingCounts.alfabetico} · Silábico-alfabético: ${s.writingCounts.silabicoAlfabetico} · Silábico: ${s.writingCounts.silabico} · Presilábico: ${s.writingCounts.presilabico}</td></tr>
+            <tr><th>Niveles de escritura (${escapeHtml(s.moment.shortLabel)})</th><td>${writingCell}</td></tr>
             <tr><th>Lectura (SISAT)</th><td>Esperado: ${s.sisatLectura.esperado} · En desarrollo: ${s.sisatLectura.enDesarrollo} · Requiere apoyo: ${s.sisatLectura.requiereApoyo}</td></tr>
-            <tr><th>Producción de textos</th><td>Esperado: ${escapeHtml(payload.sisatProduccion.esperado || "—")} · En desarrollo: ${escapeHtml(payload.sisatProduccion.desarrollo || "—")} · Requiere apoyo: ${escapeHtml(payload.sisatProduccion.apoyo || "—")}</td></tr>
-            <tr><th>Cálculo mental</th><td>Esperado: ${escapeHtml(payload.sisatCalculo.esperado || "—")} · En desarrollo: ${escapeHtml(payload.sisatCalculo.desarrollo || "—")} · Requiere apoyo: ${escapeHtml(payload.sisatCalculo.apoyo || "—")}</td></tr>
-            <tr><th>Expresión oral</th><td>Esperado: ${escapeHtml(payload.expresionOral.esperado || "—")} · En desarrollo: ${escapeHtml(payload.expresionOral.desarrollo || "—")} · Requiere apoyo: ${escapeHtml(payload.expresionOral.apoyo || "—")}</td></tr>
+            <tr><th>Producción de textos</th><td>${formatTripletHtml(payload.sisatProduccion)}</td></tr>
+            <tr><th>Cálculo mental</th><td>${formatTripletHtml(payload.sisatCalculo)}</td></tr>
+            <tr><th>Expresión oral</th><td>${formatTripletHtml(payload.expresionOral)}</td></tr>
             <tr><th>Libretas</th><td>Al día: ${s.notebooks.alDia} · Incompletas: ${s.notebooks.incompletas} · Sin trabajo: ${s.notebooks.sinTrabajo}</td></tr>
-            <tr><th>Convivencia y anexos</th><td>${s.behaviorCount} registros de conducta · ${s.participationCount} participaciones · ${s.annexCompliancePct} % cumplimiento en anexos</td></tr>
+            <tr><th>Convivencia y anexos</th><td>${s.behaviorCount} alumno${s.behaviorCount === 1 ? "" : "s"} con notas de conducta · ${s.participationCount} participaciones · ${s.annexCompliancePct} % cumplimiento en anexos</td></tr>
           </tbody>
         </table>
       </section>
 
       <section class="doc-sec">
-        <h2>2. Calificaciones por campo formativo (${s.moment.trimester}.er trimestre)</h2>
+        <h2>2. Calificaciones por campo formativo (${escapeHtml(s.trimesterLabel)})</h2>
         <table class="doc-grid">
           <thead><tr><th>Campo formativo</th><th class="num">5–6</th><th class="num">7–8</th><th class="num">9–10</th></tr></thead>
           <tbody>${gradeRows}</tbody>
@@ -583,11 +710,11 @@ export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): 
 
       <section class="doc-sec">
         <h2>4. Fortalezas, áreas de oportunidad y acciones</h2>
-        <p><strong>Fortalezas:</strong> ${escapeHtml(payload.strengths || "Sin capturar")}</p>
-        <p><strong>Áreas de oportunidad:</strong> ${escapeHtml(payload.opportunities || "Sin capturar")}</p>
-        <p><strong>Acciones · Aprendizaje:</strong> ${escapeHtml(payload.actions.aprendizaje || "Sin capturar")}</p>
-        <p><strong>Acciones · Contexto:</strong> ${escapeHtml(payload.actions.contexto || "Sin capturar")}</p>
-        <p><strong>Acciones · Enseñanza:</strong> ${escapeHtml(payload.actions.ensenanza || "Sin capturar")}</p>
+        <p><strong>Fortalezas:</strong> ${gapOr(payload.strengths)}</p>
+        <p><strong>Áreas de oportunidad:</strong> ${gapOr(payload.opportunities)}</p>
+        <p><strong>Acciones · Aprendizaje:</strong> ${gapOr(payload.actions.aprendizaje)}</p>
+        <p><strong>Acciones · Contexto:</strong> ${gapOr(payload.actions.contexto)}</p>
+        <p><strong>Acciones · Enseñanza:</strong> ${gapOr(payload.actions.ensenanza)}</p>
       </section>
     </article>
   `;
@@ -611,12 +738,31 @@ export interface RezagoSnapshot {
   cutoffDate: string;
   lecturaParagraph: string;
   escrituraParagraph: string;
-  matematicasAuto: string;
+  /** Texto derivado del anexo más reciente de Matemáticas, o null si no existe ninguno. */
+  matematicasAuto: string | null;
+  matematicasAnnexId: string | null;
   socioemocionalAuto: string;
+  /** Alumnos activos distintos con notas de conducta (excluye bajas). */
+  behaviorStudentCount: number;
   asistenciaAuto: string;
   usaerNote: string | null;
+  sourceIds: {
+    lectura: number;
+    escritura: number;
+    matematicas: number | null;
+    socioemocional: number;
+    asistencia: number;
+  };
   sources: RezagoSource[];
 }
+
+export const REZAGO_GAP_LABELS = {
+  matematicasNoAnnex: "[Por completar: sin anexos de Matemáticas registrados en el ciclo]",
+  calculoMental: "[Por completar: resultado de cálculo mental]",
+  socioemocional: "[Por completar: observaciones socioemocionales]",
+  factoresFamiliares: "[Por completar: factores familiares]",
+  intervencion: "[Por completar: acciones de intervención]",
+} as const;
 
 export function createInitialRezagoPayload(
   state: GroupState,
@@ -631,7 +777,9 @@ export function createInitialRezagoPayload(
   );
   const topAbsence = [...att.rows].sort((a, b) => b.absent - a.absent)[0];
   const topStudent = topAbsence ? active.find((s) => s.id === topAbsence.studentId) : null;
-  const studentShort = topStudent ? topStudent.name.split(",")[1]?.trim() ?? topStudent.name : "los alumnos con mayor inasistencia";
+  const studentShort = topStudent
+    ? topStudent.name.split(",")[1]?.trim() ?? topStudent.name
+    : "los alumnos con mayor inasistencia";
 
   return {
     kind: "rezago",
@@ -651,6 +799,7 @@ export function computeRezagoSnapshot(
   payload: RezagoCardPayload,
 ): RezagoSnapshot {
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
+  const activeIds = new Set(active.map((s) => s.id));
   const range = { start: state.schoolYear.start, end: state.today };
 
   // 1. Lectura (SISAT)
@@ -680,12 +829,16 @@ export function computeRezagoSnapshot(
       ? `${silabicoAlf.length} alumnos se encuentran en nivel silábico-alfabético, ${silabico.length} en silábico y ${presilabico.length} en presilábico (${alfabetico.length} consolidaron el nivel alfabético). Requieren acompañamiento focalizado: ${escrituraFocus}.`
       : `Los ${alfabetico.length} alumnos consolidaron el nivel alfabético de escritura.`;
 
-  // 3. Matemáticas (Anexos)
-  const recentAnnex =
-    state.annexes.find((a) => a.subject?.toLowerCase().includes("saberes") || a.title.toLowerCase().includes("suma")) ??
-    state.annexes[0];
+  // 3. Matemáticas (estrictamente anexos con subject «Matemáticas», el más reciente; nunca cita otra materia)
+  const mathAnnexes = state.annexes
+    .map((annex, idx) => ({ annex, idx }))
+    .filter(({ annex }) => normalizeSubject(annex.subject) === "matematicas")
+    .sort((a, b) => b.annex.date.localeCompare(a.annex.date) || b.idx - a.idx);
+  const recentAnnex = mathAnnexes[0]?.annex ?? null;
   const missingInAnnex = recentAnnex
-    ? state.annexMarks.filter((m) => m.annexId === recentAnnex.id && m.done === false)
+    ? state.annexMarks.filter(
+        (m) => m.annexId === recentAnnex.id && activeIds.has(m.studentId) && m.done === false,
+      )
     : [];
   const missingNames = missingInAnnex
     .map((m) => active.find((s) => s.id === m.studentId)?.name)
@@ -696,20 +849,21 @@ export function computeRezagoSnapshot(
     ? missingInAnnex.length > 0
       ? `En «${recentAnnex.title}», ${missingInAnnex.length} alumno${missingInAnnex.length === 1 ? "" : "s"} no complet${missingInAnnex.length === 1 ? "ó" : "aron"} el ejercicio (${missingNames}).`
       : `En «${recentAnnex.title}», todos los alumnos presentes entregaron el ejercicio.`
-    : `Sin anexos de matemáticas registrados todavía en el corte.`;
+    : null;
 
-  // 4. Socioemocional y convivencia
-  const behaviorCount = state.behavior.length;
-  const behaviorStudents = Array.from(
+  // 4. Socioemocional y convivencia (alumnos activos distintos, excluye bajas)
+  const behaviorStudentNames = Array.from(
     new Set(
       state.behavior
+        .filter((b) => activeIds.has(b.studentId))
         .map((b) => active.find((s) => s.id === b.studentId)?.name)
         .filter((n): n is string => Boolean(n)),
     ),
-  ).slice(0, 3);
+  );
+  const behaviorStudentCount = behaviorStudentNames.length;
   const socioemocionalAuto =
-    behaviorCount > 0
-      ? `Se registran ${behaviorCount} notas de convivencia en el ciclo (incluyendo seguimiento con ${behaviorStudents.join("; ")}).`
+    behaviorStudentCount > 0
+      ? `Se registra seguimiento de convivencia con ${behaviorStudentCount} alumno${behaviorStudentCount === 1 ? "" : "s"} en el ciclo (${behaviorStudentNames.slice(0, 3).join("; ")}).`
       : `Sin incidencias de convivencia registradas en la bitácora del ciclo.`;
 
   // 5. Asistencia
@@ -736,38 +890,36 @@ export function computeRezagoSnapshot(
       ? `Apoyos institucionales (incluido por la docente): ${usaerList.map((s) => `${s.name} (${s.usaerBap})`).join("; ")}.`
       : null;
 
-  const sources: RezagoSource[] = [
-    {
-      id: 1,
-      area: "Lectura",
-      label: "SISAT · Lectura",
-      detail: `Alumnos · captura del 1.er momento (${active.length} activos)`,
-    },
-    {
-      id: 2,
-      area: "Escritura",
-      label: "Niveles de escritura",
-      detail: "Alumnos · 1.er momento (octubre–noviembre)",
-    },
-    {
-      id: 3,
-      area: "Matemáticas",
-      label: recentAnnex ? `Bitácora · ${recentAnnex.title}` : "Bitácora · Anexos",
-      detail: recentAnnex ? formatLong(recentAnnex.date) : "Corte del ciclo",
-    },
-    {
-      id: 4,
-      area: "Socioemocional",
-      label: "Bitácora · Conducta y participación",
-      detail: `${behaviorCount} registros en el ciclo`,
-    },
-    {
-      id: 5,
-      area: "Asistencia",
-      label: "Bitácora · Asistencia",
-      detail: `${state.schoolYear.start} al ${state.today} (${att.classDays} días de clase)`,
-    },
-  ];
+  const sources: RezagoSource[] = [];
+  const pushSource = (area: string, label: string, detail: string): number => {
+    const id = sources.length + 1;
+    sources.push({ id, area, label, detail });
+    return id;
+  };
+
+  const lecturaId = pushSource(
+    "Lectura",
+    "SISAT · Lectura",
+    `Alumnos · captura del 1.er momento (${active.length} activos)`,
+  );
+  const escrituraId = pushSource(
+    "Escritura",
+    "Niveles de escritura",
+    "Alumnos · 1.er momento (octubre–noviembre)",
+  );
+  const matematicasId = recentAnnex
+    ? pushSource("Matemáticas", `Bitácora · ${recentAnnex.title}`, formatLong(recentAnnex.date))
+    : null;
+  const socioemocionalId = pushSource(
+    "Socioemocional",
+    "Bitácora · Conducta y participación",
+    `${behaviorStudentCount} alumno${behaviorStudentCount === 1 ? "" : "s"} con notas en el ciclo`,
+  );
+  const asistenciaId = pushSource(
+    "Asistencia",
+    "Bitácora · Asistencia",
+    `${state.schoolYear.start} al ${state.today} (${att.classDays} días de clase)`,
+  );
 
   return {
     schoolLabel: state.group.school,
@@ -777,33 +929,56 @@ export function computeRezagoSnapshot(
     lecturaParagraph,
     escrituraParagraph,
     matematicasAuto,
+    matematicasAnnexId: recentAnnex?.id ?? null,
     socioemocionalAuto,
+    behaviorStudentCount,
     asistenciaAuto,
     usaerNote,
+    sourceIds: {
+      lectura: lecturaId,
+      escritura: escrituraId,
+      matematicas: matematicasId,
+      socioemocional: socioemocionalId,
+      asistencia: asistenciaId,
+    },
     sources,
   };
 }
 
 export function rezagoToPlainText(state: GroupState, payload: RezagoCardPayload): string {
   const s = computeRezagoSnapshot(state, payload);
+  const calcLine = payload.manualFields.calculoMental.trim() || REZAGO_GAP_LABELS.calculoMental;
+  const socioLine = payload.manualFields.socioemocional.trim() || REZAGO_GAP_LABELS.socioemocional;
+  const familiaLine =
+    payload.manualFields.factoresFamiliares.trim() || REZAGO_GAP_LABELS.factoresFamiliares;
+  const intervencionLine =
+    payload.manualFields.intervencion.trim() || REZAGO_GAP_LABELS.intervencion;
+
+  const mathHeader = s.sourceIds.matematicas
+    ? `MATEMÁTICAS [${s.sourceIds.matematicas}]`
+    : `MATEMÁTICAS`;
+  const mathBody = s.matematicasAuto
+    ? `${s.matematicasAuto} ${calcLine}`
+    : `${REZAGO_GAP_LABELS.matematicasNoAnnex} ${calcLine}`;
+
   const lines: string[] = [
     `INFORME DE REZAGO ACADÉMICO`,
     `${s.schoolLabel} · ${s.groupLabel} · Periodo: ${s.periodLabel} · Corte al ${s.cutoffDate}`,
     ``,
-    `LECTURA [1]`,
+    `LECTURA [${s.sourceIds.lectura}]`,
     s.lecturaParagraph,
     ``,
-    `ESCRITURA [2]`,
+    `ESCRITURA [${s.sourceIds.escritura}]`,
     s.escrituraParagraph,
     ``,
-    `MATEMÁTICAS [3]`,
-    `${s.matematicasAuto}${payload.manualFields.calculoMental.trim() ? ` ${payload.manualFields.calculoMental.trim()}` : ""}`,
+    mathHeader,
+    mathBody,
     ``,
-    `SOCIOEMOCIONAL Y CONVIVENCIA [4]`,
-    `${s.socioemocionalAuto}${payload.manualFields.socioemocional.trim() ? ` ${payload.manualFields.socioemocional.trim()}` : ""}`,
+    `SOCIOEMOCIONAL Y CONVIVENCIA [${s.sourceIds.socioemocional}]`,
+    `${s.socioemocionalAuto} ${socioLine}`,
     ``,
-    `ASISTENCIA Y FACTORES FAMILIARES [5]`,
-    `${s.asistenciaAuto}${payload.manualFields.factoresFamiliares.trim() ? ` ${payload.manualFields.factoresFamiliares.trim()}` : ""}`,
+    `ASISTENCIA Y FACTORES FAMILIARES [${s.sourceIds.asistencia}]`,
+    `${s.asistenciaAuto} ${familiaLine}`,
   ];
 
   if (s.usaerNote) {
@@ -813,7 +988,7 @@ export function rezagoToPlainText(state: GroupState, payload: RezagoCardPayload)
   lines.push(
     ``,
     `ACCIONES DE INTERVENCIÓN`,
-    payload.manualFields.intervencion.trim() || "Por definir por la docente.",
+    intervencionLine,
     ``,
     `FUENTES DE LOS DATOS`,
     ...s.sources.map((src) => `[${src.id}] ${src.label} — ${src.detail}`),
@@ -825,6 +1000,14 @@ export function rezagoToPlainText(state: GroupState, payload: RezagoCardPayload)
 export function rezagoToPrintHtml(state: GroupState, payload: RezagoCardPayload): string {
   const s = computeRezagoSnapshot(state, payload);
   const badge = (n: number) => `<sup class="cite">[${n}]</sup>`;
+  const gapOrText = (value: string, placeholder: string) =>
+    value.trim()
+      ? ` ${escapeHtml(value.trim())}`
+      : ` <span class="doc-gap">${escapeHtml(placeholder)}</span>`;
+
+  const mathParagraph = s.matematicasAuto
+    ? `${escapeHtml(s.matematicasAuto)}${s.sourceIds.matematicas ? ` ${badge(s.sourceIds.matematicas)}` : ""}${gapOrText(payload.manualFields.calculoMental, REZAGO_GAP_LABELS.calculoMental)}`
+    : `<span class="doc-gap">${escapeHtml(REZAGO_GAP_LABELS.matematicasNoAnnex)}</span>${gapOrText(payload.manualFields.calculoMental, REZAGO_GAP_LABELS.calculoMental)}`;
 
   return `
     <article class="doc-sheet">
@@ -835,34 +1018,34 @@ export function rezagoToPrintHtml(state: GroupState, payload: RezagoCardPayload)
 
       <section class="doc-sec">
         <h2>Lectura</h2>
-        <p>${escapeHtml(s.lecturaParagraph)} ${badge(1)}</p>
+        <p>${escapeHtml(s.lecturaParagraph)} ${badge(s.sourceIds.lectura)}</p>
       </section>
 
       <section class="doc-sec">
         <h2>Escritura</h2>
-        <p>${escapeHtml(s.escrituraParagraph)} ${badge(2)}</p>
+        <p>${escapeHtml(s.escrituraParagraph)} ${badge(s.sourceIds.escritura)}</p>
       </section>
 
       <section class="doc-sec">
         <h2>Matemáticas</h2>
-        <p>${escapeHtml(s.matematicasAuto)} ${badge(3)}${payload.manualFields.calculoMental.trim() ? ` ${escapeHtml(payload.manualFields.calculoMental.trim())}` : ""}</p>
+        <p>${mathParagraph}</p>
       </section>
 
       <section class="doc-sec">
         <h2>Socioemocional y convivencia</h2>
-        <p>${escapeHtml(s.socioemocionalAuto)} ${badge(4)}${payload.manualFields.socioemocional.trim() ? ` ${escapeHtml(payload.manualFields.socioemocional.trim())}` : ""}</p>
+        <p>${escapeHtml(s.socioemocionalAuto)} ${badge(s.sourceIds.socioemocional)}${gapOrText(payload.manualFields.socioemocional, REZAGO_GAP_LABELS.socioemocional)}</p>
       </section>
 
       <section class="doc-sec">
         <h2>Asistencia y factores familiares</h2>
-        <p>${escapeHtml(s.asistenciaAuto)} ${badge(5)}${payload.manualFields.factoresFamiliares.trim() ? ` ${escapeHtml(payload.manualFields.factoresFamiliares.trim())}` : ""}</p>
+        <p>${escapeHtml(s.asistenciaAuto)} ${badge(s.sourceIds.asistencia)}${gapOrText(payload.manualFields.factoresFamiliares, REZAGO_GAP_LABELS.factoresFamiliares)}</p>
       </section>
 
       ${s.usaerNote ? `<section class="doc-sec"><h2>Apoyo institucional</h2><p>${escapeHtml(s.usaerNote)}</p></section>` : ""}
 
       <section class="doc-sec">
         <h2>Acciones de intervención</h2>
-        <p>${escapeHtml(payload.manualFields.intervencion.trim() || "Por definir por la docente.")}</p>
+        <p>${payload.manualFields.intervencion.trim() ? escapeHtml(payload.manualFields.intervencion.trim()) : `<span class="doc-gap">${escapeHtml(REZAGO_GAP_LABELS.intervencion)}</span>`}</p>
       </section>
 
       <footer class="doc-sources">
@@ -904,6 +1087,7 @@ const UNBRANDED_PRINT_CSS = `
   .doc-grid th { background: #f7f5f0; font-weight: 600; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .cite { font-size: 7.5pt; color: #5b574f; font-weight: 600; }
+  .doc-gap { display: inline-block; padding: 0 4pt; border: 0.75pt dashed #8c6223; border-radius: 3pt; color: #6e4b14; background: #fcf7eb; }
   .doc-sources { margin-top: 14pt; padding-top: 8pt; border-top: 0.75pt solid #c9c4ba; font-size: 9pt; color: #4a4842; }
   .doc-sources h3 { margin: 0 0 4pt; font-size: 9.5pt; color: #1c1b19; }
   .doc-sources ol { margin: 0; padding-left: 16pt; }

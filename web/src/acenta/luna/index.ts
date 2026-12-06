@@ -18,6 +18,7 @@ export {
 } from "./lunaEngine";
 export {
   FICHA_MOMENTS,
+  REZAGO_GAP_LABELS,
   computeFichaSnapshot,
   computeRezagoSnapshot,
   createInitialFichaPayload,

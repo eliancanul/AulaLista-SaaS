@@ -65,9 +65,16 @@ export function PrintPlanningButton({ document: saved }: { document: PlanningDoc
       style.textContent = planningPrintStyles;
       target.head.append(style);
       flushSync(() => root.render(<PlanningPrintDocument document={snapshot} />));
+      const images = Array.from(target.images);
+      if (images.length === 0) {
+        const probe = target.createElement("img");
+        probe.src =
+          "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+        images.push(probe);
+      }
       await Promise.all([
         target.fonts.ready,
-        ...Array.from(target.images, (image) => image.decode()),
+        ...images.map((image) => image.decode()),
       ]);
       if (disposed) return;
       printWindow.addEventListener("afterprint", finish);

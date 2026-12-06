@@ -158,6 +158,13 @@ export interface FichaGradeRanges {
   r910: string;
 }
 
+export interface FichaWritingManual {
+  alfabetico: string;
+  silabicoAlfabetico: string;
+  silabico: string;
+  presilabico: string;
+}
+
 export interface FichaCardPayload {
   kind: "ficha";
   moment: FichaMomentId;
@@ -166,6 +173,8 @@ export interface FichaCardPayload {
   sisatProduccion: FichaTriplet;
   sisatCalculo: FichaTriplet;
   expresionOral: FichaTriplet;
+  /** Captura manual por momento si Alumnos aún no tiene niveles de escritura para ese momento. */
+  writingManual?: Record<FichaMomentId, FichaWritingManual>;
   /** Calificaciones 5–10 por campo formativo en rangos 5–6, 7–8, 9–10. Nunca convertidas de 1–4. */
   gradesByField: Record<Field, FichaGradeRanges>;
   strengths: string;

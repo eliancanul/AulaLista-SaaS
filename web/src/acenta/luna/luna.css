@@ -1320,6 +1320,26 @@
   color: #1c1b19;
 }
 
+.luna-paper-gap-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px dashed #d39c36;
+  background: #fbf3e2;
+  color: #734c0b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.luna-ficha-missing-moment {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ochre-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .luna-paper-textarea {
   width: 100%;
   box-sizing: border-box;

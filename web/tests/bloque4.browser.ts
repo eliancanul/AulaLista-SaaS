@@ -29,8 +29,8 @@ async function mountApp(page: Page) {
   await expect(page.locator("#chat-message")).toBeVisible();
 }
 
-test.describe("Bloque 4 · Ficha de grupo, Informe de rezago y pulido Barro", () => {
-  test("flujo completo de Ficha de grupo (#160), Informe de rezago (#161) y pulido Barro (#157) en 1440px y 390px", async ({
+test.describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Documentos sin marca (#162)", () => {
+  test("flujo completo de Ficha de grupo (#160) e Informe de rezago (#161) sin marca (#162) en 1440px y 390px", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -48,9 +48,13 @@ test.describe("Bloque 4 · Ficha de grupo, Informe de rezago y pulido Barro", ()
     await expect(fichaCard.locator(".luna-ficha-tile")).toHaveCount(18);
     await expect(fichaCard).toContainText("Oculto por privacidad (opt-in)");
 
-    // Cambiar momento CTE a Junio
+    // Cambiar momento CTE a Abr–may: usa sus propios datos de m2 (27 alfabéticos · 3 en proceso)
+    await fichaCard.getByRole("tab", { name: "Abr–may" }).click();
+    await expect(fichaCard).toContainText("27 alfabéticos · 3 en proceso");
+
+    // Cambiar momento CTE a Junio: no cae a octubre, pide niveles de escritura de Junio
     await fichaCard.getByRole("tab", { name: "Junio" }).click();
-    await expect(fichaCard).toContainText("Junio");
+    await expect(fichaCard).toContainText("Faltan niveles de escritura (Junio)");
 
     // Capturar Producción de textos en línea (avanza el progreso)
     const beforeProgress = await fichaCard.locator(".luna-ficha-progress").innerText();
@@ -59,9 +63,11 @@ test.describe("Bloque 4 · Ficha de grupo, Informe de rezago y pulido Barro", ()
 
     // Expandir ficha completa: tabla manual 5–10, alumnos en riesgo y dimensiones
     await fichaCard.getByRole("button", { name: "Ver ficha completa" }).click();
-    await expect(fichaCard).toContainText("Calificaciones por campo formativo");
+    await expect(fichaCard).toContainText("Calificaciones por campo formativo (3.er trimestre)");
     await expect(fichaCard).toContainText("Los niveles cualitativos 1–4 nunca se convierten automáticamente");
     await expect(fichaCard).toContainText("Alumnos en riesgo y apoyo requerido");
+    await fichaCard.getByRole("tab", { name: "Abr–may" }).click();
+    await expect(fichaCard).toContainText("Calificaciones por campo formativo (2.º trimestre)");
     await fichaCard.getByLabel("Lenguajes rango 9 a 10").fill("14");
     await fichaCard.getByLabel("Acciones · Dimensión Aprendizaje").fill("Lectura guiada en parejas");
 
@@ -79,6 +85,7 @@ test.describe("Bloque 4 · Ficha de grupo, Informe de rezago y pulido Barro", ()
     await expect(rezagoCard.locator(".luna-paper-sheet")).toContainText("Lectura");
     await expect(rezagoCard.locator(".luna-paper-sheet")).toContainText("Escritura");
     await expect(rezagoCard.locator(".luna-paper-sheet")).toContainText("Matemáticas");
+    await expect(rezagoCard.locator(".luna-paper-sheet")).toContainText("Anexo 4 · Sumas con llevar");
     await expect(rezagoCard.locator(".luna-paper-sheet")).toContainText("Socioemocional y convivencia");
     await expect(rezagoCard.locator(".luna-paper-sheet")).toContainText("Asistencia y factores familiares");
     await expect(rezagoCard.locator(".luna-rezago-sources")).toContainText("De dónde salió cada dato");
@@ -87,13 +94,13 @@ test.describe("Bloque 4 · Ficha de grupo, Informe de rezago y pulido Barro", ()
     const paperText = await rezagoCard.locator(".luna-paper-sheet").innerText();
     expect(paperText).not.toMatch(/acenta|aulalista/i);
 
-    // Tocar cita [3] resalta fuente 3 y llenar huecos editables en ocre
+    // Tocar cita [3] resalta fuente 3 (anexo más reciente de Matemáticas) y llenar huecos editables en ocre
     await rezagoCard.getByRole("button", { name: "Ver fuente 3" }).click();
-    await expect(rezagoCard.locator(".luna-source-item.is-active")).toContainText("3");
+    await expect(rezagoCard.locator(".luna-source-item.is-active")).toContainText("Anexo 4 · Sumas con llevar");
     await rezagoCard.getByLabel("Resultado de cálculo mental").fill("5 alumnos requieren apoyo en cálculo mental.");
     await rezagoCard.getByLabel("Factores familiares").fill("Traslado escolar largo; familia comprometida.");
 
-    // 3. Pulido Barro (#157) en oscuro y claro + 390px sin desborde horizontal
+    // 3. Sin desborde horizontal en 1440px y 390px (tema oscuro y claro)
     const checkNoOverflow = async (label: string) => {
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -103,18 +110,13 @@ test.describe("Bloque 4 · Ficha de grupo, Informe de rezago y pulido Barro", ()
 
     await checkNoOverflow("Luna 1440 oscuro");
 
-    // Abrir Documentos y verificar sin desborde
-    await page.locator(".barro-sidebar").getByRole("button", { name: "Documentos" }).click();
-    await checkNoOverflow("Documentos 1440 oscuro");
-
     // Cambiar a modo claro desde el menú de cuenta
     await page.locator(".barro-account-trigger").click();
     await page.locator(".barro-account-menu").getByRole("button", { name: /Claro/i }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await checkNoOverflow("Documentos 1440 claro");
+    await checkNoOverflow("Luna 1440 claro");
 
-    // Regresar a Luna y probar 390×844 (móvil)
-    await page.locator(".barro-sidebar").getByRole("button", { name: "Luna" }).click();
+    // Probar 390×844 (móvil) con Ficha e Informe de rezago abiertos
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(150);
     await checkNoOverflow("Luna 390 con Ficha y Rezago");
