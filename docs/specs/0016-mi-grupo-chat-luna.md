@@ -1,6 +1,6 @@
 # 0016 · «Mi grupo» conversacional con Luna
 
-Estado: contrato de producto y UX. Issues: #151 tarjeta base, #152 asistencia y anexos, #153 instrumentos, #154 consultas y ajustes, #158 ciclo escolar, #159 datos de alumnos, #160 ficha de grupo, #161 informe de rezago; #155 resolvió el resguardo de USAER/BAP. No hay código todavía.
+Estado: contrato de producto y UX. Issues: #151 tarjeta base, #152 asistencia y anexos, #153 instrumentos, #154 consultas y ajustes, #158 ciclo escolar, #159 datos de alumnos, #160 ficha de grupo, #161 informe de rezago, #162 documentos sin marca; #155 resolvió el resguardo de USAER/BAP. No hay código todavía.
 Mockups: [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14 pantallas) y [pantallas «Barro»](mockups/rediseno-acenta/barro/oscuro/). Todos los datos son ficticios.
 Lenguaje visual: [0017](0017-rediseno-barro.md). Prototipo base: PR #148 (`proto/mi-grupo`).
 
@@ -42,9 +42,11 @@ Cada herramienta aparece como una tarjeta que muestra qué entendió Luna, se gu
 
 ### 2026-12-06
 
-5. **Lo que registra Luna se guarda solo y se puede deshacer.**
+5. **Lo que registra Luna se guarda solo y se corrige en la misma tarjeta.**
    - Aplica [ADR 0002](../adr/0002-ux-interpretacion-automatica.md): no hay borradores ni botón «Guardar» en asistencia, anexos, instrumentos ni planeación importada.
-   - La tarjeta aparece guardada, con la hora y «Deshacer».
+   - La tarjeta aparece guardada, con la hora.
+   - Si la tarjeta tiene controles (asistencia, anexos e instrumentos), se corrige tocándolos y no lleva «Deshacer».
+   - «Deshacer» queda solo donde no hay controles: una corrección hecha por chat y la planeación importada.
    - Solo los ajustes piden confirmar; su contrato está abajo.
 6. **Sin conexión, las marcas esperan solo en memoria.**
    - Se respeta [0015](0015-workspace-navigation.md): nada privado va a URL, history ni almacenamiento del navegador.
@@ -67,13 +69,13 @@ Mockup: [00 · anatomía y estados](mockups/rediseno-acenta/barro/chat/00-anatom
 1. **Encabezado.** Herramienta, grupo, fecha y estado («Guardado · 8:14», «Pendiente de enviar», «Solo consulta» o «Confirmar»).
 2. **Cuerpo.** Solo las excepciones que dijo la docente. El resto se resume en una línea que se puede abrir, como «y 27 presentes».
 3. **Señales.** Lo que conviene atender aparece junto al nombre, como «3.ª falta en diciembre», y no en otro mensaje.
-4. **Pie.** Contiene «Deshacer» y «Abrir en …», la acción secundaria que abre la vista completa.
+4. **Pie.** Contiene «Abrir en …», la acción secundaria que abre la vista completa. «Deshacer» aparece aquí solo en tarjetas sin controles (decisión 5).
 
 ### Estados
 
 | Estado | Cuándo | Qué ve la docente |
 |---|---|---|
-| Guardado | Luna registró algo | Hora y «Deshacer» durante 8 s. Después la tarjeta se encoge a una línea. |
+| Guardado | Luna registró algo | Hora. Los controles de la tarjeta siguen activos para corregir. Al llegar otro mensaje, la tarjeta se encoge a una línea. |
 | Corregido | Una corrección por chat | El valor anterior tachado, el nuevo y «Deshacer». |
 | Reemplazado | Una tarjeta anterior quedó corregida | Atenuada, con la etiqueta «Versión anterior · ver abajo». |
 | Pendiente de enviar | Falla la red | Las marcas siguen en la tarjeta, hay reintento automático y «Reintentar ahora». Aviso de no cerrar la pestaña. |
@@ -83,9 +85,11 @@ Mockup: [00 · anatomía y estados](mockups/rediseno-acenta/barro/chat/00-anatom
 ### Reglas
 
 - **Correcciones por chat.** Una frase como «Paula sí lo entregó» cambia solo ese dato, en la misma herramienta y día. La versión anterior se conserva según el versionado de [0001](0001-fundacion.md).
-- **Deshacer.** Revierte exactamente el último cambio de esa tarjeta. Pasados 8 s, la corrección se pide por chat o en la vista completa.
+- **Corregir en la tarjeta.** Tocar un control cambia solo ese dato y se guarda al instante; la versión anterior se conserva como en una corrección por chat.
+- **Deshacer.** Solo en tarjetas sin controles. Revierte exactamente el último cambio de esa tarjeta. Pasados 8 s, la corrección se pide por chat o en la vista completa.
 - **Ambigüedad.** Si un nombre coincide con varios alumnos, Luna hace una sola pregunta con opciones numeradas y no cambia nada hasta que la docente elige. En los datos ficticios, «Sofía» coincide con N.º 3 y N.º 19.
 - **Límites.** Si Luna no sabe hacer algo, lo dice y ofrece las herramientas que sí tiene. Nunca simula una acción que no hizo.
+- **Documentos sin marca.** Lo que genera o imprime la docente (planeaciones, anexos, instrumentos, ficha, informe y el correo a la impresora) no menciona Acenta ni AulaLista: ni en el contenido, ni en encabezado o pie, ni en el título o metadatos del PDF, ni en el nombre del archivo. El documento es de la docente.
 - **Envíos fuera de Acenta.** Luna no envía nada fuera de Acenta (mensajes a familias, WhatsApp o correo, salvo la impresora configurada).
 - **Vista completa.** «Abrir en …» muestra la vista al lado del chat, con el mismo estado. El chat y el compositor siguen montados, como pide 0015.
 
@@ -100,9 +104,30 @@ Mockup: [00 · anatomía y estados](mockups/rediseno-acenta/barro/chat/00-anatom
 | Escala valorativa | «Trabajo en equipo de la rampa» | Funciona igual que la rúbrica, con los 4 grados de la escala. | Sin mockup propio |
 | Consulta | «¿Quién lleva más faltas?» | Tarjeta de solo lectura con la fuente y el umbral de 80 %. Ofrece acciones de seguimiento como sugerencias. | chat/07 |
 | Ajustes | «2 copias, a las 7» | Muestra cada valor anterior y el nuevo, y pide confirmar. Se aplica desde la siguiente impresión programada. | chat/08 |
-| Importar planeación | Adjuntar PDF | Se guarda automáticamente en el ciclo, como pide ADR 0002, y queda editable. Como máximo una aclaración. | oscuro/15 |
+| Importar planeación | Adjuntar PDF | Se guarda automáticamente en el ciclo, como pide ADR 0002, y queda editable. Una fila por proyecto y como máximo una aclaración, dentro del proyecto al que pertenece. Escenarios abajo. | importar/01–08 |
 | Ficha de grupo | «Arma la ficha de grupo» | Llena lo que ya está en la bitácora y pide en la misma tarjeta lo que falta. | oscuro/14 |
 | Informe de rezago | «Informe de rezago de diciembre» | Narrativa con la fuente de cada dato. Lo desconocido queda marcado para que lo escriba la docente. | oscuro/16 |
+
+### Importar planeación
+
+Mockups: [importar/](mockups/rediseno-acenta/barro/importar/), fuente [`importar.html`](mockups/rediseno-acenta/barro/importar.html).
+
+- **Anatomía.** Encabezado con periodo, días de clase e instrumentos. Una fila por proyecto: título, campo formativo y producto, fechas e instrumento. El proyecto en curso dice qué anexos tocan hoy. La semana día por día vive en Planeación, no en la tarjeta.
+- **Señales en su fila.** La aclaración o el faltante aparece debajo del proyecto al que pertenece, no al final de la tarjeta.
+- **«Deshacer»** revierte la importación completa, porque la tarjeta no tiene controles sobre los datos.
+
+| Escenario | Qué hace Luna | Mockup |
+|---|---|---|
+| Sin dudas | Guarda y dice qué anexos tocan hoy. | importar/01 |
+| Una duda | Guarda con su mejor opción y pregunta una sola vez, con «Sí» y «Cambiar día». | importar/02 |
+| Falta un instrumento | Guarda el proyecto sin él y ofrece «Adjuntar» o «Elegir en Evaluar». No lo inventa. | importar/03 |
+| Choca con el calendario | Una fecha cae en un día sin clase del [ciclo](#ciclo-escolar): la mueve al día de clase anterior y lo pregunta. | importar/04 |
+| Nueva versión | Reemplaza la anterior y muestra solo lo que cambió. Los registros ya hechos no se tocan. | importar/05 |
+| No se pudo leer | No guarda nada, dice qué sí encontró y pide otro archivo o escribir las fechas en Planeación. | importar/06 |
+| Leyendo | Avance por archivo; los proyectos aparecen conforme se leen. La docente puede seguir escribiendo o cancelar. | importar/07 |
+| Celular | Filas de dos líneas y controles de 44 px. | importar/08 |
+
+Si hay más de un problema, Luna pregunta solo el primero (ADR 0002) y los demás quedan marcados en Planeación.
 
 ### Entrada
 
@@ -198,12 +223,15 @@ Solo se toma la estructura. Ningún nombre ni dato real entra al repositorio.
   - Frases fuera de regla.
 - **Tarjeta base:** pruebas de componente.
   - Los seis estados.
-  - «Deshacer» revierte exactamente un cambio.
+  - Tocar un control de asistencia, anexos o instrumentos corrige ese dato y no muestra «Deshacer».
+  - «Deshacer», en tarjetas sin controles, revierte exactamente un cambio.
   - Una corrección atenúa la tarjeta anterior.
+- **Importar planeación:** prueba de componente de cada escenario de importar/01–07: una sola pregunta aunque haya varios problemas, el archivo ilegible no guarda nada y la nueva versión conserva los registros.
   - Los ajustes no cambian nada sin «Aplicar cambios».
 - **Sin conexión:** prueba de navegador.
   - Las marcas quedan en memoria y se reintentan.
   - Nada se escribe en `localStorage`, `sessionStorage`, URL ni history.
 - **Persistencia:** PostgreSQL real verifica la versión anterior tras una corrección y la reversión de «Deshacer».
+- **Documentos sin marca:** pruebas de los generadores e impresión: el texto, el título y metadatos del PDF, el nombre del archivo y el correo a la impresora no contienen «Acenta» ni «AulaLista».
 - **USAER/BAP:** PostgreSQL real verifica que otra cuenta no puede leerlo y que se borra el día siguiente al fin del ciclo, también de las versiones anteriores.
 - **Comprobación humana:** recorrido con datos ficticios en escritorio y en celular de 390 px.

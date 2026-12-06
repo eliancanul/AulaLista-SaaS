@@ -7,58 +7,6 @@
 .phone .sb{height:50px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:6px 32px 0;font-size:15px;font-weight:600;color:var(--ink)}
 .phone .tb{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px}
 
-.col{width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-.cbox{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);width:760px;z-index:3}
-.cfade{position:absolute;left:0;right:0;bottom:0;height:130px;z-index:2;backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(transparent,#000 60%);mask-image:linear-gradient(transparent,#000 60%)}
-.ent{box-shadow:inset 0 -1.5px 0 var(--clay);padding:0 1px}
-.ent.amb{box-shadow:inset 0 -1.5px 0 var(--ochre);background:var(--ochre-bg);border-radius:5px;padding:0 4px}
-.tool.draft{box-shadow:0 0 0 1.5px var(--clay-line),0 8px 24px -12px rgba(0,0,0,.5)}
-.tool.err{box-shadow:0 0 0 1.5px var(--danger-line),0 8px 24px -12px rgba(0,0,0,.5)}
-.tool.sel{box-shadow:0 0 0 2px var(--clay),0 0 0 6px var(--clay-soft)}
-.tool-b{padding:0 10px 4px}
-.r{display:flex;align-items:center;gap:12px;height:46px;padding:0 8px 0 10px;border-radius:14px}
-.r + .r{box-shadow:0 -1px 0 var(--stroke)}
-.r .n{font-size:12px;color:var(--ink-4);width:18px;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
-.r .nm{flex:1;min-width:0;font-size:14.5px;color:var(--ink);letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r .nm small{display:block;font-size:12.5px;color:var(--ink-3);letter-spacing:-.005em}
-.kbd{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:6px;font:600 11px var(--sans);opacity:.75;box-shadow:inset 0 0 0 1px currentColor}
-.btn.primary .kbd{opacity:.6}
-.seg.sm span{height:28px;padding:0 12px;font-size:13px}
-.seg span.no{background:var(--danger);color:var(--on-solid);font-weight:600}
-.seg span.yes{background:var(--sage);color:var(--on-solid);font-weight:600}
-.seg span.late{background:var(--ochre);color:var(--on-solid);font-weight:600}
-.receipt{margin-left:42px;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 12px;border-radius:18px;background:var(--surface);box-shadow:var(--sh-card)}
-.receipt b{display:block;font-size:14.5px;font-weight:600;color:var(--ink);letter-spacing:-.012em}
-.receipt small{display:block;font-size:12.5px;color:var(--ink-3)}
-.okd{width:28px;height:28px;border-radius:50%;background:var(--sage);color:var(--chk);display:grid;place-items:center;flex:none}
-.okd svg{width:14px;height:14px;stroke-width:2.6}
-.icd{width:34px;height:34px;border-radius:11px;background:var(--clay-soft);color:var(--clay);display:grid;place-items:center;flex:none}
-.old{color:var(--ink-4);text-decoration:line-through;text-decoration-color:var(--ink-4)}
-.arrow{color:var(--ink-4)}
-.sbar{display:flex;height:8px;border-radius:9px;overflow:hidden;gap:2px}
-.sbar i{display:block;height:100%}
-.avs{display:flex;padding-left:6px}
-.avs span{width:26px;height:26px;border-radius:50%;margin-left:-3px;letter-spacing:-.02em;box-shadow:0 0 0 2px var(--surface);background:#3a332d;color:var(--ink-2);display:grid;place-items:center;font-size:10px;font-weight:650}
-.lv{flex:1;height:44px;border-radius:13px;box-shadow:inset 0 0 0 1px var(--stroke-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:13px;font-weight:550;color:var(--ink-2);position:relative}
-.lv small{font-size:11.5px;color:var(--ink-4);font-weight:500}
-.lv.on{background:var(--clay);color:var(--on-solid);box-shadow:none}
-.lv.on small{color:var(--on-solid);opacity:.7}
-.lv.focus{box-shadow:inset 0 0 0 1.5px var(--clay),0 0 0 4px var(--clay-soft)}
-.tg{width:56px;height:30px;border-radius:999px;display:grid;place-items:center;font-size:13px;font-weight:600}
-.tg.si{background:var(--sage-bg);color:var(--sage-ink)}
-.tg.no{background:var(--danger);color:var(--on-solid)}
-.pop{position:absolute;z-index:6;border-radius:20px;background:var(--mat-pop);backdrop-filter:var(--blur);box-shadow:var(--sh-float);padding:8px}
-.pop .it{display:flex;align-items:center;gap:11px;height:40px;padding:0 10px;border-radius:12px;font-size:14px;color:var(--ink-2)}
-.pop .it.on{background:var(--select);color:var(--ink)}
-.pop .it svg{color:var(--ink-3)}
-.pop .h{font-size:12px;font-weight:600;color:var(--ink-4);padding:8px 10px 4px}
-.callout{width:24px;height:24px;border-radius:50%;background:var(--ochre);color:#1a1210;font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
-.pin{position:absolute;z-index:4}
-.mini{border-radius:18px;background:var(--surface);box-shadow:var(--sh-card);padding:14px;display:flex;flex-direction:column;gap:10px;min-height:150px}
-.mini .t{font-size:13.5px;font-weight:600;color:var(--ink)}
-.rule{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;color:var(--ink-2);letter-spacing:-.01em}
-.rule b{color:var(--ink);font-weight:600}
-.typing{display:inline-block;width:1.5px;height:19px;background:var(--clay);vertical-align:-4px;margin-left:1px}
 </style>
 </head>
 <body>
@@ -115,7 +63,7 @@
 <div id="screens"></div>
 
 <script>
-const NAMES=["Acosta Ruiz, Mateo","Beltrán Soto, Valeria","Cano Díaz, Ana Sofía","Domínguez Paz, Leonardo","Estrada Luna, Regina","Flores Mena, Santiago","García Ortiz, Ximena","Hernández Vega, Diego","Ibarra Cruz, Camila","Juárez Lima, Emiliano","Kuri Salas, Fernanda","López Rivas, Iker","Medina Toro, Paula","Núñez Gil, Sebastián","Ochoa Peña, Renata","Paredes Ríos, Tomás","Quiroz Mar, Julieta","Ramos Gil, Andrés","Salazar Peña, Sofía","Torres Luna, Matías","Uribe Sol, Elena","Valdez Cruz, Gael","Vargas Mora, Daniela","Ximénez Ruiz, Pablo","Yáñez Lara, Lucía","Zamora Díaz, Bruno","Aguilar Rey, Mía","Bravo León, Hugo","Castro Vela, Valentina","Durán Ortiz, Joaquín"];
+const NAMES=["Acosta Ruiz, Mateo","Beltrán Soto, Valeria","Cano Díaz, Ana Sofía","Domínguez Paz, Leonardo","Estrada Luna, Regina","Flores Mena, Santiago","García Ortiz, Ximena","Hernández Vega, Diego","Ibarra Cruz, Camila","Juárez Lima, Emiliano","Kuri Salas, Fernanda","López Rivas, Iker","Medina Toro, Paula","Núñez Gil, Sebastián","Ochoa Peña, Renata","Olvera Rey, Mía","Paredes Ríos, Tomás","Pineda León, Hugo","Quiroz Mar, Julieta","Ramos Gil, Andrés","Salazar Peña, Sofía","Sandoval Vela, Valentina","Torres Luna, Matías","Uribe Sol, Elena","Valdez Cruz, Gael","Vargas Mora, Daniela","Ximénez Ruiz, Pablo","Yáñez Lara, Lucía","Zamora Díaz, Bruno","Zavala Ortiz, Julia"];
 const ic=(id,s="")=>`<svg class="i" style="${s}"><use href="#${id}"/></svg>`;
 const luna=`<span class="luna"><img src="brand-symbol.svg" alt=""></span>`;
 const me=t=>`<div class="me">${t}</div>`;
@@ -153,12 +101,12 @@ document.getElementById("anat").innerHTML=`
     ${row(1,`<span class="nm">${NAMES[0]}</span>`,seg(["Asistió","Faltó","Retardo"],"Faltó","no"))}
     ${row(7,`<span class="nm">${NAMES[6]}</span><span class="badge wait" style="position:relative">3.ª falta en diciembre<span class="pin callout" style="right:-12px;top:-14px;width:22px;height:22px">3</span></span>`,seg(["Asistió","Faltó","Retardo"],"Faltó","no"))}
     ${row(9,`<span class="nm">${NAMES[8]}</span>`,seg(["Asistió","Faltó","Retardo"],"Faltó","no"))}
-    ${row("",`${avs([1,2,3,4])}<span class="nm" style="color:var(--ink-2)">y 27 presentes</span><span class="btn ghost sm">Ver todos${ic("down")}</span>`)}
+    ${row("",`${avs([1,2,3,4,5])}<span class="nm" style="color:var(--ink-2)">y 27 presentes</span><span class="btn ghost sm">Ver todos${ic("down")}</span>`)}
   </div>
-  <div class="tool-f" style="position:relative"><span class="pin callout" style="left:-12px;top:12px">4</span><span class="muted" style="font-size:13px">Toca un nombre para cambiarlo.</span><span style="margin-left:auto;position:relative" class="btn ghost sm">${ic("expand")}Abrir en Bitácora<span class="pin callout" style="right:-8px;top:-14px;width:22px;height:22px">5</span></span><span class="btn plain sm"><svg width="16" height="16" viewBox="0 0 16 16" style="flex:none"><circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--stroke-2)" stroke-width="2"/><circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--clay)" stroke-width="2" stroke-dasharray="40.8" stroke-dashoffset="13" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg>Deshacer · 8 s</span></div>
+  <div class="tool-f" style="position:relative"><span class="pin callout" style="left:-12px;top:12px">4</span><span class="muted" style="font-size:13px">Cada cambio se guarda solo.</span><span style="margin-left:auto;position:relative" class="btn ghost sm">${ic("expand")}Abrir en Bitácora<span class="pin callout" style="right:-8px;top:-14px;width:22px;height:22px">5</span></span></div>
 </div>
 <div style="display:flex;flex-direction:column;gap:10px;margin-top:22px">
-  <div class="rule">${ic("check","color:var(--sage);margin-top:3px")}<span><b>Registros:</b> se guardan solos y se pueden deshacer.</span></div>
+  <div class="rule">${ic("check","color:var(--sage);margin-top:3px")}<span><b>Registros:</b> se guardan solos y se corrigen en la misma tarjeta.</span></div>
   <div class="rule">${ic("check","color:var(--sage);margin-top:3px")}<span><b>Correcciones por chat:</b> cambian solo ese dato y dejan la versión anterior en el historial.</span></div>
   <div class="rule">${ic("check","color:var(--sage);margin-top:3px")}<span><b>Ajustes:</b> siempre piden confirmar, porque no se ven en la lista.</span></div>
 </div>`;
@@ -166,13 +114,13 @@ document.getElementById("anat-labels").innerHTML=[
  ["1","Qué y de quién","Herramienta, grupo, fecha y estado. La docente sabe qué se guardó y dónde."],
  ["2","Solo las excepciones","Se muestra lo que dijo la docente. Lo demás se resume en una línea que se puede abrir."],
  ["3","Señales","Lo que conviene atender aparece junto al nombre, no en otro mensaje."],
- ["4","Deshacer a la mano","Todo queda guardado al momento. Deshacer vive unos segundos y después la corrección se pide por chat."],
+ ["4","Se corrige ahí mismo","Todo se guarda al momento. Los controles de la tarjeta cambian cada dato; «Deshacer» aparece solo donde no hay controles, como una corrección por chat."],
  ["5","Abrir en grande","La tarjeta se convierte en su vista completa al lado del chat, con los mismos datos."],
  ["","Sin conexión, sin sorpresas","Las marcas esperan en esta pestaña y se envían solas. Si cierras la pestaña antes, se pierden; la tarjeta lo advierte."],
 ].map(([n,t,d])=>`<div style="display:flex;gap:12px;align-items:flex-start">${n?`<span class="callout">${n}</span>`:`<span class="callout" style="background:var(--sage)">${ic("check","width:12px;height:12px;stroke-width:2.6")}</span>`}<span><b style="display:block;font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-.014em">${t}</b><span class="muted" style="font-size:13.5px;line-height:1.45">${d}</span></span></div>`).join("");
 document.getElementById("states").innerHTML=[
  
- `<div class="mini"><span class="okd">${ic("check")}</span><div class="t">Guardado</div><div class="muted" style="font-size:12.5px;line-height:1.4">Al momento, con la hora. Luego se encoge a una línea.</div><span class="btn plain sm" style="margin-top:auto;align-self:flex-start">Deshacer · 8 s</span></div>`,
+ `<div class="mini"><span class="okd">${ic("check")}</span><div class="t">Guardado</div><div class="muted" style="font-size:12.5px;line-height:1.4">Al momento, con la hora. Se corrige con los controles de la tarjeta.</div><span class="faint" style="margin-top:auto;font-size:12.5px">Guardado · 8:14</span></div>`,
  `<div class="mini"><span class="badge clay" style="align-self:flex-start">Corrección</span><div class="t">Corregido</div><div style="font-size:12.5px"><span class="old">No lo hizo</span> <span class="arrow">→</span> <b style="color:var(--sage-ink)">Cumplió</b></div><span class="btn plain sm" style="margin-top:auto;align-self:flex-start">Deshacer</span></div>`,
  `<div class="mini" style="opacity:.5"><span class="badge mute" style="align-self:flex-start">Versión anterior</span><div class="t">Reemplazado</div><div class="muted" style="font-size:12.5px;line-height:1.4">Queda atenuado y apunta a la corrección.</div><span class="faint" style="margin-top:auto;font-size:12.5px">Ver abajo ↓</span></div>`,
  `<div class="mini" style="box-shadow:0 0 0 1.5px var(--danger-line)"><span class="badge no" style="align-self:flex-start"><i></i>Pendiente de enviar</span><div class="t">Sin conexión</div><div class="muted" style="font-size:12.5px;line-height:1.4">Esperan en esta pestaña; no la cierres.</div><span class="btn plain sm" style="margin-top:auto;align-self:flex-start">Reintentar</span></div>`,
@@ -192,7 +140,7 @@ ${say("Guardé la asistencia: 3 faltas y los demás presentes. Toca un nombre si
     ${row(9,`<span class="nm">${NAMES[8]}</span>`,seg(["Asistió","Faltó","Retardo"],"Faltó","no"))}
     ${row("",`${avs([1,2,3,4,5])}<span class="nm" style="color:var(--ink-2)">y 27 presentes</span><span class="btn ghost sm">Ver todos${ic("down")}</span>`)}
   </div>
-  <div class="tool-f"><span class="muted" style="font-size:13px">Cada cambio se guarda solo.</span><span style="margin-left:auto" class="btn ghost sm">${ic("expand")}Abrir en Bitácora</span><span class="btn plain sm"><svg width="16" height="16" viewBox="0 0 16 16" style="flex:none"><circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--stroke-2)" stroke-width="2"/><circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--clay)" stroke-width="2" stroke-dasharray="40.8" stroke-dashoffset="13" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg>Deshacer · 8 s</span></div>
+  <div class="tool-f"><span class="muted" style="font-size:13px">Cada cambio se guarda solo.</span><span style="margin-left:auto" class="btn ghost sm">${ic("expand")}Abrir en Bitácora</span></div>
 </div>`));
 
 /* ---------- c02 ambigüedad ---------- */
@@ -203,7 +151,7 @@ ${say("En 4.º A hay dos alumnas que se llaman Sofía. ¿Cuál faltó?")}
 <div class="tool">
   <div class="tool-b" style="padding-top:10px">
     <div class="r" style="height:58px;background:var(--hover)"><span class="kbd" style="color:var(--ink-3)">1</span><span class="nm">${NAMES[2]}<small>N.º 3 · sin faltas en diciembre</small></span>${ic("right","color:var(--ink-4)")}</div>
-    <div class="r" style="height:58px"><span class="kbd" style="color:var(--ink-3)">2</span><span class="nm">${NAMES[18]}<small>N.º 19 · 1 falta en diciembre</small></span>${ic("right","color:var(--ink-4)")}</div>
+    <div class="r" style="height:58px"><span class="kbd" style="color:var(--ink-3)">2</span><span class="nm">${NAMES[20]}<small>N.º 21 · sin faltas en diciembre</small></span>${ic("right","color:var(--ink-4)")}</div>
     <div class="r" style="height:50px"><span class="kbd" style="color:var(--ink-3)">3</span><span class="nm" style="color:var(--ink-2)">Las dos</span></div>
   </div>
   <div class="tool-f"><span class="muted" style="font-size:13px">No cambio nada hasta que elijas. La asistencia guardada sigue igual.</span></div>
@@ -227,7 +175,7 @@ ${say("Guardé el anexo 10. Los demás quedan como «cumplió» y quienes faltar
     ${row(13,`<span class="nm">${NAMES[12]}</span>`,seg(["Cumplió","Incompleto","No lo hizo"],"No lo hizo","no"))}
     ${row("",`${avs([0,6,8])}<span class="nm" style="color:var(--ink-3)">Mateo, Ximena y Camila faltaron · no cuentan</span>`)}
   </div>
-  <div class="tool-f"><span class="muted" style="font-size:13px">Faltan el 11 y el 12.</span><span style="margin-left:auto" class="btn plain sm">Deshacer</span><span class="btn primary sm">Seguir con el 11<span class="kbd">↵</span></span></div>
+  <div class="tool-f"><span class="muted" style="font-size:13px">Faltan el 11 y el 12.</span><span style="margin-left:auto" class="btn primary sm">Seguir con el 11<span class="kbd">↵</span></span></div>
 </div>`));
 
 /* ---------- c04 corrección ---------- */
@@ -246,16 +194,16 @@ ${say("Corregí el anexo 10 y quedó guardado. Si no era eso, deshazlo.")}
 </div>`));
 
 /* ---------- c05 rúbrica ---------- */
-const crit=[["Organiza la información en secciones",3],["Redacta con ortografía y puntuación",2],["Usa imágenes que apoyan el texto",4],["Presenta y explica su sección",0]];
+const crit=[["Selecciona información de su comunidad",4],["Organiza la información en secciones",3],["Escribe con ortografía convencional",2],["Participa en el montaje y la presentación",0]];
 const LV=[["Muy bien",4],["Bien",3],["Regular",2],["Insuficiente",1]];
 S.push(shell("c05","Periódico mural",null,`
 ${me("Califica el periódico mural")}
 ${say("Uso tu rúbrica de 4 niveles del proyecto. Vamos alumno por alumno; con las teclas 1 a 4 eliges el nivel.")}
 <div class="tool">
-  ${toolH("check-square","Periódico mural · rúbrica","Lenguajes · se guarda al elegir cada nivel",`<span class="faint" style="font-size:13px;font-variant-numeric:tabular-nums">8 de 27</span><span class="progress" style="width:90px"><b style="width:30%"></b></span>`)}
+  ${toolH("check-square","Periódico mural · rúbrica","Lenguajes · se guarda al elegir cada nivel",`<span class="faint" style="font-size:13px;font-variant-numeric:tabular-nums">8 de 30</span><span class="progress" style="width:90px"><b style="width:27%"></b></span>`)}
   <div style="display:flex;align-items:center;gap:12px;padding:4px 18px 12px">
     <span class="group" style="height:34px"><span class="gi" style="height:28px">${ic("left")}</span></span>
-    <span class="serif" style="font-size:26px">${NAMES[7]}</span><span class="faint" style="font-size:13px">N.º 8</span>
+    <span class="serif" style="font-size:26px">${NAMES[6]}</span><span class="faint" style="font-size:13px">N.º 7</span>
     <span class="group" style="height:34px"><span class="gi" style="height:28px">${ic("right")}</span></span>
     <span style="margin-left:auto;text-align:right"><span class="num" style="font-size:22px">3.0</span><span class="faint" style="font-size:13px"> de 4</span></span>
   </div>
@@ -266,32 +214,32 @@ ${say("Uso tu rúbrica de 4 niveles del proyecto. Vamos alumno por alumno; con l
 </div>`,{top:66}));
 
 /* ---------- c06 lista de cotejo ---------- */
-const CC=["Mide la inclinación","Registra sus resultados","Trabaja en equipo","Explica qué rampa funcionó"];
-const NO={1:[1],3:[3],5:[1,3],9:[2],11:[3]};
-const rowsCC=[1,2,3,4,5,7,9,10,11].map(i=>{const no=NO[i]||[];const sum=4-no.length;return `<div style="display:grid;grid-template-columns:28px 1fr repeat(4,72px) 44px;align-items:center;height:38px;gap:6px;padding:0 8px;border-radius:12px" ><span class="faint" style="font-size:12px;text-align:right">${i+1}</span><span style="font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${NAMES[i]}</span>${CC.map((_,k)=>`<span style="display:grid;place-items:center"><span class="tg ${no.includes(k)?"no":"si"}">${no.includes(k)?"No":"Sí"}</span></span>`).join("")}<span class="num" style="text-align:right;font-size:14px;color:${sum<4?"var(--ochre-ink)":"var(--ink-3)"}">${sum}/4</span></div>`}).join("");
+const CC=["Usa materiales del entorno","Expresa una emoción","Explica su obra","Respeta el trabajo de otros"];
+const NO={1:[1],3:[3],5:[1,3],7:[2],8:[3]};
+const rowsCC=[0,1,2,3,4,5,6,7,8].map(i=>{const no=NO[i]||[];const sum=4-no.length;return `<div style="display:grid;grid-template-columns:28px 1fr repeat(4,72px) 44px;align-items:center;height:38px;gap:6px;padding:0 8px;border-radius:12px" ><span class="faint" style="font-size:12px;text-align:right">${i+1}</span><span style="font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${NAMES[i]}</span>${CC.map((_,k)=>`<span style="display:grid;place-items:center"><span class="tg ${no.includes(k)?"no":"si"}">${no.includes(k)?"No":"Sí"}</span></span>`).join("")}<span class="num" style="text-align:right;font-size:14px;color:${sum<4?"var(--ochre-ink)":"var(--ink-3)"}">${sum}/4</span></div>`}).join("");
 S.push(shell("c06","Rampas · lista de cotejo",null,`
-${me("Lista de cotejo de las rampas: todo en sí, menos lo que te dicté en clase")}
+${me("Lista de cotejo de la obra artística: todo en sí, menos lo que te dicté en clase")}
 ${say("Puse «Sí» como me pediste y marqué los 6 «No» que me dictaste. Toca cualquier casilla para cambiarla; se guarda sola.")}
 <div class="tool">
-  ${toolH("check-square","Rampa con materiales del salón · lista de cotejo","Saberes y pensamiento científico · Sí 1, No 0",`<span class="badge ok"><i></i>Guardado · 9:05</span>`)}
+  ${toolH("check-square","Obra artística · lista de cotejo","Ética, naturaleza y sociedades · Sí = 1 · No = 0",`<span class="badge ok"><i></i>Guardado · 9:05</span>`)}
   <div style="display:grid;grid-template-columns:28px 1fr repeat(4,72px) 44px;gap:6px;padding:0 18px 6px;align-items:end">
     <span></span><span></span>${CC.map(c=>`<span class="faint" style="font-size:11.5px;line-height:1.25;text-align:center">${c}</span>`).join("")}<span></span>
   </div>
   <div style="padding:0 10px">${rowsCC}</div>
-  <div class="tool-f"><span class="muted" style="font-size:13px">Mostrando 9 de 27 · <span class="link" style="font-weight:600">ver todos</span></span><span style="margin-left:auto" class="btn plain sm">Deshacer</span></div>
+  <div class="tool-f"><span class="muted" style="font-size:13px">Mostrando 9 de 30 · <span class="link" style="font-weight:600">Ver todos</span></span></div>
 </div>`,{top:62}));
 
 /* ---------- c07 consulta ---------- */
 const RK=[[0,78],[8,79],[6,84],[7,88],[12,90]];
 S.push(shell("c07","¿Quién lleva más faltas?",null,`
 ${me("¿Quién lleva más faltas?")}
-${say("Dos alumnos están por debajo de 80 % de asistencia en el ciclo: Mateo y Camila. Ximena va en 84 %, pero faltó los 3 días de diciembre.")}
+${say("Dos alumnos están por debajo de 80 % de asistencia en el ciclo: Mateo y Camila. Ximena va en 84 %, pero faltó los 3 días de diciembre.")}
 <div class="tool">
   ${toolH("users","Asistencia en el ciclo","31 de agosto al 3 de diciembre",`<span class="badge mute">Solo consulta</span>`)}
   <div style="padding:4px 18px 10px;display:flex;flex-direction:column;gap:12px;position:relative">
-    ${RK.map(([i,p])=>`<div style="display:grid;grid-template-columns:190px 1fr 48px;gap:14px;align-items:center"><span style="font-size:14px;color:var(--ink);white-space:nowrap">${NAMES[i]}</span><span style="height:10px;border-radius:9px;background:var(--hover);position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:${(p-60)/40*100}%;border-radius:9px;background:${p<80?"var(--danger)":"var(--ink-4)"}"></span></span><span class="num" style="text-align:right;font-size:14px;color:${p<80?"var(--danger-ink)":"var(--ink-2)"}">${p} %</span></div>`).join("")}
-    <span style="position:absolute;left:calc(18px + 190px + 14px + (100% - 36px - 190px - 28px - 48px) * .5);top:0;bottom:6px;border-left:1.5px dashed var(--ink-4)"></span>
-    <div class="faint" style="font-size:12px;display:flex;justify-content:space-between;margin-left:204px;margin-right:62px"><span>60 %</span><span>80 %</span><span>100 %</span></div>
+    ${RK.map(([i,p])=>`<div style="display:grid;grid-template-columns:190px 1fr 48px;gap:14px;align-items:center"><span style="font-size:14px;color:var(--ink);white-space:nowrap">${NAMES[i]}</span><span style="height:10px;border-radius:9px;background:var(--hover);position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:${(p-60)/40*100}%;border-radius:9px;background:${p<80?"var(--danger)":"var(--ink-4)"}"></span></span><span class="num" style="text-align:right;font-size:14px;color:${p<80?"var(--danger-ink)":"var(--ink-2)"}">${p} %</span></div>`).join("")}
+    <span style="position:absolute;left:calc(18px + 190px + 14px + (100% - 36px - 190px - 28px - 48px) * .5);top:0;bottom:30px;border-left:1.5px dashed var(--ink-4)"></span>
+    <div class="faint" style="font-size:12px;display:flex;justify-content:space-between;margin-left:204px;margin-right:62px"><span>60 %</span><span>80 %</span><span>100 %</span></div>
   </div>
   <div class="tool-f" style="flex-wrap:wrap"><span class="faint" style="font-size:12.5px">Fuente: Bitácora · asistencia</span><span style="margin-left:auto;display:flex;gap:6px"><span class="chip">Solo diciembre</span><span class="chip">Ver en Alumnos</span><span class="chip">Borrador de aviso a la familia</span></span></div>
 </div>`));
@@ -331,11 +279,11 @@ S.push(`<section class="screen dark" id="c10">${side}<div class="main" style="fl
       ${say("Guardé 3 faltas. Los demás quedan como presentes.")}
       <div class="tool sel" style="margin-left:42px">${toolH("check-square","Asistencia · jueves 3","Abierta al lado →",`<span class="badge ok"><i></i>Guardado</span>`)}<div class="tool-f" style="padding-top:0"><span class="muted" style="font-size:13px">3 faltas · 27 presentes</span></div></div>
     </div>
-    <div class="composer" style="position:absolute;bottom:22px;left:24px;right:20px;padding:12px 12px 12px 18px"><div class="row" style="gap:8px"><span class="iconbtn">${ic("plus")}</span><span style="font-size:15px;color:var(--ink-4);flex:1">Responde a Luna…</span><span class="send off">${ic("send")}</span></div></div>
+    <div class="composer" style="position:absolute;bottom:22px;left:24px;right:20px;padding:12px 12px 12px 18px"><div class="row" style="gap:8px"><span class="iconbtn">${ic("plus")}</span><span style="font-size:15px;color:var(--ink-4);flex:1">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span><span class="send off">${ic("send")}</span></div></div>
   </div>
   <div style="flex:1;margin:10px 10px 10px 0;border-radius:26px;background:var(--surface);box-shadow:var(--sh-float);display:flex;flex-direction:column;overflow:hidden">
     <div style="display:flex;align-items:center;gap:12px;padding:18px 18px 10px 24px"><span class="icd">${ic("check-square")}</span><span><b style="font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.014em;display:block">Bitácora · Asistencia</b><small class="muted" style="font-size:12.5px">Jueves 3 de diciembre · cada cambio se guarda solo</small></span><span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="badge ok"><i></i>Guardado · 8:14</span><span class="iconbtn" style="background:var(--hover)">${ic("x")}</span></span></div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:8px 24px 14px"><div class="card" style="padding:12px 14px;background:var(--sunken)"><div class="muted" style="font-size:12.5px">Asistieron</div><div class="num" style="font-size:24px">27<span class="faint" style="font-size:14px">/30</span></div></div><div class="card" style="padding:12px 14px;background:var(--sunken)"><div class="muted" style="font-size:12.5px">Faltaron</div><div class="num" style="font-size:24px;color:var(--danger-ink)">3</div></div><div class="card" style="padding:12px 14px;background:var(--sunken)"><div class="muted" style="font-size:12.5px">Diciembre</div><div class="num" style="font-size:24px">94.2<span class="faint" style="font-size:14px">%</span></div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:8px 24px 14px"><div class="card" style="padding:12px 14px;background:var(--sunken)"><div class="muted" style="font-size:12.5px">Asistieron</div><div class="num" style="font-size:24px">27<span class="faint" style="font-size:14px">/30</span></div></div><div class="card" style="padding:12px 14px;background:var(--sunken)"><div class="muted" style="font-size:12.5px">Faltaron</div><div class="num" style="font-size:24px;color:var(--danger-ink)">3</div></div><div class="card" style="padding:12px 14px;background:var(--sunken)"><div class="muted" style="font-size:12.5px">Diciembre</div><div class="num" style="font-size:24px">94.4<span class="faint" style="font-size:14px"> %</span></div></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:20px;padding:0 18px 18px">${allRows}</div>
   </div>
 </div></section>`);
@@ -346,7 +294,7 @@ S.push(shell("c11","Nueva conversación",null,`
 <div class="pop" style="left:50%;transform:translateX(-50%);bottom:150px;width:420px;margin-left:-170px">
   <div class="h">Alumnos de 4.º A</div>
   <div class="it on"><span class="avs" style="padding:0"><span style="margin:0;box-shadow:none;background:var(--clay-soft);color:var(--clay-ink)">XG</span></span><span style="flex:1"><b style="color:var(--ink);font-weight:600">García Ortiz, <u style="text-decoration-color:var(--clay)">Xi</u>mena</b></span><span class="faint" style="font-size:12.5px">N.º 7</span><span class="kbd" style="color:var(--ink-3)">Tab</span></div>
-  <div class="it"><span class="avs" style="padding:0"><span style="margin:0;box-shadow:none">PX</span></span><span style="flex:1"><u style="text-decoration-color:var(--clay)">Xi</u>ménez Ruiz, Pablo</span><span class="faint" style="font-size:12.5px">N.º 24</span></div>
+  <div class="it"><span class="avs" style="padding:0"><span style="margin:0;box-shadow:none">PX</span></span><span style="flex:1"><u style="text-decoration-color:var(--clay)">Xi</u>ménez Ruiz, Pablo</span><span class="faint" style="font-size:12.5px">N.º 27</span></div>
 </div>
 <div class="faint" style="position:absolute;left:50%;transform:translateX(-50%);top:330px;font-size:13px;text-align:center;width:520px;line-height:1.5">Mientras escribes, Luna completa nombres del grupo.<br>Así no hay que adivinar a quién se refiere.</div>`}));
 
@@ -376,20 +324,19 @@ S.push(`<section class="screen dark" id="c13" style="align-items:center;justify-
     <div class="say" style="font-size:14.5px">${luna}<p>Guardé 3 faltas. Los demás quedan presentes.</p></div>
     <div class="tool" style="margin-left:0;border-radius:22px">
       <div class="tool-h" style="padding:12px 12px 8px 14px"><span class="ic" style="width:30px;height:30px">${ic("check-square")}</span><span><b style="font-size:14.5px">Asistencia · jue 3</b><small>3 faltas · 27 presentes</small></span><span class="badge ok" style="margin-left:auto">Guardado</span></div>
-      <div style="padding:0 14px 10px;display:flex;gap:6px;flex-wrap:wrap">${[0,6,8].map(i=>`<span class="badge no" style="height:28px;padding:0 11px;font-size:13px">${NAMES[i].split(", ")[1]} ${NAMES[i].split(" ")[0]}</span>`).join("")}</div>
-      <div style="display:flex;gap:8px;padding:0 12px 12px"><span class="btn plain sm" style="flex:1">${ic("expand")}Revisar</span><span class="btn plain sm" style="flex:1">Deshacer</span></div>
+      <div style="padding:0 14px 10px;display:flex;gap:6px;flex-wrap:wrap">${[0,6,8].map(i=>`<span class="badge no" style="height:28px;padding:0 11px;font-size:13px">${NAMES[i]}</span>`).join("")}</div>
+      <div style="display:flex;gap:8px;padding:0 12px 12px"><span class="btn plain sm" style="flex:1">${ic("expand")}Revisar</span></div>
     </div>
   </div>
-  <div class="composer" style="position:absolute;left:10px;right:10px;bottom:24px;padding:10px 10px 10px 16px;border-radius:26px"><div class="row" style="gap:6px"><span class="iconbtn">${ic("plus")}</span><span style="flex:1;color:var(--ink-4);font-size:15px">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span></div></div>
+  <div class="composer" style="position:absolute;left:10px;right:10px;bottom:24px;padding:10px 10px 10px 16px;border-radius:26px"><div class="row" style="gap:6px"><span class="iconbtn">${ic("plus")}</span><span style="flex:1;color:var(--ink-4);font-size:15px">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span><span class="send off">${ic("send")}</span></div></div>
 </div>
 <div class="phone">${phoneTop("Luna")}
-  <div style="position:absolute;inset:0;background:rgba(0,0,0,.25)"></div>
   <div style="position:absolute;left:0;right:0;bottom:0;top:120px;border-radius:30px 30px 0 0;background:var(--surface);box-shadow:var(--sh-float);display:flex;flex-direction:column">
     <div style="width:40px;height:5px;border-radius:9px;background:var(--stroke-2);margin:8px auto 6px"></div>
     <div style="display:flex;align-items:center;padding:6px 18px 10px"><b style="font-size:17px;color:var(--ink);letter-spacing:-.02em">Asistencia · jue 3</b><span class="badge ok" style="margin-left:auto">Guardado</span></div>
     <div style="padding:0 10px;display:flex;flex-direction:column">
       ${[0,6,8].map(i=>`<div class="r" style="height:auto;padding:10px;flex-direction:column;align-items:stretch;gap:8px"><span class="nm" style="font-size:15px">${NAMES[i]}${i===6?` <span class="badge wait" style="margin-left:4px">3.ª falta</span>`:""}</span><span class="seg" style="display:flex"><span style="flex:1;justify-content:center;height:44px">Asistió</span><span class="no" style="flex:1;justify-content:center;height:44px">Faltó</span><span style="flex:1;justify-content:center;height:44px">Retardo</span></span></div>`).join("")}
-      <div class="r" style="height:52px">${avs([1,2,3])}<span class="nm" style="color:var(--ink-2)">y 27 presentes</span>${ic("down","color:var(--ink-3)")}</div>
+      <div class="r" style="height:52px">${avs([1,2,3,4,5])}<span class="nm" style="color:var(--ink-2)">y 27 presentes</span>${ic("down","color:var(--ink-3)")}</div>
     </div>
     <div style="margin-top:auto;padding:12px 14px 30px"><span class="btn plain lg" style="width:100%">Listo</span></div>
   </div>

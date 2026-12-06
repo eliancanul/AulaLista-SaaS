@@ -1,7 +1,7 @@
 # 0017 · Rediseño «Barro» de Acenta
 
 Estado: dirección visual aprobada por el propietario el 2026-12-06. Issues: #149 tokens y modo oscuro, #150 menú y barra, #157 pantallas existentes; las pantallas nuevas y los componentes de chat siguen 0016. Falta implementarla.
-Mockups: [pantallas en oscuro](mockups/rediseno-acenta/barro/oscuro/) (19) y [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14). Las fuentes son [`mockups.html`](mockups/rediseno-acenta/barro/mockups.html), [`chat.html`](mockups/rediseno-acenta/barro/chat.html) y [`barro.css`](mockups/rediseno-acenta/barro/barro.css), y todos los datos son ficticios.
+Mockups: [pantallas en oscuro](mockups/rediseno-acenta/barro/oscuro/) (19), [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14) y [escenarios de importar planeación](mockups/rediseno-acenta/barro/importar/) (8). Las fuentes son [`mockups.html`](mockups/rediseno-acenta/barro/mockups.html), [`chat.html`](mockups/rediseno-acenta/barro/chat.html), [`importar.html`](mockups/rediseno-acenta/barro/importar.html) y [`barro.css`](mockups/rediseno-acenta/barro/barro.css), y todos los datos son ficticios.
 Comportamiento del chat: [0016](0016-mi-grupo-chat-luna.md).
 
 ## Decisiones
@@ -102,7 +102,7 @@ Todas en [oscuro/](mockups/rediseno-acenta/barro/oscuro/):
 - 12 · modo claro
 - 13 · Alumnos
 - 14 · ficha de grupo
-- 15 · importar planeación
+- 15 · importar planeación (los demás escenarios en [importar/](mockups/rediseno-acenta/barro/importar/))
 - 16 · informe de rezago
 - 17 · ciclo escolar
 - 19 · menú de cuenta
