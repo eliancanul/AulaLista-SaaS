@@ -44,6 +44,11 @@ import {
   type MenuMode,
 } from "./BarroSidebar";
 import {
+  GroupWorkspaceView,
+  MemoryGroupRepository,
+  buildGroupState,
+} from "./grupo";
+import {
   collectDebugBundle,
   installDebugTelemetry,
   recordBreadcrumb,
@@ -499,6 +504,8 @@ function Workspace({
     "context" | "attachment" | "tools" | null
   >(null);
   const [category, setCategory] = useState("Planear");
+  const [groupRepo] = useState(() => new MemoryGroupRepository(buildGroupState()));
+  const groupMemory = useRef<Map<string, unknown>>(new Map());
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
     () => onLogout ? onLogout() : controller.closeSession()));
@@ -1030,41 +1037,13 @@ function Workspace({
             </button>
           </div>
         )}
-        {conversational ? null : s.view === "bitacora" ? (
-          <section className="barro-view-host">
-            <div className="barro-section-card">
-              <h1>Bitácora</h1>
-              <p>Asistencia, anexos del día, participación y conducta de {activeSchool.grade} · {activeSchool.shortName}.</p>
-            </div>
-          </section>
-        ) : s.view === "alumnos" ? (
-          <section className="barro-view-host">
-            <div className="barro-section-card">
-              <h1>Alumnos</h1>
-              <p>Lista de grupo, seguimiento y ficha de zona de {activeSchool.grade} · {activeSchool.shortName}.</p>
-            </div>
-          </section>
-        ) : s.view === "evaluar" ? (
-          <section className="barro-view-host">
-            <div className="barro-section-card">
-              <h1>Evaluar</h1>
-              <p>Rúbricas de 4 niveles, listas de cotejo y escalas valorativas de {activeSchool.grade}.</p>
-            </div>
-          </section>
-        ) : s.view === "entrega" ? (
-          <section className="barro-view-host">
-            <div className="barro-section-card">
-              <h1>Entrega del mes</h1>
-              <p>Carpeta mensual lista para imprimir en hoja Carta para {activeSchool.grade}.</p>
-            </div>
-          </section>
-        ) : s.view === "ciclo" ? (
-          <section className="barro-view-host">
-            <div className="barro-section-card">
-              <h1>Ciclo escolar</h1>
-              <p>Fechas del ciclo, trimestres y días sin clase de {activeSchool.shortName}.</p>
-            </div>
-          </section>
+        {conversational ? null : s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo" ? (
+          <GroupWorkspaceView
+            view={s.view}
+            repo={groupRepo}
+            memory={groupMemory.current}
+            navigate={(v) => controller.navigate(v)}
+          />
         ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
