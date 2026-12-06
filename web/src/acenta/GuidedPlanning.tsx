@@ -7,6 +7,7 @@ import {
   waterSource,
 } from "./contracts";
 import { Dialog, Icon, Logo } from "./ui";
+import { PlanningHead } from "./documents-ui";
 import { AnalyticContent } from "./AnalyticPlanning";
 import { PrintPlanningButton } from "./PrintPlanning";
 import {
@@ -23,7 +24,9 @@ const lines = (text: string) => (text === "" ? [] : text.split("\n"));
 const brief = (text: string) =>
   text.length > 110 ? `${text.slice(0, 110)}…` : text;
 
-export function GuidedForm({ controller }: { controller: AcentaController }) {
+/** `topbarSlot` indefinido = menú original (encabezado clásico); definido = shell Barro. */
+export function GuidedForm({ controller, topbarSlot }: { controller: AcentaController; topbarSlot?: HTMLElement | null }) {
+  const barro = topbarSlot !== undefined;
   const s = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const q = s.guided;
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -85,7 +88,18 @@ export function GuidedForm({ controller }: { controller: AcentaController }) {
     } else void controller.submitGuided(creationMode);
   };
   return (
-    <section className="guided-page">
+    <section className={`guided-page${barro ? " dc-page dc-plan dc-scope has-preview" : ""}`}>
+      {barro ? (
+        <PlanningHead
+          controller={controller}
+          slot={topbarSlot}
+          mode="clase"
+          title="Planeación de clase"
+          savedDisabled={pending}
+          onSaved={() => void controller.analyticExplorer.open()}
+        />
+      ) : (
+        <>
       <header className="guided-brand">
         <Logo />
         <button className="quiet" onClick={() => controller.navigate("home")}>
@@ -101,6 +115,8 @@ export function GuidedForm({ controller }: { controller: AcentaController }) {
         <span aria-current="page">Clase</span>
         <button className="quiet" onClick={() => controller.navigate("analytic")}>Programa analítico</button>
       </div>
+        </>
+      )}
       <form
         className="guided-form"
         ref={form}
@@ -543,7 +559,36 @@ export function GuidedForm({ controller }: { controller: AcentaController }) {
         Tras caducar la sesión sólo se recupera lo confirmado en Mis recursos.
         Los cambios sin guardar pueden perderse.
       </p>
+      {barro && <GuidedPreview q={q} />}
     </section>
+  );
+}
+
+/** Vista previa viva de lo que se escribe; el contenido real se genera al crear la planeación. */
+function GuidedPreview({ q }: { q: GuidedPlanningRequest }) {
+  const minutes = Number.isFinite(q.duration_minutes) ? `${q.duration_minutes} min` : "";
+  const meta = [q.subject, q.grade, minutes].filter(Boolean).join(" · ");
+  return (
+    <aside className="dc-preview" aria-hidden="true">
+      <div className="dc-preview-head">
+        <span className="dc-cap">Vista previa</span>
+        <span className="dc-tag">Se actualiza mientras escribes</span>
+      </div>
+      <div className="dc-sheet">
+        <div>
+          <div className={`dc-sheet-title${q.topic ? "" : " is-empty"}`}>{q.topic || "El tema de tu clase"}</div>
+          <p className="dc-muted">{meta || "Elige asignatura y grado"}</p>
+        </div>
+        <dl className="dc-moments">
+          {["Inicio", "Desarrollo", "Cierre"].map((m) => (
+            <div key={m}>
+              <dt>{m}</dt>
+              <dd>Se completa al crear la planeación.</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </aside>
   );
 }
 

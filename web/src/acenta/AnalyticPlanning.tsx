@@ -3,6 +3,7 @@ import type { AcentaController } from "./controller";
 import type { AnalyticSectionDocument, AnalyticSectionFilters } from "./analytic-sections";
 import { validateDerivedClass } from "./analytic-derivation";
 import { Dialog, Icon, Logo } from "./ui";
+import { PlanningHead } from "./documents-ui";
 import "./analytic-planning.css";
 
 /** Exact saved text is presented as text, never HTML or a new official source. */
@@ -72,7 +73,8 @@ export function AnalyticExplorer({ controller }: { controller: AcentaController 
   </Dialog>;
 }
 
-export function AnalyticDerivedForm({ controller }: { controller: AcentaController }) {
+export function AnalyticDerivedForm({ controller, topbarSlot }: { controller: AcentaController; topbarSlot?: HTMLElement | null }) {
+  const barro = topbarSlot !== undefined;
   const derivation = controller.analyticDerivation;
   const state = useSyncExternalStore(derivation.subscribe, derivation.snapshot);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -96,10 +98,12 @@ export function AnalyticDerivedForm({ controller }: { controller: AcentaControll
   };
   const attributes = (key: string) => ({ id: `derived-${key}`, "aria-invalid": !!errors[key], "aria-describedby": errors[key] ? `derived-${key}-error` : undefined });
   const error = (key: string) => errors[key] && <p className="guided-field-error" id={`derived-${key}-error`}>{errors[key]}</p>;
-  return <section className="guided-page analytic-derived-page">
+  return <section className={`guided-page analytic-derived-page${barro ? " dc-page dc-plan dc-scope" : ""}`}>
+    {barro ? <PlanningHead controller={controller} slot={topbarSlot} mode="clase" title="Planeación de clase" savedDisabled={locked} onSaved={() => void controller.analyticExplorer.open()} /> : <>
     <header className="guided-brand"><Logo /><button className="quiet" onClick={() => controller.navigate("home")}>Volver al inicio</button></header>
     <div className="guided-intro analytic-derived-intro"><h1>Planeación de clase</h1><button className="quiet text-action" disabled={locked} onClick={() => void controller.analyticExplorer.open()}><Icon name="folder-small" small />Usar un apartado guardado</button><p>Organiza actividades, tiempos y evaluación para tu grupo.</p></div>
     <nav className="guided-mode" aria-label="Modalidad de Planeación"><span aria-current="page">Clase</span><button className="quiet" onClick={() => controller.navigate("analytic")}>Programa analítico</button></nav>
+    </>}
     <form ref={form} className="guided-form" noValidate onSubmit={event => { event.preventDefault(); submit(); }}>
       <fieldset disabled={locked}>
         <legend className="sr-only">Datos de la clase derivada</legend>

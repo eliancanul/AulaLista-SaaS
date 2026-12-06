@@ -4,8 +4,10 @@ import type { AnalyticSectionData } from "./analytic-sections";
 import { validateAnalyticForm } from "./analytic-form";
 import { knownSourceSample } from "./contracts";
 import { Logo } from "./ui";
+import { PlanningHead } from "./documents-ui";
 
-export function AnalyticForm({ controller }: { controller: AcentaController }) {
+export function AnalyticForm({ controller, topbarSlot }: { controller: AcentaController; topbarSlot?: HTMLElement | null }) {
+  const barro = topbarSlot !== undefined;
   const section = controller.analytic;
   const state = useSyncExternalStore(section.subscribe, section.snapshot);
   const workspace = useSyncExternalStore(controller.subscribe, controller.snapshot);
@@ -48,7 +50,11 @@ export function AnalyticForm({ controller }: { controller: AcentaController }) {
     await section.save();
   };
   return (
-    <section className="guided-page analytic-page">
+    <section className={`guided-page analytic-page${barro ? " dc-page dc-plan dc-scope" : ""}`}>
+      {barro ? (
+        <PlanningHead controller={controller} slot={topbarSlot} mode="analitico" title="Programa analítico" />
+      ) : (
+        <>
       <header className="guided-brand">
         <Logo />
         <button className="quiet" onClick={() => controller.navigate("home")}>Volver al inicio</button>
@@ -61,6 +67,8 @@ export function AnalyticForm({ controller }: { controller: AcentaController }) {
         <button className="quiet" onClick={() => controller.navigate("planning")}>Clase</button>
         <span aria-current="page">Programa analítico</span>
       </nav>
+        </>
+      )}
       <form className="guided-form" ref={form} noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
         <div className="guided-example-note">
           Aportación manual. No es una cita del programa curricular oficial.
