@@ -506,6 +506,7 @@ function Workspace({
   const [category, setCategory] = useState("Planear");
   const [groupRepo] = useState(() => new MemoryGroupRepository(buildGroupState()));
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+  const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const groupMemory = useRef<Map<string, unknown>>(new Map());
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
@@ -964,6 +965,7 @@ function Workspace({
             conversational={conversational}
             onOpenMobileMenu={() => setMobileMenuOpen((v) => !v)}
             slotRef={setTopbarSlot}
+            viewSlotRef={setViewSlot}
           />
         )}
         {!isBarroShell && !conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
@@ -1051,6 +1053,7 @@ function Workspace({
             repo={groupRepo}
             memory={groupMemory.current}
             navigate={(v) => controller.navigate(v)}
+            topbarSlot={isBarroShell ? viewSlot : undefined}
           />
         ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
           <section className="home-panel">

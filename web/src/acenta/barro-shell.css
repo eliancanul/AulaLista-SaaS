@@ -519,6 +519,11 @@ body {
   align-items: center;
 }
 
+.barro-topbar-slot.is-view {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .barro-topbar-right {
   margin-left: auto;
   display: flex;

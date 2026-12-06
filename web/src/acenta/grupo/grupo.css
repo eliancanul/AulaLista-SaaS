@@ -9,6 +9,20 @@
   font-family: var(--sans);
 }
 .gp-root * { box-sizing: border-box; }
+/* Alias de los tokens que usa este archivo, sobre los tokens Barro (sin ellos varios bordes y radios quedaban sin definir). */
+.gp-root {
+  --line: var(--stroke);
+  --line-2: var(--stroke-2);
+  --coral: var(--danger);
+  --coral-bg: var(--danger-bg);
+  --clay-hi: var(--clay-hover);
+  --r-card: 22px;
+  --r-pill: 999px;
+  --sh-sm: var(--sh-card);
+  --sh-md: var(--sh-glass);
+  --sh-lg: var(--sh-float);
+}
+
 .gp-root .gp-sr {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
@@ -127,11 +141,6 @@
 .gp-root .gp-tab.is-on { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
 .gp-root .gp-tabs.is-small .gp-tab.is-on { background: var(--select); border-color: var(--ac-action-border); color: var(--clay); }
 .gp-root .gp-tabs-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.gp-root .gp-datenav { display: inline-flex; align-items: center; gap: 8px; }
-.gp-root .gp-datenav-label {
-  padding: 7px 14px; border-radius: var(--r-pill); border: 1px solid var(--line);
-  background: var(--surface); font-weight: 600; font-size: 13.5px; color: var(--ink); min-width: 196px; text-align: center;
-}
 .gp-root .gp-pill,
 .gp-root .gp-tag,
 .gp-root .gp-stat {
@@ -188,29 +197,6 @@
 .gp-root dialog.gp-dialog.gp-dialog-wide { width: min(620px, calc(100vw - 24px)); }
 .gp-root .gp-dialog-title { margin: 0 0 4px; font: 400 22px/1.2 var(--serif); color: var(--ink); }
 
-/* ---------- asistencia 3 estados y participación ---------- */
-.gp-root .gp-seg {
-  display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r-pill); overflow: hidden; background: var(--sunken);
-}
-.gp-root .gp-seg button {
-  border: 0; background: transparent; padding: 5px 11px; font: 500 12.5px var(--sans); color: var(--ink-2); cursor: pointer;
-}
-.gp-root .gp-seg button + button { border-left: 1px solid var(--line); }
-.gp-root .gp-seg button.is-on.is-good { background: var(--sage-bg); color: var(--sage); font-weight: 600; }
-.gp-root .gp-seg button.is-on.is-bad { background: var(--coral-bg); color: var(--coral); font-weight: 600; }
-.gp-root .gp-seg button.is-on.is-mid { background: var(--ochre-bg); color: var(--ochre); font-weight: 600; }
-.gp-root .gp-counter { display: inline-flex; align-items: center; gap: 8px; }
-.gp-root .gp-counter-minus,
-.gp-root .gp-counter-plus {
-  display: inline-grid; place-items: center; height: 32px; border-radius: var(--r-pill);
-  border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); cursor: pointer; font: 600 13px var(--sans);
-}
-.gp-root .gp-counter-minus { width: 32px; }
-.gp-root .gp-counter-plus { padding: 0 12px; background: var(--select); border-color: var(--ac-action-border); color: var(--clay); }
-.gp-root .gp-counter-minus:disabled,
-.gp-root .gp-counter-plus:disabled { opacity: 0.4; cursor: not-allowed; }
-.gp-root .gp-counter-value { min-width: 24px; text-align: center; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-
 /* ---------- conducta / eventos ---------- */
 .gp-root .gp-events { list-style: none; margin: 0; padding: 0; }
 .gp-root .gp-events li { padding: 12px 16px; border-top: 1px solid var(--line); }
@@ -222,26 +208,6 @@
 .gp-root .gp-flags .gp-tag { margin-left: 0; }
 
 /* ---------- anexos ---------- */
-.gp-root .gp-annex-list { width: 320px; flex: none; display: flex; flex-direction: column; gap: 10px; }
-.gp-root .gp-annex-list .gp-kicker { margin: 0; }
-.gp-root .gp-annex-card {
-  background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px;
-  padding: 12px 14px; display: flex; flex-direction: column; gap: 5px;
-}
-.gp-root .gp-annex-card.is-on { border-color: var(--clay); box-shadow: 0 0 0 3px var(--select); }
-.gp-root .gp-annex-select { all: unset; cursor: pointer; color: var(--ink); font-size: 14px; }
-.gp-root .gp-annex-select:focus-visible { box-shadow: var(--ac-focus-ring); border-radius: 6px; }
-.gp-root .gp-annex-card a { color: var(--clay); }
-.gp-root .gp-bar { display: block; height: 6px; border-radius: var(--r-pill); background: var(--sunken); overflow: hidden; }
-.gp-root .gp-bar > span { display: block; height: 100%; background: var(--sage); border-radius: inherit; }
-.gp-root .gp-meter { display: inline-flex; align-items: center; gap: 8px; }
-.gp-root .gp-meter .gp-bar { width: 150px; }
-.gp-root .gp-meter b { color: var(--sage); font-size: 12px; }
-.gp-root .gp-meter.is-low .gp-bar > span { background: var(--coral); }
-.gp-root .gp-meter.is-low b { color: var(--coral); }
-.gp-root .gp-grid-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.gp-root .gp-grid-head h2 { margin: 0; font-size: 15px; color: var(--ink); }
-.gp-root .gp-grid-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gp-root .gp-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .gp-root .gp-student {
   width: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px; cursor: pointer;
@@ -428,7 +394,6 @@
   .gp-root .gp-cols { flex-direction: column; align-items: stretch; }
   .gp-root .gp-col { width: 100%; }
   .gp-root .gp-aside,
-  .gp-root .gp-annex-list,
   .gp-root .gp-cols.is-report .gp-report-data,
   .gp-root .gp-cols.is-delivery .gp-preview { width: 100%; position: static; }
   .gp-root .gp-bounds-grid,
@@ -442,11 +407,8 @@
   .gp-root .gp-tab,
   .gp-root .gp-icon-btn { min-height: 44px; }
   .gp-root .gp-icon-btn { width: 44px; height: 44px; }
-  .gp-root .gp-seg button { min-height: 40px; padding: 6px 9px; }
-  .gp-root .gp-datenav-label { min-width: 0; font-size: 12.5px; padding: 8px 10px; }
   .gp-root .gp-fields { grid-template-columns: 1fr; }
   .gp-root .gp-cal-day { min-height: 48px; padding: 4px; font-size: 12px; }
   .gp-root .gp-cal-day small { display: none; }
   .gp-root .gp-sections > li { flex-direction: column; }
-  .gp-root .gp-meter .gp-bar { width: 90px; }
 }

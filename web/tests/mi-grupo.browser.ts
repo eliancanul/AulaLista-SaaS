@@ -60,14 +60,16 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   await bitTabs.getByRole("button", { name: "Participación", exact: true }).click();
   await expect(page.getByText("Acosta Ruiz, Mateo")).toBeVisible();
 
-  // Anexos Día + Resumen
-  await bitTabs.getByRole("button", { name: "Anexos", exact: true }).click();
+  // Anexos Día + Mes (antes «Resumen»; la vista Semana es la de entrada)
+  await bitTabs.getByRole("button", { name: /^Anexos/ }).click();
+  await expect(page.getByRole("heading", { name: /Anexos/i, level: 1 })).toBeAttached();
+  await page.getByRole("button", { name: "Día", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Anexos/i, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  await page.getByRole("button", { name: "Mes", exact: true }).click();
   await expect(page.getByRole("table")).toBeVisible();
 
   // Conducta (solo «a mejorar»)
-  await bitTabs.getByRole("button", { name: "Conducta", exact: true }).click();
+  await bitTabs.getByRole("button", { name: /^Conducta/ }).click();
   await expect(page.getByText(/a mejorar/i).first()).toBeVisible();
 
   // 2. Alumnos + Ficha de zona
