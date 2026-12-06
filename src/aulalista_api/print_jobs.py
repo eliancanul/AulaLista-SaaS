@@ -508,14 +508,14 @@ class PrintJobsService:
                     default_copies=default_copies,
                     default_print_time=default_time,
                 )
-                filename = "aulalista_hoja_de_prueba.pdf"
-                subject = "AulaLista - Hoja de prueba"
+                filename = "hoja_de_prueba.pdf"
+                subject = "Hoja de prueba"
             else:
                 if item["annex"] is None:
                     raise PdfGenerationError("annex_not_found", status=404)
                 pdf_bytes = render_annex_pdf(item["annex"], copies=item["copies"])
                 filename = _slugify_filename(item["annex_title"], item["copies"])
-                subject = f"AulaLista - {item['annex_title']} ({item['copies']}x)"
+                subject = f"{item['annex_title']} ({item['copies']}x)"
 
             self.mail_sender.send_pdf(
                 to_email=item["printer_email"],

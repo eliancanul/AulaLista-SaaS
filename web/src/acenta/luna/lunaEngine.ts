@@ -16,6 +16,7 @@ import {
 } from "../grupo";
 import type {
   DisambiguationChoice,
+  FichaMomentId,
   ImportCardPayload,
   ImportedProject,
   LunaTurn,
@@ -23,6 +24,11 @@ import type {
   QuickToolAction,
   StudentMention,
 } from "./types";
+import {
+  computeFichaSnapshot,
+  createInitialFichaPayload,
+  createInitialRezagoPayload,
+} from "./documents";
 
 export const DEFAULT_PRINTER_PREFS: PrinterPrefs = {
   copies: 1,
@@ -1052,7 +1058,25 @@ export function runLunaCommand(
     }
   }
 
-  // 12. Importar planeación via prompt
+  // 12. Ficha de grupo de zona (#160): "arma la ficha de grupo"
+  if (/\b(ficha de grupo|arma la ficha)\b/.test(norm)) {
+    const moment: FichaMomentId =
+      norm.includes("tercer") || norm.includes("3er") || norm.includes("junio")
+        ? "m3"
+        : norm.includes("segundo") || norm.includes("2o") || norm.includes("abril") || norm.includes("mayo")
+          ? "m2"
+          : "m1";
+    return { turn: buildFichaGrupoTurn(before, moment, text) };
+  }
+
+  // 13. Informe de rezago (#161): "informe de rezago" / "rezago de diciembre"
+  if (/\b(informe de rezago|rezago de|reporte de rezago)\b/.test(norm)) {
+    const monthMatch = norm.match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/);
+    const periodLabel = monthMatch ? monthMatch[1]! : "diciembre";
+    return { turn: buildInformeRezagoTurn(before, periodLabel, text) };
+  }
+
+  // 14. Importar planeación via prompt
   if (/\b(importa|importar|cronograma|planeacion.*\.pdf)\b/.test(norm)) {
     const scenario: ImportCardPayload["scenario"] =
       norm.includes("ilegible") || norm.includes("escaneado")
@@ -1077,7 +1101,7 @@ export function runLunaCommand(
     };
   }
 
-  // 13. Fallback limits response (Spec 0016: honest limits + available tools, never simulates)
+  // 15. Fallback limits response (Spec 0016: honest limits + available tools, never simulates)
   return {
     turn: {
       id: nextTurnId(),
@@ -1096,10 +1120,54 @@ export function runLunaCommand(
           { label: "Anexo 10 del día", prompt: "El anexo 10 no lo hicieron Diego y Paula" },
           { label: "Calificar rúbrica", prompt: "Califica el periódico mural" },
           { label: "¿Quién lleva más faltas?", prompt: "¿Quién lleva más faltas?" },
+          { label: "Arma la ficha de grupo", prompt: "Arma la ficha de grupo" },
+          { label: "Informe de rezago", prompt: "Informe de rezago de diciembre" },
           { label: "Ajustar impresora", prompt: "2 copias, a las 7" },
         ],
       },
     },
+  };
+}
+
+/** Construye la tarjeta interactiva de Ficha de grupo de zona (#160). */
+export function buildFichaGrupoTurn(
+  state: GroupState,
+  moment: FichaMomentId = "m1",
+  userText: string | null = null,
+): LunaTurn {
+  const payload = createInitialFichaPayload(state, moment);
+  const snap = computeFichaSnapshot(state, payload);
+  const missing = snap.totalSections - snap.completedCount;
+  return {
+    id: nextTurnId(),
+    createdAt: formatClock(),
+    userText,
+    mentions: [],
+    assistantText: `Llené ${snap.completedCount} de ${snap.totalSections} apartados de la ficha (${snap.moment.label}) con lo que ya está en Bitácora y Alumnos. Me faltan ${missing} apartados que solo tú puedes capturar (USAER/BAP queda oculto por privacidad salvo que lo actives).`,
+    status: "suggestion",
+    hasDirectControls: true,
+    openTarget: { view: "alumnos", label: "Abrir en Alumnos" },
+    payload,
+  };
+}
+
+/** Construye la tarjeta interactiva de Informe de rezago académico (#161). */
+export function buildInformeRezagoTurn(
+  state: GroupState,
+  periodLabel = "diciembre",
+  userText: string | null = null,
+): LunaTurn {
+  const payload = createInitialRezagoPayload(state, periodLabel);
+  return {
+    id: nextTurnId(),
+    createdAt: formatClock(),
+    userText,
+    mentions: [],
+    assistantText: `Armé el borrador del informe de rezago de ${periodLabel} con tus registros reales. Cada dato indica de dónde salió y lo que Luna no sabe queda en ocre para que lo completes antes de copiar o imprimir.`,
+    status: "query",
+    hasDirectControls: true,
+    openTarget: { view: "entrega", label: "Abrir en Entrega del mes" },
+    payload,
   };
 }
 

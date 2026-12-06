@@ -560,7 +560,7 @@ def render_annex_pdf(annex_doc: dict[str, Any], *, copies: int = 1) -> bytes:
         topMargin=0.6 * inch,
         bottomMargin=0.68 * inch,
         title=_latin1_safe(str(annex_doc.get("title", "Anexo escolar"))),
-        author="AulaLista",
+        author="",
     )
 
     story: list[Any] = []
@@ -935,12 +935,12 @@ def render_test_page_pdf(
         .strftime("%Y-%m-%d %H:%M UTC")
     )
     doc_payload = {
-        "title": "Hoja de prueba · Impresión AulaLista",
+        "title": "Hoja de prueba · Impresión",
         "subject": "Verificación de impresora",
         "grade": "Epson Email Print",
         "instructions": (
             "Si puedes leer esta hoja con claridad, tu impresora Epson L3250 está "
-            "correctamente conectada con AulaLista y lista para imprimir anexos automáticamente."
+            "correctamente conectada y lista para imprimir anexos automáticamente."
         ),
         "content": {
             "subtitle": f"Generada el {stamp}",
@@ -979,7 +979,7 @@ def render_test_page_pdf(
                     ],
                 },
             ],
-            "footer_note": "AulaLista · Hoja de prueba Epson Email Print",
+            "footer_note": "Hoja de prueba · Impresión automática",
         },
     }
     return render_annex_pdf(doc_payload, copies=1)

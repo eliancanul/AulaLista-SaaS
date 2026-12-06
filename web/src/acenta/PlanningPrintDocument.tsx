@@ -1,6 +1,5 @@
 import type { PlanningDocument } from "./contracts";
 import { guidedInput, isGuided } from "./guided-planning";
-import { Logo } from "./ui";
 import styles from "./planning-print.css?inline";
 
 export const planningPrintStyles = styles;
@@ -17,7 +16,7 @@ export function canPrintPlanning(document: PlanningDocument) {
   );
 }
 
-/** A text-only projection of one saved revision. No account or internal IDs. */
+/** A text-only projection of one saved revision. No account, internal IDs, or product branding. */
 export function PlanningPrintDocument({ document }: { document: PlanningDocument }) {
   if (!canPrintPlanning(document)) return null;
   const r = document.result;
@@ -25,7 +24,6 @@ export function PlanningPrintDocument({ document }: { document: PlanningDocument
   return (
     <article className="planning-print-document">
       <header className="planning-print-heading">
-        <Logo />
         <p>Planeación de clase · Revisión {document.receipt.revision} · Guardado confirmado</p>
         <h1>{r.title}</h1>
         <p>{q.subject} · {q.grade} · {r.duration_minutes} minutos</p>

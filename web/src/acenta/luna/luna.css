@@ -906,3 +906,564 @@
     min-height: 44px;
   }
 }
+
+/* ---------- Ficha de grupo de zona (#160 · oscuro/14) ---------- */
+.luna-ficha-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.luna-ficha-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.luna-progress-track {
+  width: 112px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sunken);
+  border: 1px solid var(--stroke);
+  overflow: hidden;
+  display: block;
+}
+
+.luna-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--sage);
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.luna-ficha-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.luna-ficha-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: var(--sunken);
+  border: 1px solid var(--stroke);
+  min-width: 0;
+}
+
+.luna-ficha-tile.is-wait {
+  background: var(--ochre-bg);
+  border-color: var(--ochre-line);
+}
+
+.luna-tile-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
+.luna-tile-mark.is-ok {
+  background: var(--sage);
+  color: var(--on-solid);
+}
+
+.luna-tile-mark.is-clay {
+  background: var(--clay);
+  color: var(--on-solid);
+}
+
+.luna-tile-mark.is-wait {
+  border: 1.5px dashed var(--ochre);
+  background: transparent;
+}
+
+.luna-tile-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.luna-tile-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.luna-tile-copy small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.luna-ficha-tile.is-wait .luna-tile-copy small {
+  color: var(--ochre-ink);
+}
+
+.luna-ficha-quick {
+  border-radius: 16px;
+  background: var(--ochre-bg);
+  border: 1px solid var(--ochre-line);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.luna-ficha-quick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.luna-ficha-quick-head strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.luna-ficha-quick-head small {
+  font-size: 12px;
+  color: var(--ochre-ink);
+}
+
+.luna-triplet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.luna-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.luna-field > span {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.luna-field input,
+.luna-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 13px var(--sans);
+  padding: 7px 10px;
+}
+
+.luna-field input:focus,
+.luna-field textarea:focus {
+  outline: 2px solid var(--clay);
+  outline-offset: 1px;
+}
+
+.luna-privacy-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.luna-privacy-toggle input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--clay);
+}
+
+.luna-privacy-toggle small {
+  color: var(--ink-3);
+}
+
+.luna-ficha-full {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--stroke);
+}
+
+.luna-ficha-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.luna-ficha-section h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.luna-grades-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.luna-grades-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.luna-grades-table th,
+.luna-grades-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--stroke);
+  text-align: left;
+  color: var(--ink);
+}
+
+.luna-grades-table th {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.luna-grades-table td input {
+  width: 58px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 13px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.luna-risk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.luna-risk-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sunken);
+  border: 1px solid var(--stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.luna-risk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.luna-risk-head strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.luna-risk-item input {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 12.5px var(--sans);
+  padding: 6px 9px;
+}
+
+.luna-doc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--stroke);
+}
+
+.luna-doc-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Informe de rezago (#161 · oscuro/16) ---------- */
+.luna-rezago-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(210px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+/* White-paper Letter preview matching oscuro/16 even in dark mode */
+.luna-paper-sheet {
+  background: #ffffff;
+  color: #3a3833;
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(28, 27, 25, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.luna-paper-head {
+  border-bottom: 1.5px solid #1c1b19;
+  padding-bottom: 9px;
+}
+
+.luna-paper-head h4 {
+  margin: 0;
+  font-family: var(--serif, "Instrument Serif", Georgia, serif);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: #1c1b19;
+}
+
+.luna-paper-head p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: #5e5950;
+}
+
+.luna-paper-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.luna-paper-sec h5 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1c1b19;
+}
+
+.luna-paper-sec p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #2f2d29;
+}
+
+.luna-cite-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 0;
+  background: #f3e6e1;
+  color: #6e3526;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: 2px;
+  cursor: pointer;
+}
+
+.luna-cite-btn.is-active {
+  background: #8f4733;
+  color: #ffffff;
+}
+
+.luna-paper-gap {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px dashed #d39c36;
+  background: #fbf3e2;
+  color: #734c0b;
+  font: 500 12px var(--sans);
+  padding: 6px 8px;
+}
+
+.luna-paper-gap::placeholder {
+  color: #734c0b;
+  opacity: 0.9;
+}
+
+.luna-paper-gap.is-filled {
+  background: #f7f4ee;
+  border-style: solid;
+  border-color: #d6d0c4;
+  color: #1c1b19;
+}
+
+.luna-paper-gap-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px dashed #d39c36;
+  background: #fbf3e2;
+  color: #734c0b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.luna-ficha-missing-moment {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ochre-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.luna-paper-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid #d6d0c4;
+  background: #faf9f6;
+  color: #1c1b19;
+  font: 400 12px var(--sans);
+  line-height: 1.45;
+  padding: 7px 9px;
+  resize: vertical;
+}
+
+.luna-rezago-sources {
+  border-radius: 16px;
+  background: var(--sunken);
+  border: 1px solid var(--stroke);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.luna-sources-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.luna-sources-head strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.luna-sources-head small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+
+.luna-sources-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.luna-source-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.luna-source-item.is-active {
+  border-color: var(--clay);
+  background: var(--select);
+}
+
+.luna-source-num {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--clay-soft);
+  color: var(--clay-ink);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.luna-source-item strong {
+  display: block;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.luna-source-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.luna-rezago-notice {
+  border-radius: 12px;
+  padding: 9px 11px;
+  background: var(--ochre-bg);
+  border: 1px solid var(--ochre-line);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.luna-rezago-notice strong {
+  color: var(--ochre-ink);
+}
+
+@media (max-width: 780px) {
+  .luna-ficha-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .luna-rezago-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .luna-ficha-tiles,
+  .luna-triplet-grid {
+    grid-template-columns: 1fr;
+  }
+  .luna-paper-sheet {
+    padding: 16px 14px;
+  }
+}
+
