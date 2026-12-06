@@ -72,7 +72,18 @@ export type UiIconName =
   | "folder"
   | "document"
   | "chat"
-  | "users";
+  | "users"
+  | "calendar"
+  | "clipboard"
+  | "award"
+  | "package"
+  | "sun"
+  | "moon"
+  | "monitor"
+  | "menu"
+  | "building"
+  | "upload"
+  | "undo";
 
 export function UiIcon({
   name,
@@ -293,6 +304,103 @@ export function UiIcon({
           <circle cx="10" cy="8.5" r="3.5" />
           <path d="M20 20v-1.5a3 3 0 0 0-2.2-2.9" />
           <path d="M15.2 5.2a3.5 3.5 0 0 1 0 6.6" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg {...shared}>
+          <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+          <path d="M8 3.5v3" />
+          <path d="M16 3.5v3" />
+          <path d="M3.5 10h17" />
+        </svg>
+      );
+    case "clipboard":
+      return (
+        <svg {...shared}>
+          <rect x="8" y="3.5" width="8" height="3.5" rx="1" />
+          <path d="M8 5.5H6a2 2 0 0 0-2 2v11.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5a2 2 0 0 0-2-2h-2" />
+          <path d="M8.5 12h7" />
+          <path d="M8.5 16h5" />
+        </svg>
+      );
+    case "award":
+      return (
+        <svg {...shared}>
+          <circle cx="12" cy="9.5" r="5" />
+          <path d="M9.5 14v6.5L12 19l2.5 1.5V14" />
+        </svg>
+      );
+    case "package":
+      return (
+        <svg {...shared}>
+          <path d="M4.5 8.5 12 4.5l7.5 4v7L12 19.5l-7.5-4v-7Z" />
+          <path d="M12 12v7.5" />
+          <path d="M12 12 4.5 8.5" />
+          <path d="M12 12l7.5-3.5" />
+        </svg>
+      );
+    case "sun":
+      return (
+        <svg {...shared}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 3.5v2" />
+          <path d="M12 18.5v2" />
+          <path d="M4.9 4.9l1.4 1.4" />
+          <path d="M17.7 17.7l1.4 1.4" />
+          <path d="M3.5 12h2" />
+          <path d="M18.5 12h2" />
+          <path d="M4.9 19.1l1.4-1.4" />
+          <path d="M17.7 6.3l1.4-1.4" />
+        </svg>
+      );
+    case "moon":
+      return (
+        <svg {...shared}>
+          <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" />
+        </svg>
+      );
+    case "monitor":
+      return (
+        <svg {...shared}>
+          <rect x="3.5" y="4.5" width="17" height="11.5" rx="2" />
+          <path d="M9 19.5h6" />
+          <path d="M12 16v3.5" />
+        </svg>
+      );
+    case "menu":
+      return (
+        <svg {...shared}>
+          <path d="M4.5 7h15" />
+          <path d="M4.5 12h15" />
+          <path d="M4.5 17h15" />
+        </svg>
+      );
+    case "building":
+      return (
+        <svg {...shared}>
+          <path d="M4.5 20h15" />
+          <path d="M6.5 20V5.5A1.5 1.5 0 0 1 8 4h8a1.5 1.5 0 0 1 1.5 1.5V20" />
+          <path d="M10 8h1" />
+          <path d="M13 8h1" />
+          <path d="M10 12h1" />
+          <path d="M13 12h1" />
+          <path d="M10.5 20v-4h3v4" />
+        </svg>
+      );
+    case "upload":
+      return (
+        <svg {...shared}>
+          <path d="M12 15V4.5" />
+          <path d="M7.5 9 12 4.5 16.5 9" />
+          <path d="M4.5 19h15" />
+        </svg>
+      );
+    case "undo":
+      return (
+        <svg {...shared}>
+          <path d="M8.5 7.5 4.5 11.5l4 4" />
+          <path d="M5 11.5h9a5 5 0 1 1 0 10h-2" />
         </svg>
       );
   }

@@ -15,10 +15,15 @@ MIMES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".ttf": "font/ttf",
+    ".woff2": "font/woff2",
     ".txt": "text/plain",
     ".md": "text/plain",
 }
-LICENSES = {"acenta/fonts/Instrument-OFL.txt", "acenta/fonts/SourceSans-LICENSE.md"}
+LICENSES = {
+    "acenta/fonts/Instrument-OFL.txt",
+    "acenta/fonts/Inter-OFL.txt",
+    "acenta/fonts/SourceSans-LICENSE.md",
+}
 
 
 def package():
@@ -37,7 +42,7 @@ def package():
         hashed = bool(
             re.fullmatch(r"assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(js|css)", path)
         )
-        public = path.startswith("acenta/") and suffix in {".svg", ".png", ".ttf"}
+        public = path.startswith("acenta/") and suffix in {".svg", ".png", ".ttf", ".woff2"}
         if any(p.startswith(".") for p in source.relative_to(SOURCE).parts):
             continue
         if not (path == "index.html" or hashed or public or path in LICENSES):

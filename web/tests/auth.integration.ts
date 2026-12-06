@@ -21,8 +21,21 @@ async function login(page: Page, email: string) {
   await page.getByRole("button", { name: "Verificar código", exact: true }).click();
   const verified = await response;
   expect(verified.status()).toBe(200);
-  await expect(page.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
   return (await verified.json()) as AuthSession;
+}
+
+async function clickLogout(page: Page) {
+  await page.getByRole("button", { name: "Menú de cuenta", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Cerrar sesión", exact: true }).click();
+}
+
+async function openResources(page: Page) {
+  const direct = page.getByRole("button", { name: "Mis recursos", exact: true }).first();
+  if (!(await direct.isVisible().catch(() => false))) {
+    await page.getByRole("button", { name: "Documentos", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
 }
 
 test("manual analytic form survives session revalidation and saves before authenticated logout", async ({ page }) => {
@@ -53,7 +66,7 @@ test("manual analytic form survives session revalidation and saves before authen
   expect(original.receipt.scope_id).toBe(account.scope_id);
   await expect(page.getByRole("status").filter({ hasText: "Apartado guardado" })).toBeVisible();
   await page.getByLabel("Nombre del apartado").fill(" Cambio guardado antes de salir ");
-  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await clickLogout(page);
   const guard = page.getByRole("dialog", { name: "¿Salir con cambios en el apartado?" });
   await expect(guard).toBeVisible();
   const revisionResponse = page.waitForResponse(response => response.request().method() === "POST" &&
@@ -98,14 +111,14 @@ test("real OTP auth, Secure cookies, PostgreSQL write, reload and cross-account 
   const leakedCsrf = storage.includes(first.csrf_token);
   expect(leakedCsrf).toBe(false);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
   const current = await page.request.get("/auth/session");
   expect((await current.json()).principal_id).toBe(first.principal_id);
 
   const secondTab = await context.newPage();
   await secondTab.goto("/");
-  await expect(secondTab.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await expect(secondTab.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
+  await clickLogout(page);
   await expect(page.getByRole("button", { name: "Continuar con correo", exact: true })).toBeVisible();
   expect((await page.request.get(sourcePath)).status()).toBe(401);
   await secondTab.bringToFront();
@@ -139,7 +152,7 @@ test("a fresh authenticated account discovers exact original versions without an
   const catalogPath = `${prefix}/sources`;
   const versionPath = (number: number) => `${catalogPath}/${original.source_id}/versions/${number}`;
   expect((await (await page.request.get(`${prefix}/plannings`)).json()).items).toEqual([]);
-  await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+  await openResources(page);
   await expect(page.getByRole("article", { name: "Recurso original · Versión 1", exact: true })).toBeVisible();
   await expect(page.getByText("Aún no hay copias ni borradores guardados.")).toBeVisible();
   await page.getByRole("button", { name: "Volver a la petición" }).click();
@@ -165,7 +178,7 @@ test("a fresh authenticated account discovers exact original versions without an
     expect(await restored.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
     await expect(restored.getByLabel("Mensaje para Luna", { exact: true })).toBeVisible();
     const listingResponse = restored.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === catalogPath);
-    await restored.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+    await openResources(restored);
     const listing = await listingResponse;
     expect(listing.status()).toBe(200);
     expect(listing.headers()["cache-control"]).toBe("no-store");
@@ -224,12 +237,12 @@ test("a fresh authenticated account discovers exact original versions without an
     await expect(restored.getByLabel("Petición para tu clase")).toHaveValue("");
     expect((await (await restored.request.get(`${prefix}/plannings`)).json()).items).toEqual([]);
     expect((await (await restored.request.get(`${prefix}/planning-drafts`)).json()).items).toEqual([]);
-    await restored.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+    await clickLogout(restored);
     await expect(restored.getByRole("button", { name: "Continuar con correo", exact: true })).toBeVisible();
     expect((await restored.request.get(catalogPath)).status()).toBe(401);
     const other = await login(restored, "source-library-b@example.test");
     expect(other.scope_id).not.toBe(account.scope_id);
-    await restored.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+    await openResources(restored);
     await expect(restored.getByText("No hay recursos todavía. Adjunta un ejemplo para empezar.")).toBeVisible();
     await expect(restored.getByRole("article")).toHaveCount(0);
     expect((await restored.request.get(catalogPath)).status()).toBe(404);
@@ -270,16 +283,16 @@ test("voluntary logout preserves an explicit server draft before revocation and 
     if (path === "/auth/logout" || (request.method() === "PUT" && path.includes("/drafts/")))
       requests.push(`${request.method()} ${path}`);
   });
-  const logout = page.getByRole("button", { name: "Cerrar sesión", exact: true });
-  await logout.click();
+  const accountMenu = page.getByRole("button", { name: "Menú de cuenta", exact: true });
+  await clickLogout(page);
   const guard = page.getByRole("dialog", { name: "¿Salir con cambios?", exact: true });
   await expect(guard.getByRole("button", { name: "Seguir editando", exact: true })).toBeFocused();
   await guard.getByRole("button", { name: "Seguir editando", exact: true }).click();
   await expect(page.getByLabel("Texto", { exact: true })).toHaveValue(text);
   expect(requests).toEqual([]);
   await page.goBack(); await expect(page.getByRole("dialog")).toHaveCount(0);
-  await logout.click(); await page.keyboard.press("Escape");
-  await expect(guard).toHaveCount(0); await expect(logout).toBeFocused();
+  await clickLogout(page); await page.keyboard.press("Escape");
+  await expect(guard).toHaveCount(0); await expect(accountMenu).toBeFocused();
   expect(requests).toEqual([]);
 
   let committed: DraftDocument | undefined;
@@ -295,7 +308,7 @@ test("voluntary logout preserves an explicit server draft before revocation and 
     // The database committed, but the UI must not infer confirmation from a lost response.
     await route.abort("failed");
   }, { times: 1 });
-  await logout.click();
+  await clickLogout(page);
   await guard.getByRole("button", { name: "Conservar borrador y salir", exact: true }).click();
   await expect(guard.getByRole("alert")).toContainText("No pudimos confirmar");
   expect(requests).toEqual([`PUT ${draftPath}`]);
@@ -327,7 +340,7 @@ test("voluntary logout preserves an explicit server draft before revocation and 
     if (cooldown > 0) await restored.waitForTimeout(cooldown);
     const same = await login(restored, "logout-draft-a@example.test");
     expect(same.principal_id).toBe(account.principal_id); expect(same.scope_id).toBe(account.scope_id);
-    await restored.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+    await openResources(restored);
     await expect(restored.getByRole("button", { name: "Recuperar borrador", exact: true })).toHaveCount(1);
     await restored.getByRole("button", { name: "Recuperar borrador", exact: true }).click();
     await expect(restored.getByLabel("Texto", { exact: true })).toHaveValue(text);
@@ -342,14 +355,14 @@ test("voluntary logout preserves an explicit server draft before revocation and 
     expect(source.headers()["x-content-sha256"]).toBe(original.receipt.source_sha256);
     expect(await restored.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
     await restored.getByRole("button", { name: "Cerrar", exact: true }).click();
-    await restored.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+    await clickLogout(restored);
     await expect(restored.getByRole("button", { name: "Continuar con correo", exact: true })).toBeVisible();
     const other = await login(restored, "logout-draft-b@example.test");
     expect(other.scope_id).not.toBe(account.scope_id);
     for (const path of [receiptPath, `${prefix}/planning-drafts/${committed!.receipt.draft_id}`,
       `/scopes/${other.scope_id}/planning-drafts/${committed!.receipt.draft_id}`])
       expect((await restored.request.get(path)).status()).toBe(404);
-    await restored.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+    await openResources(restored);
     await expect(restored.getByRole("button", { name: "Recuperar borrador", exact: true })).toHaveCount(0);
   } finally {
     await fresh.close();
@@ -369,7 +382,7 @@ test("same-tab reload restores only editor text and exact pending after a real P
     window.dispatchEvent(event); return event.defaultPrevented;
   })).toBe(false);
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-  await expect(page.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Planear", exact: true }).click();
   await page.getByRole("button", { name: "Ajustar planeación · ejemplo", exact: true }).click();
   await page.getByRole("button", { name: "Adjuntar referencia", exact: true }).click();
@@ -435,12 +448,12 @@ test("same-tab reload restores only editor text and exact pending after a real P
   // injected actor/cookie, auth screenshot, trace or video is introduced.
   const otherTab = await context.newPage();
   await otherTab.goto("/");
-  await expect(otherTab.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+  await expect(otherTab.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
   const shared = await otherTab.request.get("/auth/session");
   expect((await shared.json()).principal_id).toBe(account.principal_id);
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await otherTab.bringToFront();
-  await otherTab.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await clickLogout(otherTab);
   await expect(otherTab.getByRole("button", { name: "Continuar con correo", exact: true })).toBeVisible();
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
@@ -479,7 +492,7 @@ test("guided planning reopens only confirmed data after 401 and a genuinely new 
     const cooldown = 61_000 - (Date.now() - loginAt);
     if(cooldown > 0) await restored.waitForTimeout(cooldown);
     const verified = await login(restored, "guided-browser-a@example.test");expect(verified.principal_id).toBe(account.principal_id);
-    await restored.getByRole("button", {name:"Mis recursos", exact:true}).first().click();
+    await openResources(restored);
     await expect(restored.getByRole("button", {name:"Consultar planeación", exact:true})).toHaveCount(1);
     await restored.getByRole("button", {name:"Consultar planeación", exact:true}).click();
     await expect(restored.getByRole("dialog", {name:"Vista previa", exact:true})).toBeVisible();

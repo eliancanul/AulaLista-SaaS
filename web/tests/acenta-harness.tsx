@@ -24,4 +24,4 @@ await controller.restoreRecovery();
 // This legacy harness exercises the attached-example composer. Production starts
 // in chat; chat.connected.ts covers that real entrypoint with authenticated HTTP.
 if (controller.snapshot().view === "home" && !new URLSearchParams(location.search).has("chat")) controller.navigate("example");
-createRoot(document.getElementById("root")!).render(<AcentaApp controller={controller} />);
+createRoot(document.getElementById("root")!).render(<AcentaApp controller={controller} defaultMenu="original" />);

@@ -29,12 +29,18 @@ async function login(page: Page, email: string): Promise<Session> {
   await page.getByRole("button", { name: "Verificar código", exact: true }).click();
   const response = await pending;
   expect(response.status()).toBe(200);
-  await expect(page.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
   return await response.json();
 }
 
+async function openResources(page: Page) {
+  await page.getByRole("button", { name: "Documentos", exact: true }).click();
+  await page.getByRole("button", { name: "Mis recursos", exact: true }).click();
+}
+
 async function fillManual(page: Page, input: typeof cases[number]) {
-  await page.getByRole("complementary").getByRole("button", { name: "Herramientas", exact: true }).click();
+  await page.getByRole("button", { name: "Luna", exact: true }).click();
+  await page.getByRole("button", { name: "Planear", exact: true }).click();
   const tools = page.getByRole("region", { name: "Herramientas", exact: true });
   await tools.getByRole("tab", { name: "Planear", exact: true }).click();
   await tools.getByRole("button", { name: "Planeación de clase", exact: true }).click();
@@ -126,7 +132,7 @@ test(`${mode}: two manual v3 forms remain independent through save/reopen/print`
   // only authority to reopen confirmed revisions from PostgreSQL.
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.reload();
-  await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+  await openResources(page);
   await expect(page.getByRole("button", { name: "Consultar planeación", exact: true })).toHaveCount(2);
   for (const [index, input] of cases.entries()) {
     await page.locator(".library-card").filter({ has: page.getByRole("heading", { name: input.topic, exact: true }) })
@@ -160,7 +166,7 @@ test(`${mode}: two manual v3 forms remain independent through save/reopen/print`
     expect(initial.status()).toBe(200);
     expect(await initial.json()).toEqual(originals[index]);
     await reader.getByRole("button", { name: "Cerrar vista previa", exact: true }).click();
-    await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+    await openResources(page);
   }
 
   const initial = originals[0];
@@ -195,7 +201,7 @@ test(`${mode}: two manual v3 forms remain independent through save/reopen/print`
   });
   expect(foreign.status()).toBe(503);
   expect(await foreign.json()).toEqual({ detail: "generation_unavailable" });
-  await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
+  await openResources(page);
   await expect(page.getByRole("button", { name: "Consultar planeación", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Resultado sin confirmar", exact: true })).toHaveCount(0);
   expect(external).toEqual([]);
