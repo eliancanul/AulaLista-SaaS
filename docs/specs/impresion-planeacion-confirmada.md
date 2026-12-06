@@ -15,7 +15,7 @@ por `receipt.revision_id`. Cada clic captura ese documento completo. No consulta
 (`planning-draft-v1`) no entra en la proyección imprimible. Cambiar de revisión o
 desmontar el lector retira cualquier preparación anterior.
 
-El documento separado contiene la marca Acenta, número de revisión y estado
+El documento separado no lleva marca ([#162](https://github.com/eliancanul/AulaLista-SaaS/issues/162)) y contiene número de revisión y estado
 confirmado, título completo, asignatura, grado, duración, propósito, actividades
 con tiempos, materiales, evaluación y datos/procedencia manuales conservados.
 Incluye el aviso original de fixture y mantiene explícita la ausencia curricular.
