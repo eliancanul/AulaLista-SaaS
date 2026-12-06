@@ -690,3 +690,134 @@ body {
     width: min(264px, calc(100vw - 36px));
   }
 }
+
+/* ==========================================================================
+   #157 · Barro visual polish for existing screens (dark & light, 1440 & 390px)
+   ========================================================================== */
+
+/* Display titles in Instrument Serif with tight -1.2% tracking */
+.workspace.barro-shell .studio-page-head h1,
+.workspace.barro-shell .docs-studio-head h1,
+.workspace.barro-shell .print-studio-head h1,
+.workspace.barro-shell .annexes-hero h1,
+.workspace.barro-shell .billing-studio h1,
+.workspace.barro-shell .planning-header h1,
+.auth-card h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+}
+
+/* Auth / Access screen (oscuro/10) */
+.auth-page,
+.auth-shell {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 24px;
+  box-shadow: var(--sh-float);
+  color: var(--ink);
+}
+
+.auth-card input {
+  background: var(--sunken);
+  border-color: var(--stroke-2);
+  color: var(--ink);
+  border-radius: 12px;
+}
+
+/* DocumentsView medallions & cards in dark & light (oscuro/07) */
+.workspace.barro-shell .docs-step-card,
+.workspace.barro-shell .docs-card,
+.workspace.barro-shell .docs-upload-card,
+.workspace.barro-shell .billing-hero-card,
+.workspace.barro-shell .billing-meter-card,
+.workspace.barro-shell .billing-plan-card {
+  background: var(--surface);
+  border-color: var(--stroke);
+  border-radius: 20px;
+  color: var(--ink);
+}
+
+.workspace.barro-shell .docs-step-medallion.is-clay,
+.workspace.barro-shell .docs-section-medallion.is-clay {
+  background: var(--clay-soft);
+  color: var(--clay-ink);
+}
+
+.workspace.barro-shell .docs-step-medallion.is-sage,
+.workspace.barro-shell .docs-section-medallion.is-sage {
+  background: var(--sage-bg);
+  color: var(--sage-ink);
+}
+
+.workspace.barro-shell .docs-step-medallion.is-ochre,
+.workspace.barro-shell .docs-section-medallion.is-ochre {
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
+}
+
+/* Annexes & PrintSettings chrome (keeps white paper sheet, tokenizes surrounding UI chrome) */
+.workspace.barro-shell .annexes-segmented,
+.workspace.barro-shell .annex-tool-tabs,
+.workspace.barro-shell .print-card,
+.workspace.barro-shell .print-section-card,
+.workspace.barro-shell .annexes-drawer,
+.workspace.barro-shell .annexes-inspector-card,
+.workspace.barro-shell .annexes-filter-bar,
+.workspace.barro-shell .annexes-library-card {
+  background: var(--surface);
+  border-color: var(--stroke);
+  color: var(--ink);
+}
+
+.workspace.barro-shell .annexes-segmented button,
+.workspace.barro-shell .annex-tool-tabs button {
+  color: var(--ink-2);
+}
+
+.workspace.barro-shell .annexes-segmented button[aria-selected="true"],
+.workspace.barro-shell .annexes-segmented button.is-active,
+.workspace.barro-shell .annex-tool-tabs button[aria-selected="true"],
+.workspace.barro-shell .annex-tool-tabs button.is-active {
+  background: var(--surface-hi);
+  color: var(--ink);
+  box-shadow: var(--sh-card);
+}
+
+/* Tabular numerals strictly on data figures & meters */
+.workspace.barro-shell .billing-meter-figure,
+.workspace.barro-shell .billing-plan-price,
+.workspace.barro-shell .billing-stat-cell strong,
+.workspace.barro-shell .billing-ledger-date {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zero horizontal overflow safety across all legacy screens on 390px mobile */
+.workspace.barro-shell .barro-view-host > * {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .workspace.barro-shell .account-studio-view,
+  .workspace.barro-shell .billing-studio,
+  .workspace.barro-shell .docs-studio-view {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .workspace.barro-shell .account-cards-grid,
+  .workspace.barro-shell .billing-meters-grid,
+  .workspace.barro-shell .billing-plans-grid,
+  .workspace.barro-shell .support-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

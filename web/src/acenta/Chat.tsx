@@ -629,6 +629,24 @@ export function Chat({
         ),
       );
     },
+    onUpdateFicha: (turnId, updater) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "ficha"
+            ? { ...t, status: "saved", payload: updater(t.payload) }
+            : t,
+        ),
+      );
+    },
+    onUpdateRezago: (turnId, updater) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "rezago"
+            ? { ...t, payload: updater(t.payload) }
+            : t,
+        ),
+      );
+    },
   };
 
   const placeholderText = groupRepo

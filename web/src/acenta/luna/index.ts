@@ -2,7 +2,9 @@ export { LunaCard, HighlightedUserText, type LunaCardHandlers } from "./LunaCard
 export {
   DEFAULT_PRINTER_PREFS,
   buildAbsencesQueryTurn,
+  buildFichaGrupoTurn,
   buildImportPlanningTurn,
+  buildInformeRezagoTurn,
   displayFirstName,
   displayShortStudent,
   extractAutocompleteWord,
@@ -14,4 +16,16 @@ export {
   runQuickTool,
   suggestStudents,
 } from "./lunaEngine";
+export {
+  FICHA_MOMENTS,
+  computeFichaSnapshot,
+  computeRezagoSnapshot,
+  createInitialFichaPayload,
+  createInitialRezagoPayload,
+  fichaToPlainText,
+  fichaToPrintHtml,
+  printUnbrandedDocument,
+  rezagoToPlainText,
+  rezagoToPrintHtml,
+} from "./documents";
 export * from "./types";

@@ -417,7 +417,7 @@ class DeterministicFakeAnnexGenerator:
                     ],
                 ),
             ],
-            footer_note="Material escolar imprimible · AulaLista",
+            footer_note="Material escolar imprimible",
         )
         return AnnexGenerationResult(
             payload=GeneratedAnnexPayload(

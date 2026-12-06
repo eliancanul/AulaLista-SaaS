@@ -1893,7 +1893,7 @@ dialog::backdrop {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--ink, #1c1917);
+  color: var(--ink);
 }
 
 .support-modal-close {
@@ -1902,7 +1902,7 @@ dialog::backdrop {
   border-radius: 999px;
   border: none;
   background: transparent;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
   font-size: 20px;
   line-height: 1;
   display: inline-flex;
@@ -1912,8 +1912,8 @@ dialog::backdrop {
 }
 
 .support-modal-close:hover {
-  background: rgba(28, 25, 23, 0.06);
-  color: var(--ink, #1c1917);
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .support-simple-shell {
@@ -1934,35 +1934,35 @@ dialog::backdrop {
   gap: 6px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--ink, #1c1917);
+  color: var(--ink);
 }
 
 .support-simple-label textarea {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid rgba(28, 25, 23, 0.14);
+  border: 1px solid var(--stroke-2);
   border-radius: 12px;
   padding: 11px 13px;
   font: inherit;
   font-size: 14px;
   line-height: 1.45;
-  color: var(--ink, #1c1917);
-  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  background: var(--surface);
   resize: vertical;
   min-height: 96px;
 }
 
 .support-simple-label textarea:focus {
   outline: none;
-  border-color: var(--accent, #964e3b);
-  box-shadow: 0 0 0 3px rgba(150, 78, 59, 0.12);
+  border-color: var(--clay);
+  box-shadow: 0 0 0 3px var(--clay-soft);
 }
 
 .support-simple-note {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.4;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
 }
 
 .support-simple-actions {
@@ -1984,7 +1984,7 @@ dialog::backdrop {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #166534;
+  color: var(--sage-ink);
 }
 
 .support-debug-shell {
@@ -1997,7 +1997,7 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--border-subtle, rgba(28, 25, 23, 0.1));
+  border-bottom: 1px solid var(--stroke);
   padding-bottom: 8px;
   flex-wrap: wrap;
 }
@@ -2009,20 +2009,21 @@ dialog::backdrop {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
   cursor: pointer;
 }
 
 .support-tab.is-active {
-  background: rgba(150, 78, 59, 0.12);
-  color: var(--accent, #964e3b);
-  border-color: rgba(150, 78, 59, 0.25);
+  background: var(--clay-soft);
+  color: var(--clay-ink);
+  border-color: var(--clay-line);
 }
 
 .support-close-inline {
   margin-left: auto;
-  border: 1px solid rgba(28, 25, 23, 0.12);
-  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--stroke);
+  background: var(--surface);
+  color: var(--ink);
   border-radius: 999px;
   padding: 5px 11px;
   font-size: 12px;
@@ -2032,15 +2033,14 @@ dialog::backdrop {
 .support-capture-card,
 .account-card,
 .support-ticket-inspector {
-  background: rgba(255, 255, 255, 0.74);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(28, 25, 23, 0.1);
-  border-radius: 16px;
-  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  color: var(--ink);
 }
 
 .support-capture-header {
@@ -2054,8 +2054,8 @@ dialog::backdrop {
 .support-screenshot-preview {
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(28, 25, 23, 0.12);
-  background: #f4f1ea;
+  border: 1px solid var(--stroke);
+  background: var(--sunken);
   max-height: 200px;
 }
 
@@ -2071,10 +2071,10 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border: 1px solid rgba(28, 25, 23, 0.12);
+  border: 1px solid var(--stroke);
   border-radius: 12px;
   padding: 8px;
-  background: #faf8f4;
+  background: var(--sunken);
 }
 
 .support-checkbox {
@@ -2082,7 +2082,7 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: var(--ink-muted, #5c544c);
+  color: var(--ink-2);
 }
 
 .support-form {
@@ -2098,6 +2098,7 @@ dialog::backdrop {
   gap: 4px;
   font-size: 12.5px;
   font-weight: 500;
+  color: var(--ink-2);
 }
 
 .support-form input,
@@ -2106,12 +2107,12 @@ dialog::backdrop {
 .support-triage-box select,
 .support-triage-box textarea,
 .account-inline-form input {
-  border: 1px solid rgba(28, 25, 23, 0.16);
+  border: 1px solid var(--stroke-2);
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 13.5px;
-  background: rgba(255, 255, 255, 0.88);
-  color: var(--ink, #1c1917);
+  background: var(--sunken);
+  color: var(--ink);
   font-family: inherit;
 }
 
@@ -2125,8 +2126,8 @@ dialog::backdrop {
   border: none;
   border-radius: 999px;
   padding: 9px 16px;
-  background: var(--accent, #964e3b);
-  color: #fff;
+  background: var(--clay);
+  color: var(--on-solid);
   font-weight: 600;
   font-size: 13.5px;
   cursor: pointer;
@@ -2138,11 +2139,11 @@ dialog::backdrop {
 }
 
 .support-btn-secondary {
-  border: 1px solid rgba(28, 25, 23, 0.16);
+  border: 1px solid var(--stroke-2);
   border-radius: 999px;
   padding: 7px 13px;
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--ink, #1c1917);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
@@ -2153,7 +2154,7 @@ dialog::backdrop {
   border: none;
   background: transparent;
   padding: 0;
-  color: var(--accent, #964e3b);
+  color: var(--clay);
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
@@ -2163,23 +2164,24 @@ dialog::backdrop {
 .support-muted {
   margin: 0;
   font-size: 12px;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
 }
 
 .support-error {
   margin: 0;
   padding: 8px 11px;
   border-radius: 10px;
-  background: rgba(185, 28, 28, 0.08);
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
   font-size: 13px;
 }
 
 .support-success-banner {
   padding: 12px;
   border-radius: 12px;
-  background: rgba(61, 107, 89, 0.1);
-  border: 1px solid rgba(61, 107, 89, 0.25);
+  background: var(--sage-bg);
+  border: 1px solid var(--sage-line);
+  color: var(--sage-ink);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2190,8 +2192,9 @@ dialog::backdrop {
   margin: 6px 0 0;
   padding: 10px;
   border-radius: 10px;
-  background: #1c1917;
-  color: #f5f2eb;
+  background: var(--sunken);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
   font-size: 11px;
   line-height: 1.45;
   max-height: 220px;
@@ -2215,8 +2218,9 @@ dialog::backdrop {
 }
 
 .support-pill {
-  border: 1px solid rgba(28, 25, 23, 0.14);
-  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
+  color: var(--ink-2);
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 12px;
@@ -2224,9 +2228,9 @@ dialog::backdrop {
 }
 
 .support-pill.is-active {
-  background: var(--ink, #1c1917);
-  color: #fff;
-  border-color: var(--ink, #1c1917);
+  background: var(--clay);
+  color: var(--on-solid);
+  border-color: var(--clay);
 }
 
 .support-backlog-list {
@@ -2241,15 +2245,16 @@ dialog::backdrop {
   align-items: center;
   padding: 10px;
   border-radius: 14px;
-  border: 1px solid rgba(28, 25, 23, 0.1);
-  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--stroke);
+  background: var(--surface);
+  color: var(--ink);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .support-backlog-card:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(28, 25, 23, 0.08);
+  box-shadow: var(--sh-card);
 }
 
 .support-backlog-thumb {
@@ -2257,7 +2262,7 @@ dialog::backdrop {
   height: 54px;
   object-fit: cover;
   border-radius: 8px;
-  border: 1px solid rgba(28, 25, 23, 0.12);
+  border: 1px solid var(--stroke);
   flex-shrink: 0;
 }
 
@@ -2287,38 +2292,38 @@ dialog::backdrop {
 
 .support-badge.is-critical,
 .support-badge.is-high {
-  background: rgba(185, 28, 28, 0.12);
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
 }
 
 .support-badge.is-medium {
-  background: rgba(180, 83, 9, 0.12);
-  color: #92400e;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .support-badge.is-low {
-  background: rgba(28, 25, 23, 0.08);
-  color: #44403c;
+  background: var(--sunken);
+  color: var(--ink-2);
 }
 
 .support-badge.is-status-open {
-  background: rgba(150, 78, 59, 0.14);
-  color: #964e3b;
+  background: var(--clay-soft);
+  color: var(--clay-ink);
 }
 
 .support-badge.is-status-investigating {
-  background: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .support-badge.is-status-resolved {
-  background: rgba(61, 107, 89, 0.15);
-  color: #2f5a49;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
 }
 
 .support-badge.is-status-wontfix {
-  background: rgba(28, 25, 23, 0.08);
-  color: #57534e;
+  background: var(--sunken);
+  color: var(--ink-3);
 }
 
 .support-triage-box {
@@ -2326,14 +2331,14 @@ dialog::backdrop {
   flex-direction: column;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgba(28, 25, 23, 0.1);
+  border-top: 1px solid var(--stroke);
 }
 
 .support-debug-section summary {
   cursor: pointer;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ink, #1c1917);
+  color: var(--ink);
 }
 
 .account-studio-view {
@@ -2355,24 +2360,29 @@ dialog::backdrop {
 
 .account-studio-header h1 {
   margin: 0 0 4px;
-  font-family: var(--font-display, Georgia, serif);
-  font-size: 28px;
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  font-size: 32px;
+  color: var(--ink);
 }
 
 .account-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 16px;
 }
 
 .account-card h2 {
   margin: 0;
   font-size: 17px;
+  color: var(--ink);
 }
 
 .account-card h3 {
   margin: 8px 0 4px;
   font-size: 14px;
+  color: var(--ink-2);
 }
 
 .account-identity-list,
@@ -2392,7 +2402,8 @@ dialog::backdrop {
   gap: 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(28, 25, 23, 0.04);
+  background: var(--sunken);
+  border: 1px solid var(--stroke);
 }
 
 .account-identity-row div {
@@ -2419,7 +2430,8 @@ dialog::backdrop {
   font-size: 13.5px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(150, 78, 59, 0.06);
+  background: var(--clay-soft);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -2430,8 +2442,8 @@ dialog::backdrop {
   margin-top: 10px;
   padding: 12px 14px;
   border-radius: var(--ac-radius-md);
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid var(--ac-border-subtle);
+  background: var(--sunken);
+  border: 1px solid var(--stroke);
   display: grid;
   gap: 10px;
 }
@@ -2442,6 +2454,7 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   font-size: 13px;
+  color: var(--ink);
 }
 
 .curricular-nem-grid {

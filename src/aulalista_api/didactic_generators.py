@@ -331,7 +331,7 @@ def generate_didactic_tool(
     subject = request.subject.strip()
     grade = request.grade.strip()
     seed = _stable_seed(topic, request.seed)
-    footer = f"AulaLista · {subject} · {grade}"
+    footer = f"{subject} · {grade}"
     headers = ["Nombre", "Fecha", "Grupo"]
 
     if request.tool_id == "comprension-lectora":
@@ -981,7 +981,7 @@ def adapt_text_resource(
                 "adaptation_mode": adaptation_mode,
                 "adapted_from_annex_id": source_annex_id,
             },
-            footer_note=f"AulaLista · Adaptación ({mode_label})",
+            footer_note=f"Adaptación ({mode_label})",
         ),
     )
 
@@ -1069,6 +1069,6 @@ def adapt_existing_annex(
                 "adapted_from_annex_id": original["id"],
                 "original_title": original["title"],
             },
-            footer_note=f"AulaLista · Adaptación ({mode_label})",
+            footer_note=f"Adaptación ({mode_label})",
         ),
     )

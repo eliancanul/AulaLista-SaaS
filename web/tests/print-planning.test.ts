@@ -38,7 +38,7 @@ describe("confirmed planning print document", () => {
       "CAMPO MANUAL CONSERVADO", "EJE MANUAL CONSERVADO",
     ]) expect(html).toContain(text);
     expect(html).toMatch(/Revisión(?: confirmada)?[^<]*2|Revisión(?: confirmada)?[\s\S]{0,80}>2</);
-    expect(html).toContain("Acenta");
+    expect(html).not.toMatch(/acenta|aulalista/i);
     expect(html).toMatch(/hipotétic/i);
     expect(html).toMatch(/manual/i);
     expect(html).not.toContain("PROPOSITO ANTERIOR EXCLUIDO");
