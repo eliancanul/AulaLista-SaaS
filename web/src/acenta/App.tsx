@@ -967,8 +967,13 @@ function Workspace({
         {!isBarroShell && !conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
         {(isBarroShell ? s.view !== "example" : conversational) && (
           <div className={isBarroShell ? "barro-chat-host" : undefined} hidden={!conversational}>
-            <Chat controller={controller} panelView={panelView}
-              onContext={() => openPanel("chat-context")} onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
+            <Chat
+              controller={controller}
+              panelView={panelView}
+              groupRepo={groupRepo}
+              groupMemory={groupMemory.current}
+              onContext={() => openPanel("chat-context")}
+              onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
               panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
                 {panelView === "resources" ? <ResourceLibrary controller={controller} onEditor={() => setShowEditor(true)} /> :
                   panelView === "chat-context" ? <ChatContextEditor controller={controller} /> :

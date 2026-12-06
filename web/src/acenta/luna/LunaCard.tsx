@@ -1,0 +1,1119 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  attendanceStatusOf,
+  byList,
+  enrolledOn,
+  formatDayShort,
+  formatLong,
+  gradeOf,
+  LEVELS,
+  type AttendanceStatus,
+  type GroupRepository,
+  type GroupState,
+  type ISODate,
+  type Score,
+} from "../grupo";
+import type { GroupNavTarget } from "../grupo/shared";
+import { UiIcon } from "../ui";
+import { displayShortStudent } from "./lunaEngine";
+import type {
+  AnnexCardPayload,
+  AttendanceCardPayload,
+  DisambiguationChoice,
+  ImportCardPayload,
+  InstrumentCardPayload,
+  LunaCardStatus,
+  LunaTurn,
+  PrinterPrefs,
+  QueryCardPayload,
+  SettingsCardPayload,
+} from "./types";
+
+const STATUS_META: Record<
+  LunaCardStatus,
+  { label: string; tone: "ok" | "wait" | "no" | "mute" }
+> = {
+  saved: { label: "Guardado", tone: "ok" },
+  corrected: { label: "Corregido", tone: "ok" },
+  replaced: { label: "Versión anterior · ver abajo", tone: "mute" },
+  pending: { label: "Pendiente de enviar", tone: "no" },
+  suggestion: { label: "Sugerencia aplicada", tone: "wait" },
+  query: { label: "Solo consulta", tone: "mute" },
+};
+
+const ATT_LABEL: Record<AttendanceStatus, string> = {
+  present: "Asistió",
+  absent: "Faltó",
+  late: "Retardo",
+};
+
+export interface LunaCardHandlers {
+  onUndo: (turnId: string) => void;
+  onRetry: (turnId: string) => void;
+  onOpenSideBySide: (view: GroupNavTarget, label: string, turnId: string) => void;
+  onSendFollowUp: (prompt: string) => void;
+  onSwapDisambiguation: (turnId: string, choiceIndex: number, newStudentId: string) => void;
+  onRevertPrinter: (turnId: string) => void;
+  onUpdateImportDay: (turnId: string, projectId: string, signalId: string, newDate: ISODate) => void;
+  onAttachFile: () => void;
+  onCancelImport: (turnId: string) => void;
+  onSelectInstrumentStudent: (turnId: string, studentIndex: number) => void;
+  onSelectInstrumentContent: (turnId: string, contentId: string) => void;
+}
+
+/** Renderiza el texto del mensaje de la docente subrayando nombres reconocidos (y en ocre los ambiguos). */
+export function HighlightedUserText({
+  text,
+  mentions,
+}: {
+  text: string;
+  mentions: LunaTurn["mentions"];
+}) {
+  if (!mentions.length) return <p>{text}</p>;
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const m of mentions) {
+    if (m.start > cursor) parts.push(text.slice(cursor, m.start));
+    parts.push(
+      <mark
+        key={`${m.start}-${m.studentId}`}
+        className={`luna-entity${m.ambiguous ? " is-ambiguous" : ""}`}
+        title={m.ambiguous ? "Nombre repetido en el grupo (sugerencia aplicada en ocre)" : "Alumno reconocido"}
+      >
+        {text.slice(m.start, m.end)}
+      </mark>,
+    );
+    cursor = m.end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <p>{parts}</p>;
+}
+
+function DisambiguationBar({
+  choices,
+  state,
+  onSwap,
+}: {
+  choices: DisambiguationChoice[];
+  state: GroupState;
+  onSwap: (choiceIndex: number, newStudentId: string) => void;
+}) {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  if (!choices.length) return null;
+
+  return (
+    <div className="luna-disambig-list">
+      {choices.map((c, idx) => {
+        const chosen = state.students.find((s) => s.id === c.chosenId);
+        const others = c.candidates
+          .filter((id) => id !== c.chosenId)
+          .map((id) => state.students.find((s) => s.id === id))
+          .filter((s): s is NonNullable<typeof s> => Boolean(s));
+        return (
+          <div key={`${c.mention}-${idx}`} className="luna-signal is-ochre">
+            <span className="luna-signal-dot" aria-hidden="true" />
+            <div className="luna-signal-text">
+              <strong>
+                «{c.mention}» aplicado a N.º {chosen?.listNumber} {chosen ? displayShortStudent(chosen) : ""}
+              </strong>
+              <small>{c.reason} · Ya quedó guardado.</small>
+            </div>
+            <div className="luna-signal-actions">
+              <button
+                type="button"
+                className="luna-btn is-plain is-sm"
+                aria-expanded={openIndex === idx}
+                onClick={() => setOpenIndex((cur) => (cur === idx ? null : idx))}
+              >
+                Cambiar alumno
+              </button>
+            </div>
+            {openIndex === idx && others.length > 0 && (
+              <div className="luna-candidate-menu" role="group" aria-label={`Otros alumnos llamados ${c.mention}`}>
+                {others.map((other) => (
+                  <button
+                    key={other.id}
+                    type="button"
+                    className="luna-btn is-ghost is-sm"
+                    onClick={() => {
+                      onSwap(idx, other.id);
+                      setOpenIndex(null);
+                    }}
+                  >
+                    Usar N.º {other.listNumber} {displayShortStudent(other)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function AttendanceCardBody({
+  turn,
+  payload,
+  state,
+  repo,
+  handlers,
+}: {
+  turn: LunaTurn;
+  payload: AttendanceCardPayload;
+  state: GroupState;
+  repo: GroupRepository;
+  handlers: LunaCardHandlers;
+}) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const active = useMemo(
+    () => state.students.filter((s) => enrolledOn(s, payload.date)).sort(byList),
+    [state.students, payload.date],
+  );
+  const counts = useMemo(() => {
+    let absent = 0;
+    let late = 0;
+    for (const s of active) {
+      const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+      if (st === "absent") absent++;
+      else if (st === "late") late++;
+    }
+    return { present: active.length - absent - late, absent, late };
+  }, [active, state.attendance, payload.date]);
+
+  const highlightedStudents = useMemo(() => {
+    const idSet = new Set(payload.affectedIds);
+    for (const s of active) {
+      if (attendanceStatusOf(state.attendance, s.id, payload.date) !== "present") {
+        idSet.add(s.id);
+      }
+    }
+    return active.filter((s) => idSet.has(s.id));
+  }, [active, payload.affectedIds, state.attendance, payload.date]);
+
+  const setStatus = (studentId: string, status: AttendanceStatus) => {
+    repo.setAttendanceStatus(studentId, payload.date, status);
+  };
+
+  return (
+    <div className="luna-body">
+      <div className="luna-kpi-strip">
+        <span className="luna-pill is-ok">{counts.present} asistieron</span>
+        <span className="luna-pill is-no">{counts.absent} faltaron</span>
+        {counts.late > 0 && <span className="luna-pill is-wait">{counts.late} retardo{counts.late === 1 ? "" : "s"}</span>}
+      </div>
+
+      {payload.correctionDiff && (
+        <div className="luna-diff-row">
+          <span className="luna-diff-name">
+            {displayShortStudent(
+              state.students.find((s) => s.id === payload.correctionDiff!.studentId) ?? active[0]!,
+            )}
+          </span>
+          <span className="luna-old">{ATT_LABEL[payload.correctionDiff.from]}</span>
+          <span className="luna-arrow" aria-hidden="true">→</span>
+          <span className="luna-pill is-ok">{ATT_LABEL[payload.correctionDiff.to]}</span>
+        </div>
+      )}
+
+      <DisambiguationBar
+        choices={payload.disambiguations}
+        state={state}
+        onSwap={(idx, id) => handlers.onSwapDisambiguation(turn.id, idx, id)}
+      />
+
+      {/* Compact mobile summary chips + Revisar sheet button (chat/13) */}
+      <div className="luna-mobile-compact">
+        <div className="luna-chip-wrap">
+          {highlightedStudents.map((s) => {
+            const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+            return (
+              <span key={s.id} className={`luna-pill ${st === "absent" ? "is-no" : st === "late" ? "is-wait" : "is-ok"}`}>
+                {displayShortStudent(s)} · {ATT_LABEL[st]}
+              </span>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="luna-btn is-plain luna-mobile-review-btn"
+          onClick={() => setSheetOpen(true)}
+        >
+          Revisar ({highlightedStudents.length})
+        </button>
+      </div>
+
+      {/* Desktop interactive 3-state rows */}
+      <ul className="luna-rows luna-desktop-rows" aria-label={`Asistencia del ${formatDayShort(payload.date)}`}>
+        {highlightedStudents.map((s) => {
+          const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+          return (
+            <li key={s.id} className="luna-row">
+              <span className="luna-row-num">{s.listNumber}</span>
+              <span className="luna-row-name">{displayShortStudent(s)}</span>
+              <div className="luna-seg" role="group" aria-label={`Asistencia de ${s.name}`}>
+                {(["present", "absent", "late"] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    aria-pressed={st === opt}
+                    className={`${st === opt ? `is-on is-${opt}` : ""}`}
+                    onClick={() => setStatus(s.id, opt)}
+                  >
+                    {ATT_LABEL[opt]}
+                  </button>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Mobile bottom sheet with >=44px touch controls (chat/13) */}
+      {sheetOpen && (
+        <div className="luna-sheet-backdrop" role="presentation" onClick={() => setSheetOpen(false)}>
+          <div
+            className="luna-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Revisar asistencia · ${formatDayShort(payload.date)}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="luna-sheet-handle" aria-hidden="true" />
+            <div className="luna-sheet-head">
+              <strong>Asistencia · {formatDayShort(payload.date)}</strong>
+              <span className="luna-badge is-ok">Guardado</span>
+            </div>
+            <ul className="luna-sheet-list">
+              {highlightedStudents.map((s) => {
+                const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+                return (
+                  <li key={s.id} className="luna-sheet-row">
+                    <span className="luna-sheet-name">
+                      N.º {s.listNumber} · {displayShortStudent(s)}
+                    </span>
+                    <div className="luna-seg is-sheet" role="group" aria-label={`Asistencia móvil de ${s.name}`}>
+                      {(["present", "absent", "late"] as const).map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          aria-pressed={st === opt}
+                          className={`${st === opt ? `is-on is-${opt}` : ""}`}
+                          onClick={() => setStatus(s.id, opt)}
+                        >
+                          {ATT_LABEL[opt]}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              type="button"
+              className="luna-btn is-plain is-block is-lg"
+              onClick={() => setSheetOpen(false)}
+            >
+              Listo
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AnnexCardBody({
+  turn,
+  payload,
+  state,
+  repo,
+  handlers,
+}: {
+  turn: LunaTurn;
+  payload: AnnexCardPayload;
+  state: GroupState;
+  repo: GroupRepository;
+  handlers: LunaCardHandlers;
+}) {
+  const annex = state.annexes.find((a) => a.id === payload.annexId);
+  const active = useMemo(
+    () => state.students.filter((s) => enrolledOn(s, payload.date)).sort(byList),
+    [state.students, payload.date],
+  );
+  const marksByStudent = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const m of state.annexMarks) {
+      if (m.annexId === payload.annexId) map.set(m.studentId, m.done);
+    }
+    return map;
+  }, [state.annexMarks, payload.annexId]);
+
+  const tally = useMemo(() => {
+    let done = 0;
+    let notDone = 0;
+    let absent = 0;
+    for (const s of active) {
+      if (attendanceStatusOf(state.attendance, s.id, payload.date) === "absent") {
+        absent++;
+      } else if (marksByStudent.get(s.id) === false) {
+        notDone++;
+      } else {
+        done++;
+      }
+    }
+    return { done, notDone, absent };
+  }, [active, state.attendance, payload.date, marksByStudent]);
+
+  const rows = useMemo(() => {
+    const ids = new Set(payload.affectedIds);
+    for (const s of active) {
+      if (marksByStudent.get(s.id) === false) ids.add(s.id);
+    }
+    const list = active.filter((s) => ids.has(s.id));
+    return list.length ? list : active.slice(0, 6);
+  }, [active, payload.affectedIds, marksByStudent]);
+
+  return (
+    <div className="luna-body">
+      <div className="luna-kpi-strip">
+        <span className="luna-pill is-ok">{tally.done} cumplieron</span>
+        <span className="luna-pill is-no">{tally.notDone} no lo hicieron</span>
+        <span className="luna-pill is-mute">{tally.absent} faltaron (excluidos)</span>
+      </div>
+
+      {payload.correctionDiff && (
+        <div className="luna-diff-row">
+          <span className="luna-diff-name">
+            {displayShortStudent(
+              state.students.find((s) => s.id === payload.correctionDiff!.studentId) ?? active[0]!,
+            )}
+          </span>
+          <span className="luna-old">{payload.correctionDiff.from}</span>
+          <span className="luna-arrow" aria-hidden="true">→</span>
+          <span className="luna-pill is-ok">{payload.correctionDiff.to}</span>
+        </div>
+      )}
+
+      <DisambiguationBar
+        choices={payload.disambiguations}
+        state={state}
+        onSwap={(idx, id) => handlers.onSwapDisambiguation(turn.id, idx, id)}
+      />
+
+      <ul className="luna-rows" aria-label={annex?.title ?? `Anexo ${payload.annexNumber}`}>
+        {rows.map((s) => {
+          const isAbs = attendanceStatusOf(state.attendance, s.id, payload.date) === "absent";
+          const isDone = marksByStudent.get(s.id) !== false;
+          return (
+            <li key={s.id} className="luna-row">
+              <span className="luna-row-num">{s.listNumber}</span>
+              <span className="luna-row-name">{displayShortStudent(s)}</span>
+              {isAbs ? (
+                <span className="luna-pill is-mute">Faltó</span>
+              ) : (
+                <div className="luna-seg" role="group" aria-label={`Anexo ${payload.annexNumber} de ${s.name}`}>
+                  <button
+                    type="button"
+                    aria-pressed={isDone}
+                    className={isDone ? "is-on is-present" : ""}
+                    onClick={() => repo.setAnnexMark(payload.annexId, s.id, true)}
+                  >
+                    Cumplió
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!isDone}
+                    className={!isDone ? "is-on is-absent" : ""}
+                    onClick={() => repo.setAnnexMark(payload.annexId, s.id, false)}
+                  >
+                    No lo hizo
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {payload.nextAnnexNumber && (
+        <div className="luna-inline-cta">
+          <span className="luna-muted">Siguiente anexo programado para hoy:</span>
+          <button
+            type="button"
+            className="luna-btn is-primary is-sm"
+            onClick={() => handlers.onSendFollowUp(`El anexo ${payload.nextAnnexNumber}`)}
+          >
+            Seguir con el {payload.nextAnnexNumber}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InstrumentCardBody({
+  turn,
+  payload,
+  state,
+  repo,
+  handlers,
+}: {
+  turn: LunaTurn;
+  payload: InstrumentCardPayload;
+  state: GroupState;
+  repo: GroupRepository;
+  handlers: LunaCardHandlers;
+}) {
+  const instrument = state.instruments.find((i) => i.id === payload.instrumentId);
+  const activeStudents = useMemo(
+    () => state.students.filter((s) => enrolledOn(s, state.today)).sort(byList),
+    [state.students, state.today],
+  );
+  const presentStudents = useMemo(
+    () => activeStudents.filter((s) => attendanceStatusOf(state.attendance, s.id, state.today) !== "absent"),
+    [activeStudents, state.attendance, state.today],
+  );
+  const absentCount = activeStudents.length - presentStudents.length;
+
+  const contentId = payload.activeContentId || instrument?.items[0]?.contentId || "";
+  const content = state.contents.find((c) => c.id === contentId);
+  const levels = instrument ? LEVELS[instrument.kind] : [];
+  const studentIndex = Math.min(Math.max(0, payload.activeStudentIndex), Math.max(0, presentStudents.length - 1));
+  const currentStudent = presentStudents[studentIndex];
+
+  const handleScore = (studentId: string, score: Score, advance = false) => {
+    if (!instrument || !contentId) return;
+    repo.setGrade(instrument.id, studentId, contentId, score, state.today);
+    if (advance && studentIndex < presentStudents.length - 1) {
+      handlers.onSelectInstrumentStudent(turn.id, studentIndex + 1);
+    }
+  };
+
+  if (!instrument) return <p className="luna-muted">Instrumento no encontrado.</p>;
+
+  // Checklist: quick grid with 1-tap Sí/No toggles (chat/06)
+  if (instrument.kind === "checklist") {
+    const sample = presentStudents.slice(0, 8);
+    return (
+      <div className="luna-body">
+        {instrument.items.length > 1 && (
+          <div className="luna-tab-strip" role="tablist" aria-label="Criterios de lista de cotejo">
+            {instrument.items.map((item) => {
+              const c = state.contents.find((x) => x.id === item.contentId);
+              return (
+                <button
+                  key={item.contentId}
+                  type="button"
+                  role="tab"
+                  aria-selected={item.contentId === contentId}
+                  className={`luna-tab${item.contentId === contentId ? " is-on" : ""}`}
+                  onClick={() => handlers.onSelectInstrumentContent(turn.id, item.contentId)}
+                >
+                  {c?.title ?? item.contentId}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <ul className="luna-rows" aria-label={`Lista de cotejo: ${instrument.title}`}>
+          {sample.map((s) => {
+            const current = gradeOf(state.grades, instrument.id, s.id, contentId)?.score ?? null;
+            return (
+              <li key={s.id} className="luna-row">
+                <span className="luna-row-num">{s.listNumber}</span>
+                <span className="luna-row-name">{displayShortStudent(s)}</span>
+                <div className="luna-seg" role="group" aria-label={`${s.name} en ${content?.title ?? instrument.title}`}>
+                  <button
+                    type="button"
+                    aria-pressed={current === 2}
+                    className={current === 2 ? "is-on is-present" : ""}
+                    onClick={() => handleScore(s.id, 2)}
+                  >
+                    Sí
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={current === 1}
+                    className={current === 1 ? "is-on is-absent" : ""}
+                    onClick={() => handleScore(s.id, 1)}
+                  >
+                    No
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="luna-muted luna-note">
+          {absentCount > 0 ? `${absentCount} alumnos faltaron hoy y quedan pendientes. ` : ""}
+          Cada toque se guarda al instante.
+        </p>
+      </div>
+    );
+  }
+
+  // Rubric & Rating scale: 1 student at a time + keyboard shortcuts 1–4 (chat/05)
+  const currentScore = currentStudent
+    ? gradeOf(state.grades, instrument.id, currentStudent.id, contentId)?.score ?? null
+    : null;
+
+  return (
+    <div
+      className="luna-body"
+      tabIndex={0}
+      aria-label={`Calificar ${instrument.title} con teclas 1 a 4`}
+      onKeyDown={(e) => {
+        if (!currentStudent) return;
+        if (["1", "2", "3", "4"].includes(e.key)) {
+          e.preventDefault();
+          handleScore(currentStudent.id, Number(e.key) as Score, true);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          if (studentIndex < presentStudents.length - 1) {
+            handlers.onSelectInstrumentStudent(turn.id, studentIndex + 1);
+          }
+        }
+      }}
+    >
+      {instrument.items.length > 1 && (
+        <div className="luna-tab-strip" role="tablist" aria-label="Criterios del instrumento">
+          {instrument.items.map((item) => {
+            const c = state.contents.find((x) => x.id === item.contentId);
+            return (
+              <button
+                key={item.contentId}
+                type="button"
+                role="tab"
+                aria-selected={item.contentId === contentId}
+                className={`luna-tab${item.contentId === contentId ? " is-on" : ""}`}
+                onClick={() => handlers.onSelectInstrumentContent(turn.id, item.contentId)}
+              >
+                {c?.title ?? item.contentId}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {currentStudent && (
+        <div className="luna-grader-box">
+          <div className="luna-grader-head">
+            <div>
+              <span className="luna-muted">
+                Alumno {studentIndex + 1} de {presentStudents.length}
+                {absentCount > 0 ? ` · ${absentCount} faltaron (pendientes)` : ""}
+              </span>
+              <h4>
+                N.º {currentStudent.listNumber} · {displayShortStudent(currentStudent)}
+              </h4>
+            </div>
+            <div className="luna-grader-nav">
+              <button
+                type="button"
+                className="luna-btn is-ghost is-sm"
+                disabled={studentIndex === 0}
+                onClick={() => handlers.onSelectInstrumentStudent(turn.id, studentIndex - 1)}
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                className="luna-btn is-primary is-sm"
+                disabled={studentIndex >= presentStudents.length - 1}
+                onClick={() => handlers.onSelectInstrumentStudent(turn.id, studentIndex + 1)}
+              >
+                Siguiente alumno
+              </button>
+            </div>
+          </div>
+
+          <div className="luna-levels-grid" role="group" aria-label={`Niveles para ${currentStudent.name}`}>
+            {levels.map((lvl) => (
+              <button
+                key={lvl.score}
+                type="button"
+                aria-pressed={currentScore === lvl.score}
+                className={`luna-level-btn tone-${lvl.tone}${currentScore === lvl.score ? " is-selected" : ""}`}
+                onClick={() => handleScore(currentStudent.id, lvl.score, true)}
+              >
+                <kbd>{lvl.score}</kbd>
+                <span>{lvl.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <p className="luna-muted luna-note">
+        Teclas 1–4 eligen el nivel y guardan al instante. Los niveles cualitativos (1–4) no se convierten a 5–10.
+      </p>
+    </div>
+  );
+}
+
+function QueryCardBody({
+  payload,
+  onSendFollowUp,
+}: {
+  payload: QueryCardPayload;
+  onSendFollowUp: (prompt: string) => void;
+}) {
+  return (
+    <div className="luna-body">
+      <div className="luna-query-meta">
+        <span className="luna-source-tag">{payload.source}</span>
+        <span className="luna-threshold-tag">Umbral de asistencia: {payload.thresholdPct} %</span>
+      </div>
+      <ul className="luna-rows" aria-label={payload.title}>
+        {payload.rows.map((r) => (
+          <li key={r.studentId} className="luna-row">
+            <span className="luna-row-num">{r.listNumber}</span>
+            <span className="luna-row-name">{r.name}</span>
+            <span className="luna-query-stats">
+              <strong>{r.absences} faltas</strong>
+              {r.lates > 0 && <small> · {r.lates} ret.</small>}
+            </span>
+            <span className={`luna-pill ${r.belowThreshold ? "is-no" : "is-ok"}`}>
+              {r.ratePct.toFixed(1)} %
+            </span>
+          </li>
+        ))}
+      </ul>
+      {payload.followUps.length > 0 && (
+        <div className="luna-followups">
+          {payload.followUps.map((f) => (
+            <button
+              key={f.label}
+              type="button"
+              className="luna-btn is-ghost is-sm"
+              onClick={() => onSendFollowUp(f.prompt)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsCardBody({
+  turn,
+  payload,
+  onRevert,
+}: {
+  turn: LunaTurn;
+  payload: SettingsCardPayload;
+  onRevert: (turnId: string) => void;
+}) {
+  const copiesChanged = payload.before.copies !== payload.after.copies;
+  const timeChanged = payload.before.time !== payload.after.time;
+
+  return (
+    <div className="luna-body">
+      <div className="luna-settings-grid">
+        <div className={`luna-setting-row${copiesChanged && !payload.reverted ? " is-ochre" : ""}`}>
+          <span>Copias por anexo</span>
+          <span className="luna-setting-diff">
+            <span className="luna-old">{payload.before.copies}</span>
+            <span className="luna-arrow" aria-hidden="true">→</span>
+            <strong>{payload.reverted ? payload.before.copies : payload.after.copies}</strong>
+          </span>
+        </div>
+        <div className={`luna-setting-row${timeChanged && !payload.reverted ? " is-ochre" : ""}`}>
+          <span>Hora de envío automático</span>
+          <span className="luna-setting-diff">
+            <span className="luna-old">{payload.before.time}</span>
+            <span className="luna-arrow" aria-hidden="true">→</span>
+            <strong>{payload.reverted ? payload.before.time : payload.after.time}</strong>
+          </span>
+        </div>
+      </div>
+      <div className="luna-inline-cta">
+        <span className="luna-muted">
+          {payload.reverted ? "Ajuste revertido a los valores anteriores." : payload.note}
+        </span>
+        {!payload.reverted && (
+          <button
+            type="button"
+            className="luna-btn is-plain is-sm"
+            onClick={() => onRevert(turn.id)}
+          >
+            Revertir
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ImportCardBody({
+  turn,
+  payload,
+  handlers,
+}: {
+  turn: LunaTurn;
+  payload: ImportCardPayload;
+  handlers: LunaCardHandlers;
+}) {
+  const [editingSignal, setEditingSignal] = useState<string | null>(null);
+
+  if (payload.scenario === "unreadable") {
+    return (
+      <div className="luna-body">
+        <div className="luna-signal is-error">
+          <span className="luna-signal-dot" aria-hidden="true" />
+          <div className="luna-signal-text">
+            <strong>{payload.errorSummary}</strong>
+            <small>{payload.errorHint}</small>
+          </div>
+          <div className="luna-signal-actions">
+            <button type="button" className="luna-btn is-plain is-sm" onClick={handlers.onAttachFile}>
+              Adjuntar otro
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="luna-body">
+      {payload.scenario === "reading" && !payload.cancelled && (
+        <div className="luna-reading-bar">
+          <span className="luna-muted">{payload.progressText}</span>
+          <button
+            type="button"
+            className="luna-btn is-ghost is-sm"
+            onClick={() => handlers.onCancelImport(turn.id)}
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
+      {payload.cancelled && (
+        <p className="luna-muted luna-note">Lectura cancelada. No se guardó ningún proyecto.</p>
+      )}
+
+      <ul className="luna-projects" aria-label="Proyectos de la planeación">
+        {payload.projects.map((pj) => (
+          <li key={pj.id} className={`luna-project${pj.isCurrent ? " is-current" : ""}`}>
+            <div className="luna-project-main">
+              <div className="luna-project-head">
+                <strong>{pj.title}</strong>
+                {pj.isCurrent && <span className="luna-pill is-ok">En curso</span>}
+                <span className="luna-project-dates">{pj.dateRange}</span>
+              </div>
+              <div className="luna-project-meta">
+                <span>{pj.field}</span>
+                <span>·</span>
+                <span>Producto: {pj.product}</span>
+                <span>·</span>
+                <span>{pj.instrumentLabel ?? "Sin instrumento"}</span>
+              </div>
+              {pj.todayAnnexes && pj.todayAnnexes.length > 0 && (
+                <p className="luna-project-today">
+                  Anexos que tocan hoy: {pj.todayAnnexes.map((n) => `Anexo ${n}`).join(", ")}
+                </p>
+              )}
+              {pj.changedSummary && (
+                <p className="luna-project-changed">Cambio en esta versión: {pj.changedSummary}</p>
+              )}
+            </div>
+
+            {pj.signals.map((sig) => (
+              <div key={sig.id} className="luna-signal is-ochre">
+                <span className="luna-signal-dot" aria-hidden="true" />
+                <div className="luna-signal-text">
+                  <strong>{sig.message}</strong>
+                  <small>{sig.detail}</small>
+                </div>
+                <div className="luna-signal-actions">
+                  {(sig.kind === "doubtful-date" || sig.kind === "calendar-collision") && (
+                    <>
+                      <button
+                        type="button"
+                        className="luna-btn is-plain is-sm"
+                        onClick={() =>
+                          setEditingSignal((cur) => (cur === sig.id ? null : sig.id))
+                        }
+                      >
+                        Cambiar día
+                      </button>
+                      {editingSignal === sig.id && (
+                        <input
+                          type="date"
+                          aria-label={`Cambiar día para ${pj.title}`}
+                          defaultValue={sig.appliedDate ?? "2026-12-04"}
+                          className="luna-date-input"
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              handlers.onUpdateImportDay(turn.id, pj.id, sig.id, e.target.value);
+                              setEditingSignal(null);
+                            }
+                          }}
+                        />
+                      )}
+                    </>
+                  )}
+                  {sig.kind === "missing-instrument" && (
+                    <>
+                      <button
+                        type="button"
+                        className="luna-btn is-plain is-sm"
+                        onClick={handlers.onAttachFile}
+                      >
+                        Adjuntar
+                      </button>
+                      <button
+                        type="button"
+                        className="luna-btn is-ghost is-sm"
+                        onClick={() => handlers.onOpenSideBySide("evaluar", "Evaluar", turn.id)}
+                      >
+                        Elegir en Evaluar
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function LunaCard({
+  turn,
+  state,
+  repo,
+  activeSplitTurnId,
+  handlers,
+}: {
+  turn: LunaTurn;
+  state: GroupState;
+  repo: GroupRepository;
+  activeSplitTurnId: string | null;
+  handlers: LunaCardHandlers;
+}) {
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => {
+    if (!turn.undoExpiresAt || turn.hasDirectControls || turn.undone) return 0;
+    return Math.max(0, Math.ceil((turn.undoExpiresAt - Date.now()) / 1000));
+  });
+
+  useEffect(() => {
+    if (!turn.undoExpiresAt || turn.hasDirectControls || turn.undone) {
+      setSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((turn.undoExpiresAt! - Date.now()) / 1000));
+      setSecondsLeft(rem);
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [turn.undoExpiresAt, turn.hasDirectControls, turn.undone]);
+
+  const meta = STATUS_META[turn.status];
+  const isReplaced = turn.status === "replaced";
+  const isSelectedForSplit = activeSplitTurnId === turn.id;
+
+  const titleAndSub = useMemo((): { icon: string; title: string; subtitle: string } => {
+    const p = turn.payload;
+    if (p.kind === "attendance") {
+      return {
+        icon: "users",
+        title: `Asistencia · ${formatLong(p.date)}`,
+        subtitle: `${state.group.name} · ${state.group.school}`,
+      };
+    }
+    if (p.kind === "annex") {
+      const a = state.annexes.find((x) => x.id === p.annexId);
+      return {
+        icon: "worksheet",
+        title: a?.title ?? `Anexo ${p.annexNumber}`,
+        subtitle: `Cronograma · ${formatLong(p.date)}`,
+      };
+    }
+    if (p.kind === "instrument") {
+      const inst = state.instruments.find((x) => x.id === p.instrumentId);
+      const kindLabel =
+        p.instrumentKind === "rubric"
+          ? "Rúbrica · 4 niveles"
+          : p.instrumentKind === "checklist"
+            ? "Lista de cotejo · Sí / No"
+            : "Escala valorativa · 4 grados";
+      return {
+        icon: "document",
+        title: inst?.title ?? "Instrumento de evaluación",
+        subtitle: `${kindLabel}${inst?.project ? ` · ${inst.project}` : ""}`,
+      };
+    }
+    if (p.kind === "query") {
+      return { icon: "users", title: p.title, subtitle: p.subtitle };
+    }
+    if (p.kind === "settings") {
+      return {
+        icon: "printer",
+        title: "Impresora automática",
+        subtitle: "Ajuste aplicado al instante",
+      };
+    }
+    if (p.kind === "import") {
+      return {
+        icon: "document",
+        title: p.scenario === "unreadable" ? "No pude leer el cronograma" : p.fileName,
+        subtitle:
+          p.scenario === "unreadable"
+            ? p.fileName
+            : `${p.periodLabel} · ${p.instrumentsCount} de ${p.instrumentsTotal} instrumentos`,
+      };
+    }
+    return {
+      icon: "sparkles",
+      title: "Qué puede hacer Luna",
+      subtitle: "Herramientas disponibles para tu grupo",
+    };
+  }, [turn.payload, state]);
+
+  const showUndo =
+    !turn.hasDirectControls &&
+    !turn.undone &&
+    Boolean(turn.undoSnapshot) &&
+    secondsLeft > 0 &&
+    turn.status !== "replaced" &&
+    turn.status !== "pending";
+
+  return (
+    <article
+      className={`luna-card state-${turn.status}${isSelectedForSplit ? " is-split-active" : ""}${turn.undone ? " is-undone" : ""}`}
+      aria-label={`${titleAndSub.title} · ${meta.label}`}
+    >
+      <header className="luna-card-head">
+        <span className="luna-card-icon" aria-hidden="true">
+          <UiIcon name={titleAndSub.icon as Parameters<typeof UiIcon>[0]["name"]} size={16} />
+        </span>
+        <div className="luna-card-titles">
+          <h3>{titleAndSub.title}</h3>
+          <small>{isSelectedForSplit ? "Abierta al lado →" : titleAndSub.subtitle}</small>
+        </div>
+        <span className={`luna-badge is-${meta.tone}`}>
+          <i aria-hidden="true" />
+          {turn.undone
+            ? "Deshecho"
+            : turn.status === "saved" || turn.status === "corrected"
+              ? `${meta.label} · ${turn.createdAt}`
+              : meta.label}
+        </span>
+      </header>
+
+      {turn.status === "pending" && turn.payload.kind !== "import" && (
+        <div className="luna-pending-banner" role="alert">
+          <span>
+            Sin conexión · Tus marcas siguen aquí. No cierres esta pestaña mientras se reintenta
+            {turn.lastAttemptAt ? ` (último intento ${turn.lastAttemptAt})` : ""}.
+          </span>
+          <button
+            type="button"
+            className="luna-btn is-plain is-sm"
+            onClick={() => handlers.onRetry(turn.id)}
+          >
+            Reintentar ahora
+          </button>
+        </div>
+      )}
+
+      {!isReplaced && !turn.undone && (
+        <>
+          {turn.payload.kind === "attendance" && (
+            <AttendanceCardBody
+              turn={turn}
+              payload={turn.payload}
+              state={state}
+              repo={repo}
+              handlers={handlers}
+            />
+          )}
+          {turn.payload.kind === "annex" && (
+            <AnnexCardBody
+              turn={turn}
+              payload={turn.payload}
+              state={state}
+              repo={repo}
+              handlers={handlers}
+            />
+          )}
+          {turn.payload.kind === "instrument" && (
+            <InstrumentCardBody
+              turn={turn}
+              payload={turn.payload}
+              state={state}
+              repo={repo}
+              handlers={handlers}
+            />
+          )}
+          {turn.payload.kind === "query" && (
+            <QueryCardBody payload={turn.payload} onSendFollowUp={handlers.onSendFollowUp} />
+          )}
+          {turn.payload.kind === "settings" && (
+            <SettingsCardBody
+              turn={turn}
+              payload={turn.payload}
+              onRevert={handlers.onRevertPrinter}
+            />
+          )}
+          {turn.payload.kind === "import" && (
+            <ImportCardBody turn={turn} payload={turn.payload} handlers={handlers} />
+          )}
+          {turn.payload.kind === "limits" && (
+            <div className="luna-body">
+              <p className="luna-muted luna-note">{turn.payload.reason}</p>
+              <div className="luna-followups">
+                {turn.payload.suggestions.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    className="luna-btn is-ghost is-sm"
+                    onClick={() => handlers.onSendFollowUp(s.prompt)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {(turn.openTarget || showUndo) && !isReplaced && (
+        <footer className="luna-card-foot">
+          {turn.openTarget && (
+            <button
+              type="button"
+              className="luna-btn is-ghost is-sm"
+              onClick={() =>
+                handlers.onOpenSideBySide(turn.openTarget!.view, turn.openTarget!.label, turn.id)
+              }
+            >
+              {turn.openTarget.label}
+            </button>
+          )}
+          {showUndo && (
+            <button
+              type="button"
+              className="luna-btn is-plain is-sm luna-undo-btn"
+              onClick={() => handlers.onUndo(turn.id)}
+            >
+              Deshacer · {secondsLeft} s
+            </button>
+          )}
+        </footer>
+      )}
+    </article>
+  );
+}
+
+export type { PrinterPrefs };
