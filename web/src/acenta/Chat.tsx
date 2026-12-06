@@ -886,7 +886,8 @@ export function Chat({
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
             className="sr-only"
-            aria-label="Adjuntar planeación"
+            tabIndex={-1}
+            aria-hidden="true"
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) handleImportFile(file.name);
