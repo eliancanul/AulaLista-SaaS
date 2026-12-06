@@ -6,8 +6,8 @@ async function assertTypography(page: Page) {
     const unquote = (name: string) => name.replace(/^["']|["']$/g, "");
     const loaded = [];
     for (const [family, weight] of [
-      ["Source Sans 3", "400"],
-      ["Source Sans 3", "600"],
+      ["Inter", "400"],
+      ["Inter", "600"],
       ["Instrument Serif", "400"],
     ]) {
       const faces = await document.fonts.load(`${weight} 16px "${family}"`);
@@ -33,13 +33,13 @@ async function assertTypography(page: Page) {
     return { loaded, controls };
   });
   expect(typography.loaded).toEqual([
-    [{ family: "Source Sans 3", weight: "400", status: "loaded" }],
-    [{ family: "Source Sans 3", weight: "600", status: "loaded" }],
+    [{ family: "Inter", weight: "100 900", status: "loaded" }],
+    [{ family: "Inter", weight: "100 900", status: "loaded" }],
     [{ family: "Instrument Serif", weight: "400", status: "loaded" }],
   ]);
   expect(typography.controls.length).toBeGreaterThan(1);
   for (const control of typography.controls) {
-    expect(control.family, control.tag).toBe("Source Sans 3");
+    expect(control.family, control.tag).toBe("Inter");
   }
 }
 async function assertNoHorizontalOverflow(page: Page) {

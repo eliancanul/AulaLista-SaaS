@@ -1,130 +1,183 @@
 /* ==========================================================================
-   Acenta Editorial Design Tokens
-   Single source of truth for palette, surfaces, type, rhythm, elevation & motion.
+   Acenta «Barro» Design Tokens (Spec 0017)
+   Dark mode is the base default; light mode is the alternative via
+   [data-theme="light"] / .light. Exact values from barro.css.
    ========================================================================== */
 
-:root {
-  /* ------------------------------------------------------------------------
-     1. Brand, Paper & Liquid Glass Surface Palette (v3.5)
-     ------------------------------------------------------------------------ */
-  --ac-canvas: #f7f6f2;            /* Warm alabaster sunlit canvas */
-  --ac-desk: #efede7;              /* Warm desk surface behind Carta sheets */
-  --ac-canvas-subtle: #f3f1ec;     /* Subtle recessed tray */
-  --ac-surface: #ffffff;           /* Crisp elevated editorial sheet */
-  --ac-surface-warm: #f3f1ec;      /* Nested inset block */
-  --ac-surface-hover: #f0ece5;     /* Tactile paper hover wash */
-  --ac-selection: #efe6e2;         /* Warm matte-clay active/selected wash */
-  --ac-selection-strong: #e4d4ce;  /* Pressed/focused wash */
+@font-face {
+  font-family: "Inter";
+  src: url("/acenta/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
-  /* Frosted Liquid Glass */
-  --ac-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(252, 251, 248, 0.60) 100%);
-  --ac-glass-bg-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.90) 0%, rgba(252, 251, 248, 0.74) 100%);
-  --ac-surface-glass: var(--ac-glass-bg);
-  --ac-glass-sidebar: rgba(244, 242, 236, 0.68);
-  --ac-glass-topbar: rgba(247, 246, 242, 0.64);
-  --ac-glass-popover: rgba(253, 252, 249, 0.94);
-  --ac-glass-stroke: rgba(28, 28, 26, 0.08);
-  --ac-glass-stroke-strong: rgba(28, 28, 26, 0.14);
-  --ac-glass-blur: blur(22px) saturate(140%);
-  --ac-glass-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    0 0 0 1px rgba(28, 28, 26, 0.065),
-    0 10px 30px -6px rgba(28, 28, 26, 0.07),
-    0 2px 6px rgba(28, 28, 26, 0.035);
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/acenta/fonts/InstrumentSerif-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* --------------------------------------------------------------------------
+   1. Base Dark Theme («Barro» oscuro — default per spec 0017)
+   -------------------------------------------------------------------------- */
+:root,
+:root[data-theme="dark"],
+.dark {
+  /* Core Barro palette */
+  --canvas: #141312;
+  --desk: #0f0e0d;
+  --ambient:
+    radial-gradient(60% 55% at 62% 30%, rgba(150, 78, 59, 0.22) 0%, rgba(150, 78, 59, 0.05) 50%, transparent 75%),
+    radial-gradient(45% 45% at 25% 80%, rgba(90, 110, 96, 0.16) 0%, transparent 70%),
+    #141312;
+  --surface: #1f1d1b;
+  --sunken: #191817;
+  --hover: rgba(255, 240, 225, 0.06);
+  --select: rgba(217, 128, 104, 0.16);
+
+  /* Floating glass materials */
+  --mat-side: rgba(36, 33, 30, 0.58);
+  --mat-bar: rgba(44, 41, 38, 0.62);
+  --mat-pop: rgba(38, 35, 32, 0.95);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --blur: blur(28px) saturate(170%);
+
+  /* Borders & ink hierarchy */
+  --stroke: rgba(255, 240, 225, 0.09);
+  --stroke-2: rgba(255, 240, 225, 0.16);
+  --ink: #f3efe8;
+  --ink-2: #d8d2c8;
+  --ink-3: #a39c91;
+  --ink-4: #7a746b;
+
+  /* Signature Matte Clay & Editorial Semantics */
+  --clay: #d4806a;
+  --clay-hover: #e08f79;
+  --clay-soft: rgba(212, 128, 106, 0.16);
+  --clay-line: rgba(212, 128, 106, 0.34);
+  --clay-ink: #f0b3a2;
+
+  --sage: #6fae8e;
+  --sage-bg: rgba(111, 174, 142, 0.14);
+  --sage-ink: #a6d8bd;
+  --sage-line: rgba(111, 174, 142, 0.32);
+
+  --danger: #e46c5d;
+  --danger-bg: rgba(228, 108, 93, 0.14);
+  --danger-ink: #f4a79c;
+  --danger-line: rgba(228, 108, 93, 0.34);
+
+  --ochre: #e0a944;
+  --ochre-bg: rgba(224, 169, 68, 0.14);
+  --ochre-ink: #f0cd8a;
+  --ochre-line: rgba(224, 169, 68, 0.30);
+
+  --chk: #141312;
+  --on-solid: #1a1210;
+
+  /* Elevation & shadows */
+  --sh-card: 0 0 0 1px var(--stroke), 0 8px 24px -12px rgba(0, 0, 0, 0.50);
+  --sh-glass: var(--glass-edge), 0 0 0 1px var(--stroke), 0 12px 32px -10px rgba(0, 0, 0, 0.50);
+  --sh-float: var(--glass-edge), 0 0 0 1px var(--stroke), 0 24px 56px -18px rgba(0, 0, 0, 0.70);
+
+  /* Typography */
+  --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+
+  /* ------------------------------------------------------------------------
+     Legacy --ac-* token bridge (keeps all existing views dark-mode native)
+     ------------------------------------------------------------------------ */
+  --ac-canvas: var(--canvas);
+  --ac-desk: var(--desk);
+  --ac-canvas-subtle: var(--sunken);
+  --ac-surface: var(--surface);
+  --ac-surface-warm: var(--sunken);
+  --ac-surface-hover: #292623;
+  --ac-selection: rgba(212, 128, 106, 0.16);
+  --ac-selection-strong: rgba(212, 128, 106, 0.26);
+
+  --ac-glass-bg: var(--mat-bar);
+  --ac-glass-bg-strong: var(--mat-pop);
+  --ac-surface-glass: var(--mat-bar);
+  --ac-glass-sidebar: var(--mat-side);
+  --ac-glass-topbar: var(--mat-bar);
+  --ac-glass-popover: var(--mat-pop);
+  --ac-glass-stroke: var(--stroke);
+  --ac-glass-stroke-strong: var(--stroke-2);
+  --ac-glass-blur: var(--blur);
+  --ac-glass-shadow: var(--sh-glass);
   --ac-glass-shadow-focus:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 0 0 1px rgba(150, 78, 59, 0.28),
-    0 14px 38px -8px rgba(150, 78, 59, 0.11),
-    0 2px 8px rgba(28, 28, 26, 0.04);
-  --ac-glass-shadow-sm:
-    inset 0 1px 0 rgba(255, 255, 255, 0.88),
-    0 0 0 1px rgba(28, 28, 26, 0.06),
-    0 4px 14px -4px rgba(28, 28, 26, 0.06);
-  --ac-ambient-bg:
-    radial-gradient(62% 54% at 58% 42%, rgba(226, 206, 185, 0.34) 0%, rgba(226, 206, 185, 0.08) 48%, transparent 74%),
-    radial-gradient(44% 40% at 36% 62%, rgba(212, 186, 168, 0.18) 0%, transparent 70%),
-    radial-gradient(50% 42% at 84% 18%, rgba(240, 232, 220, 0.42) 0%, transparent 72%),
-    var(--ac-canvas);
+    var(--glass-edge),
+    0 0 0 1.5px var(--clay-line),
+    0 14px 38px -8px rgba(0, 0, 0, 0.56);
+  --ac-glass-shadow-sm: var(--sh-card);
+  --ac-ambient-bg: var(--ambient);
 
-  /* ------------------------------------------------------------------------
-     2. Hairline Borders & Dividers (warm stone-slate)
-     ------------------------------------------------------------------------ */
-  --ac-border-subtle: #e5e3dc;     /* Card dividers, table rows, inset frames */
-  --ac-border: #d2d0c8;            /* Default control & card border */
-  --ac-border-strong: #a8a59c;     /* Hover border / input affordance */
-  --ac-border-ink: #1c1c1a;        /* Editorial crisp rule (sheet preview) */
+  --ac-border-subtle: rgba(255, 240, 225, 0.09);
+  --ac-border: rgba(255, 240, 225, 0.16);
+  --ac-border-strong: rgba(255, 240, 225, 0.28);
+  --ac-border-ink: var(--ink);
 
-  /* ------------------------------------------------------------------------
-     3. Ink Hierarchy
-     ------------------------------------------------------------------------ */
-  --ac-ink: #1c1c1a;               /* Deep charcoal editorial ink */
-  --ac-ink-body: #32322f;          /* Long-form body reading ink */
-  --ac-ink-secondary: #68665f;     /* Metadata, captions, hints */
-  --ac-ink-muted: #8e8b83;         /* Placeholders, disabled labels, subtle actions */
-  --ac-ink-inverse: #ffffff;       /* Text on matte-clay/ink fills */
+  --ac-ink: var(--ink);
+  --ac-ink-body: var(--ink-2);
+  --ac-ink-secondary: var(--ink-3);
+  --ac-ink-muted: var(--ink-4);
+  --ac-ink-inverse: var(--on-solid);
 
-  /* ------------------------------------------------------------------------
-     4. Signature Matte Clay (Fixed Primary Brand Action — #964E3B)
-     ------------------------------------------------------------------------ */
-  --ac-action: #964e3b;            /* Matte clay accent (fixed) */
-  --ac-action-hover: #7e3f2f;      /* Deepened matte clay hover */
-  --ac-action-active: #683325;     /* Pressed matte clay */
-  --ac-action-soft: rgba(150, 78, 59, 0.1); /* Soft clay tint for callouts */
-  --ac-action-border: rgba(150, 78, 59, 0.28); /* Subtle clay hairline */
-  --ac-action-ink: #6e3526;        /* High-contrast clay ink on soft bg */
+  --ac-action: var(--clay);
+  --ac-action-hover: var(--clay-hover);
+  --ac-action-active: #c46e58;
+  --ac-action-soft: var(--clay-soft);
+  --ac-action-border: var(--clay-line);
+  --ac-action-ink: var(--clay-ink);
 
-  /* ------------------------------------------------------------------------
-     5. Editorial Semantics (Botanical Sage, Warm Ochre, Muted Crimson, Slate)
-     ------------------------------------------------------------------------ */
-  --ac-sage-bg: #edf5ef;
-  --ac-sage-border: #9bc4a7;
-  --ac-sage-ink: #1f5432;
-  --ac-sage-solid: #3d6b59;
-  --ac-sage-solid-hover: #2f5546;
+  --ac-sage-bg: var(--sage-bg);
+  --ac-sage-border: var(--sage-line);
+  --ac-sage-ink: var(--sage-ink);
+  --ac-sage-solid: var(--sage);
+  --ac-sage-solid-hover: #7ec09e;
 
-  --ac-ochre-bg: #fbf4e6;
-  --ac-ochre-border: #d9b878;
-  --ac-ochre-ink: #734c0b;
-  --ac-ochre-dot: #c48a1e;
+  --ac-ochre-bg: var(--ochre-bg);
+  --ac-ochre-border: var(--ochre-line);
+  --ac-ochre-ink: var(--ochre-ink);
+  --ac-ochre-dot: var(--ochre);
 
-  --ac-danger-bg: #fdf0ee;
-  --ac-danger-border: #e09a90;
-  --ac-danger-ink: #8a2016;
-  --ac-danger-solid: #a8281c;
-  --ac-danger-hover: #8a1f15;
+  --ac-danger-bg: var(--danger-bg);
+  --ac-danger-border: var(--danger-line);
+  --ac-danger-ink: var(--danger-ink);
+  --ac-danger-solid: var(--danger);
+  --ac-danger-hover: #ee7d6f;
 
-  --ac-neutral-bg: #eff0ec;
-  --ac-neutral-border: #ccd0cd;
-  --ac-neutral-ink: #465056;
+  --ac-neutral-bg: rgba(255, 240, 225, 0.06);
+  --ac-neutral-border: rgba(255, 240, 225, 0.16);
+  --ac-neutral-ink: var(--ink-2);
 
-  /* Backdrops */
-  --ac-backdrop: rgba(28, 28, 26, 0.44);
-  --ac-backdrop-soft: rgba(28, 28, 26, 0.28);
+  --ac-backdrop: rgba(10, 9, 8, 0.64);
+  --ac-backdrop-soft: rgba(10, 9, 8, 0.42);
 
-  /* ------------------------------------------------------------------------
-     6. Typography Scale
-     ------------------------------------------------------------------------ */
-  --ac-font-serif: "Instrument Serif", Georgia, serif;
-  --ac-font-sans: "Source Sans 3", Arial, sans-serif;
+  /* Typography scale */
+  --ac-font-serif: var(--serif);
+  --ac-font-sans: var(--sans);
   --ac-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --ac-text-xs: 0.75rem;           /* 12px */
-  --ac-text-sm: 0.875rem;          /* 14px */
-  --ac-text-base: 1rem;            /* 16px */
-  --ac-text-md: 1.125rem;          /* 18px */
-  --ac-text-lg: 1.375rem;          /* 22px */
-  --ac-text-xl: 1.875rem;          /* 30px */
-  --ac-text-2xl: 2.375rem;         /* 38px */
-  --ac-text-display: 2.75rem;      /* 44px */
+  --ac-text-xs: 0.75rem;
+  --ac-text-sm: 0.875rem;
+  --ac-text-base: 1rem;
+  --ac-text-md: 1.125rem;
+  --ac-text-lg: 1.375rem;
+  --ac-text-xl: 1.875rem;
+  --ac-text-2xl: 2.375rem;
+  --ac-text-display: 2.75rem;
 
-  --ac-leading-tight: 1.18;
+  --ac-leading-tight: 1.12;
   --ac-leading-snug: 1.32;
   --ac-leading-normal: 1.48;
   --ac-leading-relaxed: 1.62;
 
-  /* ------------------------------------------------------------------------
-     7. Spacing Scale (4px baseline)
-     ------------------------------------------------------------------------ */
+  /* Spacing scale (4px baseline) */
   --ac-space-1: 4px;
   --ac-space-2: 8px;
   --ac-space-3: 12px;
@@ -136,51 +189,213 @@
   --ac-space-10: 40px;
   --ac-space-12: 48px;
 
-  /* ------------------------------------------------------------------------
-     8. Radius Scale
-     ------------------------------------------------------------------------ */
-  --ac-radius-xs: 6px;
-  --ac-radius-sm: 8px;
-  --ac-radius-md: 12px;
-  --ac-radius-lg: 16px;
-  --ac-radius-xl: 20px;
+  /* Concentric radii (spec 0017: 22–24px cards, pill controls) */
+  --ac-radius-xs: 8px;
+  --ac-radius-sm: 12px;
+  --ac-radius-md: 16px;
+  --ac-radius-lg: 22px;
+  --ac-radius-xl: 24px;
   --ac-radius-pill: 999px;
 
-  /* ------------------------------------------------------------------------
-     9. Tactile Paper Elevation & Shadows
-     ------------------------------------------------------------------------ */
+  /* Elevation shadows */
   --ac-shadow-none: none;
-  --ac-shadow-xs: 0 1px 2px rgba(28, 28, 26, 0.04);
-  --ac-shadow-card: 0 1px 3px rgba(28, 28, 26, 0.045), 0 1px 2px rgba(28, 28, 26, 0.03);
-  --ac-shadow-elevated: 0 6px 20px rgba(28, 28, 26, 0.06), 0 2px 6px rgba(28, 28, 26, 0.035);
-  --ac-shadow-sheet: 0 12px 32px rgba(28, 28, 26, 0.09), 0 2px 6px rgba(28, 28, 26, 0.045);
-  --ac-shadow-dialog: 0 20px 48px rgba(28, 28, 26, 0.16), 0 4px 12px rgba(28, 28, 26, 0.07);
+  --ac-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --ac-shadow-card: var(--sh-card);
+  --ac-shadow-elevated: var(--sh-glass);
+  --ac-shadow-sheet: var(--sh-float);
+  --ac-shadow-dialog: var(--sh-float);
 
-  /* ------------------------------------------------------------------------
-     10. Focus Ring & Motion
-     ------------------------------------------------------------------------ */
-  --ac-focus-ring: 0 0 0 3px rgba(150, 78, 59, 0.22);
+  /* Focus ring & physical motion (spec 0017) */
+  --ac-focus-ring: 0 0 0 2px var(--clay), 0 0 0 5px var(--clay-soft);
   --ac-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ac-ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ac-ease-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --ac-ease-spring-no-bounce: cubic-bezier(0.32, 0.72, 0, 1);
   --ac-ease-rail: cubic-bezier(0.32, 0.72, 0, 1);
+  --ac-dur-press: 100ms;
   --ac-dur-fast: 140ms;
   --ac-dur-base: 220ms;
+  --ac-dur-menu: 250ms;
   --ac-dur-rail: 280ms;
+  --ac-dur-card: 350ms;
+  --ac-dur-view: 400ms;
 
-  /* ------------------------------------------------------------------------
-     11. Backward-Compatible Aliases
-     ------------------------------------------------------------------------ */
-  --canvas: var(--ac-canvas);
-  --ink: var(--ac-ink);
-  --secondary: var(--ac-ink-secondary);
+  /* Backward-compatible aliases */
+  --secondary: var(--ink-3);
   --border: var(--ac-border);
-  --action: var(--ac-action);
-  --selection: var(--ac-selection);
-  --rail: 78.102px;
+  --action: var(--clay);
+  --selection: var(--select);
+  --rail: 84px;
+}
+
+/* --------------------------------------------------------------------------
+   2. Light Theme Alternative («Barro» claro — exact barro.css values)
+   -------------------------------------------------------------------------- */
+:root[data-theme="light"],
+.light {
+  --canvas: #f6f4ef;
+  --desk: #ebe8e1;
+  --ambient:
+    radial-gradient(60% 55% at 62% 30%, rgba(226, 200, 176, 0.42) 0%, rgba(226, 200, 176, 0.10) 50%, transparent 75%),
+    radial-gradient(45% 45% at 30% 78%, rgba(214, 190, 170, 0.26) 0%, transparent 70%),
+    radial-gradient(40% 40% at 92% 92%, rgba(201, 214, 196, 0.30) 0%, transparent 70%),
+    #f6f4ef;
+  --surface: #fffefc;
+  --sunken: #f7f5f0;
+  --hover: rgba(60, 40, 20, 0.045);
+  --select: rgba(150, 78, 59, 0.09);
+
+  --mat-side: rgba(249, 247, 243, 0.62);
+  --mat-bar: rgba(255, 255, 255, 0.66);
+  --mat-pop: rgba(255, 254, 251, 0.86);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+
+  --stroke: rgba(52, 36, 24, 0.085);
+  --stroke-2: rgba(52, 36, 24, 0.14);
+  --ink: #1c1b19;
+  --ink-2: #3a3833;
+  --ink-3: #6f6a61;
+  --ink-4: #9e988d;
+
+  --clay: #964e3b;
+  --clay-hover: #7e3f2f;
+  --clay-soft: rgba(150, 78, 59, 0.10);
+  --clay-line: rgba(150, 78, 59, 0.26);
+  --clay-ink: #6e3526;
+
+  --sage: #3d6b59;
+  --sage-bg: #eaf3ec;
+  --sage-ink: #1f5432;
+  --sage-line: #b8d6c1;
+
+  --danger: #a8281c;
+  --danger-bg: #fcefec;
+  --danger-ink: #8a2016;
+  --danger-line: #eebbb3;
+
+  --ochre: #c48a1e;
+  --ochre-bg: #fbf3e2;
+  --ochre-ink: #734c0b;
+  --ochre-line: #e7cf9d;
+
+  --chk: #ffffff;
+  --on-solid: #ffffff;
+
+  --sh-card: 0 0 0 1px var(--stroke), 0 1px 2px rgba(52, 36, 24, 0.04), 0 8px 24px -12px rgba(52, 36, 24, 0.10);
+  --sh-glass: var(--glass-edge), 0 0 0 1px var(--stroke), 0 12px 32px -10px rgba(52, 36, 24, 0.14), 0 2px 6px rgba(52, 36, 24, 0.04);
+  --sh-float: var(--glass-edge), 0 0 0 1px var(--stroke), 0 24px 56px -18px rgba(52, 36, 24, 0.26), 0 4px 12px -4px rgba(52, 36, 24, 0.08);
+
+  --ac-surface-hover: #f0ece5;
+  --ac-selection: #efe6e2;
+  --ac-selection-strong: #e4d4ce;
+  --ac-border-subtle: #e5e3dc;
+  --ac-border: #d2d0c8;
+  --ac-border-strong: #a8a59c;
+  --ac-action-active: #683325;
+  --ac-sage-solid-hover: #2f5546;
+  --ac-danger-hover: #8a1f15;
+  --ac-neutral-bg: #eff0ec;
+  --ac-neutral-border: #ccd0cd;
+  --ac-neutral-ink: #465056;
+  --ac-backdrop: rgba(28, 28, 26, 0.44);
+  --ac-backdrop-soft: rgba(28, 28, 26, 0.28);
+  --ac-glass-shadow-focus:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 0 0 1px rgba(150, 78, 59, 0.28),
+    0 14px 38px -8px rgba(150, 78, 59, 0.11),
+    0 2px 8px rgba(28, 28, 26, 0.04);
+}
+
+/* --------------------------------------------------------------------------
+   3. System Accessibility Preferences (spec 0017)
+   -------------------------------------------------------------------------- */
+
+/* Reduced transparency: glass surfaces become solid --surface */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="light"],
+  .dark,
+  .light {
+    --mat-side: var(--surface);
+    --mat-bar: var(--surface);
+    --mat-pop: var(--surface);
+    --ac-glass-bg: var(--surface);
+    --ac-glass-bg-strong: var(--surface);
+    --ac-surface-glass: var(--surface);
+    --ac-glass-sidebar: var(--surface);
+    --ac-glass-topbar: var(--surface);
+    --ac-glass-popover: var(--surface);
+    --blur: none;
+    --ac-glass-blur: none;
+  }
+}
+
+/* Higher contrast: sharper strokes and borders */
+@media (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"],
+  .dark {
+    --stroke: rgba(255, 240, 225, 0.34);
+    --stroke-2: rgba(255, 240, 225, 0.52);
+    --ac-border-subtle: rgba(255, 240, 225, 0.34);
+    --ac-border: rgba(255, 240, 225, 0.52);
+    --ac-border-strong: rgba(255, 240, 225, 0.72);
+    --ink-3: #c4bdb2;
+    --ink-4: #a8a196;
+  }
+
+  :root[data-theme="light"],
+  .light {
+    --stroke: rgba(28, 27, 25, 0.32);
+    --stroke-2: rgba(28, 27, 25, 0.52);
+    --ac-border-subtle: rgba(28, 27, 25, 0.32);
+    --ac-border: rgba(28, 27, 25, 0.52);
+    --ac-border-strong: rgba(28, 27, 25, 0.75);
+    --ink-3: #4f4b44;
+    --ink-4: #666158;
+  }
+}
+
+/* Reduced motion: fades instead of springs */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="light"],
+  .dark,
+  .light {
+    --ac-dur-press: 0.01ms;
+    --ac-dur-fast: 0.01ms;
+    --ac-dur-base: 0.01ms;
+    --ac-dur-menu: 0.01ms;
+    --ac-dur-rail: 0.01ms;
+    --ac-dur-card: 120ms;
+    --ac-dur-view: 120ms;
+    --ac-ease-spring: linear;
+    --ac-ease-spring-no-bounce: linear;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. Shared Barro Typography & Numeric Rules
+   -------------------------------------------------------------------------- */
+body {
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-wrap: pretty;
 }
 
 .ac-num,
+.num,
+table,
 time,
+.badge,
 input[type="number"] {
   font-variant-numeric: tabular-nums;
+}
+
+.barro-serif-heading {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  color: var(--ink);
 }

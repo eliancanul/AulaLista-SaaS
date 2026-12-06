@@ -1,0 +1,139 @@
+import { test, expect, type Page } from "@playwright/test";
+import { GuidedServer } from "./guided-server";
+import { session } from "./acenta-fixtures";
+
+async function mountApp(page: Page) {
+  const identity = {
+    principal_id: session.actorId,
+    scope_id: session.scopeId,
+    recovery_context_id: crypto.randomUUID(),
+    csrf_token: "synthetic-grupo-csrf",
+  };
+  const server = new GuidedServer();
+  await page.route("**/auth/session", (route) => route.fulfill({ json: identity }));
+  await page.route("**/scopes/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const res = await server.transport(url.pathname + url.search, {
+      method: req.method(),
+      headers: req.headers(),
+      body: req.postData(),
+    });
+    await route.fulfill({
+      status: res.status,
+      headers: Object.fromEntries(res.headers),
+      body: await res.text(),
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".barro-topbar")).toBeVisible();
+}
+
+test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Ciclo escolar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mountApp(page);
+
+  const nav = page.getByRole("navigation", { name: "Secciones" });
+
+  // 1. Bitácora: 3-state attendance, Anexos, Participación hiding absents, Conducta
+  await nav.getByRole("button", { name: "Bitácora", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Bitácora" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Asistencia", level: 1 })).toBeVisible();
+
+  const mateoGroup = page.getByRole("group", { name: "Asistencia de Acosta Ruiz, Mateo" });
+  await mateoGroup.getByRole("button", { name: "Faltó", exact: true }).click();
+  await expect(mateoGroup.getByRole("button", { name: "Faltó", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Switch to Participación: absent student is hidden
+  const bitTabs = page.getByRole("group", { name: "Secciones de la bitácora" });
+  await bitTabs.getByRole("button", { name: "Participación", exact: true }).click();
+  await expect(page.getByText("Acosta Ruiz, Mateo")).toHaveCount(0);
+
+  // Switch back to Asistencia, mark Retardo -> appears in Participación
+  await bitTabs.getByRole("button", { name: "Asistencia", exact: true }).click();
+  await mateoGroup.getByRole("button", { name: "Retardo", exact: true }).click();
+  await bitTabs.getByRole("button", { name: "Participación", exact: true }).click();
+  await expect(page.getByText("Acosta Ruiz, Mateo")).toBeVisible();
+
+  // Anexos Día + Resumen
+  await bitTabs.getByRole("button", { name: "Anexos", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /Anexos/i, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  await expect(page.getByRole("table")).toBeVisible();
+
+  // Conducta (solo «a mejorar»)
+  await bitTabs.getByRole("button", { name: "Conducta", exact: true }).click();
+  await expect(page.getByText(/a mejorar/i).first()).toBeVisible();
+
+  // 2. Alumnos + Ficha de zona
+  await nav.getByRole("button", { name: "Alumnos", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Alumnos" })).toBeVisible();
+  await page.getByRole("button", { name: /Editar ficha de Acosta Ruiz, Mateo/i }).click();
+  const fichaDialog = page.getByRole("dialog");
+  await expect(fichaDialog).toBeVisible();
+  await fichaDialog.locator("input[placeholder*='apoyo']").fill("USAER · Apoyo en lectura");
+  await fichaDialog.getByRole("button", { name: /Guardar/i }).click();
+  await expect(fichaDialog).toBeHidden();
+
+  // 3. Evaluar: 4-level rubric + keyboard 1-4 + explicit non-conversion note
+  await nav.getByRole("button", { name: "Evaluar", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Evaluar" })).toBeVisible();
+  await expect(page.getByText(/no se convierten automáticamente a calificación 5–10/i)).toBeVisible();
+  await page.getByRole("button", { name: /Calificar/i }).first().click();
+  await expect(page.getByText(/teclas 1–4/i).first()).toBeVisible();
+  await page.keyboard.press("4");
+  await expect(page.getByText(/Guardado/i).first()).toBeVisible();
+
+  // 4. Entrega del mes: Letter document without any Acenta/AulaLista branding
+  await nav.getByRole("button", { name: "Entrega del mes", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Entrega del mes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Entrega de/i, level: 1 })).toBeVisible();
+  const deliveryText = await page.locator(".gp-preview").textContent();
+  expect(deliveryText).toContain("Primaria Ejemplo");
+  expect(deliveryText).toContain("Lista de asistencia");
+  expect(deliveryText).not.toMatch(/acenta|aulalista/i);
+
+  // 5. Ciclo escolar via account menu: toggle non-class day & verify preserved flagged records
+  await page.getByRole("button", { name: "Menú de cuenta" }).click();
+  await page.getByRole("menuitem", { name: "Ciclo escolar", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ciclo escolar" })).toBeVisible();
+  await expect(page.getByLabel("Inicio del 1.er trimestre")).toBeVisible();
+  await expect(page.getByLabel("Inicio del 2.º trimestre")).toBeVisible();
+  await expect(page.getByLabel("Inicio del 3.er trimestre")).toBeVisible();
+
+  // Toggle a class day with records (Jueves 3 de diciembre) -> marks as CTE and flags preserved records without deleting them
+  await page.getByRole("button", { name: /Jueves 3 de diciembre/i }).click();
+  await expect(page.getByRole("heading", { name: "Registros conservados en días sin clase" })).toBeVisible();
+
+  // Desktop zero horizontal overflow
+  const desktopOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(desktopOverflow).toBe(false);
+
+  // Mobile 390×844 zero horizontal overflow across views
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const label of ["Bitácora", "Alumnos", "Evaluar", "Entrega del mes"]) {
+    await page.getByRole("button", { name: "Abrir menú" }).click();
+    await page
+      .getByRole("navigation", { name: "Secciones" })
+      .getByRole("button", { name: label, exact: true })
+      .click();
+    await expect(page.getByRole("region", { name: label })).toBeVisible();
+    const mobileMetrics = await page.evaluate(() => {
+      const sw = document.documentElement.scrollWidth;
+      const iw = window.innerWidth;
+      const culprits = Array.from(document.querySelectorAll<HTMLElement>("*"))
+        .filter((el) => el.getBoundingClientRect().right > iw + 1)
+        .slice(0, 5)
+        .map((el) => `${el.tagName.toLowerCase()}.${el.className}(r=${Math.round(el.getBoundingClientRect().right)})`);
+      return { overflow: sw > iw, sw, iw, culprits };
+    });
+    expect(mobileMetrics.overflow, `${label}: ${JSON.stringify(mobileMetrics)}`).toBe(false);
+  }
+});

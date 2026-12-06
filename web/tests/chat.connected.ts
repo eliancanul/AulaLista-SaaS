@@ -21,8 +21,13 @@ async function login(page: Page, email: string): Promise<Session> {
   await page.getByRole("button", {name: "Verificar código", exact: true}).click();
   const response = await pending;
   expect(response.status()).toBe(200);
-  await expect(page.getByRole("button", {name: "Cerrar sesión", exact: true})).toBeVisible();
+  await expect(page.getByRole("button", {name: "Menú de cuenta", exact: true})).toBeVisible();
   return response.json();
+}
+
+async function openAccountItem(page: Page, name: string) {
+  await page.getByRole("button", {name: "Menú de cuenta", exact: true}).click();
+  await page.getByRole("menuitem", {name, exact: true}).click();
 }
 
 test("private multi-turn chat survives reload and account changes without new generation", async ({page}, info) => {
@@ -84,27 +89,30 @@ test("private multi-turn chat survives reload and account changes without new ge
 
   await input.fill("Borrador privado nunca enviado");
   await input.evaluate(node => node.setAttribute("data-composer-retained", "yes"));
-  for (const name of ["Mis recursos", "Herramientas"]) {
-    await page.getByRole("button", {name, exact: true}).click();
-    await expect(page.getByRole("region", {name, exact: true})).toBeVisible();
-    await expect(input).toHaveValue("Borrador privado nunca enviado");
-    await expect(input).toHaveAttribute("data-composer-retained", "yes");
-  }
-  // Support is a modal dialog over the open panel, not a panel of its own.
-  await page.getByRole("button", {name: "Soporte", exact: true}).click();
+  await page.getByRole("button", {name: "Documentos", exact: true}).click();
+  await page.getByRole("button", {name: "Mis recursos", exact: true}).click();
+  await expect(page.getByRole("region", {name: "Mis recursos", exact: true})).toBeVisible();
+  await expect(input).toHaveValue("Borrador privado nunca enviado");
+  await expect(input).toHaveAttribute("data-composer-retained", "yes");
+  await page.getByRole("button", {name: "Planear", exact: true}).click();
+  await expect(page.getByRole("region", {name: "Herramientas", exact: true})).toBeVisible();
+  await expect(input).toHaveValue("Borrador privado nunca enviado");
+  await expect(input).toHaveAttribute("data-composer-retained", "yes");
+  // Support is a modal dialog opened from Menú de cuenta over the open panel.
+  await openAccountItem(page, "Soporte");
   await expect(page.getByRole("dialog", {name: "Soporte", exact: true})).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", {name: "Soporte", exact: true})).toHaveCount(0);
-  await expect(page.getByRole("button", {name: "Soporte", exact: true})).toBeFocused();
+  await expect(page.getByRole("button", {name: "Menú de cuenta", exact: true})).toBeFocused();
   await expect(input).toHaveValue("Borrador privado nunca enviado");
   await expect(input).toHaveAttribute("data-composer-retained", "yes");
   expect(privateCalls.filter(call => call.method === "POST")).toHaveLength(postsBeforeRead);
-  await page.getByRole("button", {name: "Cerrar sesión", exact: true}).click();
+  await openAccountItem(page, "Cerrar sesión");
   const exit = page.getByRole("dialog", {name: "¿Salir con mensajes pendientes?", exact: true});
   await expect(exit).toBeVisible();
   await exit.getByRole("button", {name: "Revisar mensajes pendientes", exact: true}).click();
   await expect(input).toHaveValue("Borrador privado nunca enviado");
-  await page.getByRole("button", {name: "Cerrar sesión", exact: true}).click();
+  await openAccountItem(page, "Cerrar sesión");
   await exit.getByRole("button", {name: "Descartar mensajes sin enviar y continuar salida", exact: true}).click();
   await expect(page.getByRole("button", {name: "Continuar con correo", exact: true})).toBeVisible();
   const other = await login(page, "chat-pilot-b@example.test");
@@ -141,13 +149,13 @@ test("uncertain: explicit logout revokes the session without replaying the turn"
   expect(document.turns[0]).toMatchObject({state: "uncertain", user_text: text, assistant_text: null});
   await expect(consult).toBeEnabled();
   expect(privateCalls.filter(call => call.method === "POST" && call.path.endsWith("/turns"))).toHaveLength(1);
-  await page.getByRole("button", {name: "Soporte", exact: true}).click();
+  await openAccountItem(page, "Soporte");
   await expect(page.getByRole("dialog", {name: "Soporte", exact: true})).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", {name: "Soporte", exact: true})).toHaveCount(0);
   const callsBeforeLogout = privateCalls.length;
 
-  await page.getByRole("button", {name: "Cerrar sesión", exact: true}).click();
+  await openAccountItem(page, "Cerrar sesión");
   const exit = page.getByRole("dialog", {name: "¿Salir con mensajes pendientes?", exact: true});
   await expect(exit).toContainText("Cerrar sesión no cancela el procesamiento");
   const closing = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/auth/logout");

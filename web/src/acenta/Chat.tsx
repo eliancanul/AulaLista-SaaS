@@ -1,11 +1,31 @@
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { AcentaController, PanelView } from "./controller";
 import type { ChatUsage } from "./chat-contracts";
 import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
+import { GroupWorkspaceView, type GroupRepository, type GroupState } from "./grupo";
+import type { GroupNavTarget } from "./grupo/shared";
+import {
+  DEFAULT_PRINTER_PREFS,
+  HighlightedUserText,
+  LunaCard,
+  buildImportPlanningTurn,
+  displayFirstName,
+  extractAutocompleteWord,
+  inferImportScenario,
+  matchesLunaRule,
+  runLunaCommand,
+  runQuickTool,
+  suggestStudents,
+  type LunaCardHandlers,
+  type LunaTurn,
+  type PrinterPrefs,
+  type QuickToolAction,
+} from "./luna";
 import "./chat.css";
+import "./luna/luna.css";
 
 const STANDARD_SUBJECT_SLUGS: Record<string, string> = {
   mat: "Matemáticas",
@@ -202,12 +222,33 @@ export function ChatContextEditor({controller}: {controller: AcentaController}) 
   </div>;
 }
 
-export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
-  controller: AcentaController; onPlan: () => void; onContext: () => void; panel?: ReactNode; panelView?: PanelView | null;
+const NOOP_SUBSCRIBE = () => () => {};
+const EMPTY_GROUP_SNAPSHOT = () => null as GroupState | null;
+
+export function Chat({
+  controller,
+  onPlan,
+  onContext,
+  panel,
+  panelView = null,
+  groupRepo,
+  groupMemory,
+}: {
+  controller: AcentaController;
+  onPlan: () => void;
+  onContext: () => void;
+  panel?: ReactNode;
+  panelView?: PanelView | null;
+  groupRepo?: GroupRepository;
+  groupMemory?: Map<string, unknown>;
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
   useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
+  const groupState = useSyncExternalStore(
+    groupRepo ? groupRepo.subscribe : NOOP_SUBSCRIBE,
+    groupRepo ? groupRepo.snapshot : EMPTY_GROUP_SNAPSHOT,
+  );
   const activeSchool = controller.schools.getActiveSchool();
   const thread = controller.chat.current();
   const archive = controller.chat.isArchive();
@@ -216,6 +257,7 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
   const agentThread = controller.agentChat.threadFor(activeTarget.channelKey);
 
   const input = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const activeStatus = useAgentChat ? agentThread.status : thread.status;
   const activeDraft = useAgentChat ? agentThread.draft : thread.draft;
   const previous = useRef(activeStatus);
@@ -226,6 +268,34 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [isMultiline, setIsMultiline] = useState(false);
+
+  // Luna local cards, printer prefs, autocomplete & side-by-side split pane (strictly in memory)
+  const [lunaTurns, setLunaTurns] = useState<LunaTurn[]>([]);
+  const [printerPrefs, setPrinterPrefs] = useState<PrinterPrefs>(() => ({ ...DEFAULT_PRINTER_PREFS }));
+  const [splitPane, setSplitPane] = useState<{ view: GroupNavTarget; label: string; turnId: string } | null>(null);
+  const [lunaAnnouncement, setLunaAnnouncement] = useState("");
+  const [acIndex, setAcIndex] = useState(0);
+
+  const setDraftValue = (value: string) => {
+    if (useAgentChat) {
+      controller.agentChat.setDraft(activeTarget.channelKey, value);
+    } else {
+      controller.chat.setDraft(value);
+    }
+  };
+
+  const autocomplete = useMemo(() => {
+    if (!groupState || archive) return null;
+    const hit = extractAutocompleteWord(activeDraft);
+    if (!hit) return null;
+    const items = suggestStudents(hit.word, groupState.students, groupState.today);
+    if (!items.length) return null;
+    return { ...hit, items };
+  }, [groupState, archive, activeDraft]);
+
+  useEffect(() => {
+    setAcIndex(0);
+  }, [autocomplete?.word]);
 
   useEffect(() => {
     void controller.chat.loadAvailability();
@@ -268,7 +338,7 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
   }, [activeDraft, isMultiline]);
 
   useEffect(() => {
-    if (!overflowOpen && !plusOpen) return;
+    if (!overflowOpen && !plusOpen && !splitPane) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (overflowOpen && overflowRef.current && !overflowRef.current.contains(target)) {
@@ -288,6 +358,9 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
           setPlusOpen(false);
           plusTriggerRef.current?.focus();
         }
+        if (splitPane) {
+          setSplitPane(null);
+        }
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -296,7 +369,47 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [overflowOpen, plusOpen]);
+  }, [overflowOpen, plusOpen, splitPane]);
+
+  const retryPendingTurn = (turnId: string) => {
+    if (!groupRepo) return;
+    setLunaTurns((prev) =>
+      prev.map((t) => {
+        if (t.id !== turnId || t.status !== "pending") return t;
+        if (t.payload.kind === "import" && t.payload.scenario === "unreadable") return t;
+        if (!navigator.onLine) {
+          return { ...t, retryCount: (t.retryCount ?? 1) + 1 };
+        }
+        // Re-execute stored user text against groupRepo now that connection is back
+        if (t.userText) {
+          const res = runLunaCommand(t.userText, groupRepo, printerPrefs, { offline: false });
+          if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
+          setLunaAnnouncement(`Guardado tras reconectar: ${res.turn.assistantText}`);
+          return { ...res.turn, id: t.id };
+        }
+        return { ...t, status: "saved" };
+      }),
+    );
+  };
+
+  // Automatic retry when browser returns online (in-memory queue, zero localStorage)
+  useEffect(() => {
+    if (!groupRepo) return;
+    const onOnline = () => {
+      setLunaTurns((prev) =>
+        prev.map((t) => {
+          if (t.status !== "pending" || !t.userText) return t;
+          if (t.payload.kind === "import" && t.payload.scenario === "unreadable") return t;
+          const res = runLunaCommand(t.userText, groupRepo, printerPrefs, { offline: false });
+          if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
+          setLunaAnnouncement(`Guardado al recuperar conexión: ${res.turn.assistantText}`);
+          return { ...res.turn, id: t.id };
+        }),
+      );
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [groupRepo, printerPrefs]);
 
   const busy = activeStatus === "sending" || activeStatus === "loading";
   const canClearContext = useAgentChat
@@ -309,7 +422,7 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
 
   const legacyTurns = thread.document?.turns ?? [];
   const agentTurns = agentThread.turns;
-  const hasMessages = useAgentChat ? agentTurns.length > 0 : legacyTurns.length > 0;
+  const hasMessages = (useAgentChat ? agentTurns.length > 0 : legacyTurns.length > 0) || lunaTurns.length > 0;
 
   const lastArchivedIdx = throughTurn > 0
     ? (useAgentChat ? agentTurns : legacyTurns).reduce(
@@ -318,14 +431,60 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
       )
     : -1;
 
-  const canSubmit = useAgentChat
-    ? !busy && !!agentThread.draft.trim()
-    : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && !!thread.draft.trim() && state.availability === "available";
+  const backendReady = useAgentChat
+    ? !busy
+    : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
+
+  const canSubmit = Boolean(activeDraft.trim()) && (Boolean(groupRepo) || backendReady);
 
   const showLegacyContextRevision = !useAgentChat && !archive && !!thread.document && thread.document.context.revision > 0;
   const showAgentContextRevision = useAgentChat && !!agentThread.channel && agentThread.channel.context_revision > 0;
 
+  const appendLunaResult = (res: ReturnType<typeof runLunaCommand>) => {
+    if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
+    setLunaTurns((prev) => {
+      const updated = res.replacesKind
+        ? prev.map((t) =>
+            t.payload.kind === res.replacesKind && t.status !== "replaced"
+              ? { ...t, status: "replaced" as const }
+              : t,
+          )
+        : prev;
+      return [...updated, res.turn];
+    });
+    setLunaAnnouncement(res.turn.assistantText);
+  };
+
+  const runLocalPrompt = (promptText: string) => {
+    if (!groupRepo) return;
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    const res = runLunaCommand(promptText, groupRepo, printerPrefs, { offline });
+    appendLunaResult(res);
+  };
+
+  const triggerQuickTool = (action: QuickToolAction) => {
+    if (!groupRepo) return;
+    setPlusOpen(false);
+    const res = runQuickTool(action, groupRepo, printerPrefs);
+    appendLunaResult(res);
+  };
+
+  const handleImportFile = (fileName: string) => {
+    if (!groupRepo || !groupState) return;
+    const scenario = inferImportScenario(fileName);
+    const turn = buildImportPlanningTurn(groupState, scenario, fileName, `Adjunté ${fileName}`, groupState);
+    setLunaTurns((prev) => [...prev, turn]);
+    setLunaAnnouncement(turn.assistantText);
+  };
+
   const submitMessage = () => {
+    const trimmed = activeDraft.trim();
+    if (!trimmed) return;
+    if (groupRepo && (matchesLunaRule(trimmed) || !backendReady)) {
+      runLocalPrompt(trimmed);
+      setDraftValue("");
+      return;
+    }
     if (useAgentChat) {
       void controller.agentChat.submit(activeTarget);
     } else {
@@ -333,9 +492,150 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
     }
   };
 
-  const placeholderText = `Pide una planeación, actividad o material para ${activeSchool.grade}…`;
+  const lunaHandlers: LunaCardHandlers = {
+    onUndo: (turnId) => {
+      if (!groupRepo) return;
+      setLunaTurns((prev) =>
+        prev.map((t) => {
+          if (t.id !== turnId || t.hasDirectControls || t.undone) return t;
+          if (t.undoSnapshot) groupRepo.restore(t.undoSnapshot);
+          if (t.undoPrinterSnapshot) setPrinterPrefs(t.undoPrinterSnapshot);
+          setLunaAnnouncement("Cambio deshecho.");
+          return { ...t, undone: true };
+        }),
+      );
+    },
+    onRetry: retryPendingTurn,
+    onOpenSideBySide: (view, label, turnId) => {
+      setSplitPane((cur) => (cur?.turnId === turnId && cur.view === view ? null : { view, label, turnId }));
+    },
+    onSendFollowUp: (prompt) => {
+      runLocalPrompt(prompt);
+    },
+    onSwapDisambiguation: (turnId, choiceIndex, newStudentId) => {
+      if (!groupRepo) return;
+      setLunaTurns((prev) =>
+        prev.map((t) => {
+          if (t.id !== turnId) return t;
+          if (t.payload.kind === "attendance") {
+            const choice = t.payload.disambiguations[choiceIndex];
+            if (!choice || choice.target.kind !== "attendance") return t;
+            // Revert old chosen student to present and apply to newStudentId
+            groupRepo.setAttendanceStatus(choice.chosenId, choice.target.date, "present");
+            groupRepo.setAttendanceStatus(newStudentId, choice.target.date, choice.target.status);
+            const nextDisambig = t.payload.disambiguations.map((d, i) =>
+              i === choiceIndex ? { ...d, chosenId: newStudentId, reason: "Cambiado por la docente" } : d,
+            );
+            const nextAffected = t.payload.affectedIds.map((id) =>
+              id === choice.chosenId ? newStudentId : id,
+            );
+            setLunaAnnouncement("Alumno actualizado en la asistencia.");
+            return {
+              ...t,
+              status: "corrected",
+              payload: { ...t.payload, affectedIds: nextAffected, disambiguations: nextDisambig },
+            };
+          }
+          if (t.payload.kind === "annex") {
+            const choice = t.payload.disambiguations[choiceIndex];
+            if (!choice || choice.target.kind !== "annex") return t;
+            groupRepo.setAnnexMark(choice.target.annexId, choice.chosenId, !choice.target.done);
+            groupRepo.setAnnexMark(choice.target.annexId, newStudentId, choice.target.done);
+            const nextDisambig = t.payload.disambiguations.map((d, i) =>
+              i === choiceIndex ? { ...d, chosenId: newStudentId, reason: "Cambiado por la docente" } : d,
+            );
+            const nextAffected = t.payload.affectedIds.map((id) =>
+              id === choice.chosenId ? newStudentId : id,
+            );
+            setLunaAnnouncement("Alumno actualizado en el anexo.");
+            return {
+              ...t,
+              status: "corrected",
+              payload: { ...t.payload, affectedIds: nextAffected, disambiguations: nextDisambig },
+            };
+          }
+          return t;
+        }),
+      );
+    },
+    onRevertPrinter: (turnId) => {
+      setLunaTurns((prev) =>
+        prev.map((t) => {
+          if (t.id !== turnId || t.payload.kind !== "settings") return t;
+          setPrinterPrefs({ ...t.payload.before });
+          setLunaAnnouncement("Ajustes de impresora revertidos.");
+          return {
+            ...t,
+            status: "corrected",
+            payload: { ...t.payload, reverted: true },
+          };
+        }),
+      );
+    },
+    onUpdateImportDay: (turnId, projectId, signalId, newDate) => {
+      setLunaTurns((prev) =>
+        prev.map((t) => {
+          if (t.id !== turnId || t.payload.kind !== "import") return t;
+          const projects = t.payload.projects.map((pj) =>
+            pj.id !== projectId
+              ? pj
+              : {
+                  ...pj,
+                  signals: pj.signals.map((sig) =>
+                    sig.id !== signalId
+                      ? sig
+                      : {
+                          ...sig,
+                          appliedDate: newDate,
+                          message: `Día actualizado a ${newDate}`,
+                          detail: "Guardado con la fecha elegida por la docente.",
+                          resolved: true,
+                        },
+                  ),
+                },
+          );
+          setLunaAnnouncement(`Fecha de planeación actualizada a ${newDate}.`);
+          return { ...t, status: "corrected", payload: { ...t.payload, projects } };
+        }),
+      );
+    },
+    onAttachFile: () => {
+      fileInputRef.current?.click();
+    },
+    onCancelImport: (turnId) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "import"
+            ? { ...t, status: "query", payload: { ...t.payload, cancelled: true, projects: [] } }
+            : t,
+        ),
+      );
+    },
+    onSelectInstrumentStudent: (turnId, studentIndex) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "instrument"
+            ? { ...t, payload: { ...t.payload, activeStudentIndex: studentIndex } }
+            : t,
+        ),
+      );
+    },
+    onSelectInstrumentContent: (turnId, contentId) => {
+      setLunaTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId && t.payload.kind === "instrument"
+            ? { ...t, payload: { ...t.payload, activeContentId: contentId } }
+            : t,
+        ),
+      );
+    },
+  };
 
-  return <section
+  const placeholderText = groupRepo
+    ? `Escribe o dicta a Luna para ${activeSchool.grade}… (Tab completa nombres)`
+    : `Pide una planeación, actividad o material para ${activeSchool.grade}…`;
+
+  const chatSection = <section
     className={`chat-panel conversation-panel${panel ? " with-panel" : ""}${hasMessages ? " has-messages" : " is-empty"}${archive ? " is-archive" : ""}`}
     aria-labelledby="chat-title"
   >
@@ -526,15 +826,41 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
                 )}
               </Fragment>;
             })}
+        {groupRepo && groupState && lunaTurns.map((lt) => (
+          <li key={lt.id} className="chat-turn luna-turn">
+            {lt.userText && (
+              <article className="chat-message chat-user" aria-label="Tu mensaje">
+                <h2 className="sr-only">Tú</h2>
+                <HighlightedUserText text={lt.userText} mentions={lt.mentions} />
+              </article>
+            )}
+            <article className="chat-message chat-assistant" aria-label="Respuesta de Luna">
+              <h2 className="chat-assistant-head">
+                <span className="luna-dot" aria-hidden="true" />
+                <span>Luna</span>
+              </h2>
+              <p>{lt.assistantText}</p>
+              <LunaCard
+                turn={lt}
+                state={groupState}
+                repo={groupRepo}
+                activeSplitTurnId={splitPane?.turnId ?? null}
+                handlers={lunaHandlers}
+              />
+            </article>
+          </li>
+        ))}
       </ol>
 
       <div role="status" aria-live="polite" className="chat-status">
-        {activeStatus === "sending"
-          ? "Luna está respondiendo…"
-          : useAgentChat
-            ? agentThread.contextNotice
-            : (thread.contextNotice ||
-              (thread.document?.turns.at(-1)?.state === "succeeded" ? "Respuesta confirmada. Puedes continuar la conversación." : ""))}
+        {lunaAnnouncement
+          ? lunaAnnouncement
+          : activeStatus === "sending"
+            ? "Luna está respondiendo…"
+            : useAgentChat
+              ? agentThread.contextNotice
+              : (thread.contextNotice ||
+                (thread.document?.turns.at(-1)?.state === "succeeded" ? "Respuesta confirmada. Puedes continuar la conversación." : ""))}
       </div>
       {(useAgentChat ? agentThread.error : thread.error) && (
         <p role="alert" className="chat-error">{useAgentChat ? agentThread.error : thread.error}</p>
@@ -554,8 +880,130 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
     {panel}
     {!archive && <div className="chat-compose-area">
       <div className="chat-composer-shell" ref={plusRef}>
+        {groupRepo && (
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleImportFile(file.name);
+              e.target.value = "";
+            }}
+          />
+        )}
+        {autocomplete && (
+          <div className="luna-autocomplete" role="listbox" aria-label="Sugerencias de alumnos">
+            <div className="luna-autocomplete-head">
+              <span>Alumnos del grupo</span>
+              <span>Tab para insertar</span>
+            </div>
+            {autocomplete.items.map((st, idx) => (
+              <button
+                key={st.id}
+                type="button"
+                role="option"
+                aria-selected={idx === acIndex}
+                className={`luna-autocomplete-item${idx === acIndex ? " is-active" : ""}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const inserted = displayFirstName(st);
+                  const nextDraft = `${activeDraft.slice(0, autocomplete.start)}${inserted} `;
+                  setDraftValue(nextDraft);
+                  input.current?.focus();
+                }}
+              >
+                <span className="luna-autocomplete-num">#{st.listNumber}</span>
+                <span>{st.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {plusOpen && (
           <div className="chat-plus-popover" role="menu" aria-label="Acciones rápidas">
+            {groupRepo && (
+              <>
+                <div className="luna-popover-group">Registrar hoy</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => triggerQuickTool("attendance")}
+                >
+                  <UiIcon name="users" size={16} />
+                  <span>Asistencia de hoy</span>
+                  <span className="chat-popover-hint">3 estados</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => triggerQuickTool("annex")}
+                >
+                  <UiIcon name="worksheet" size={16} />
+                  <span>Anexos del día</span>
+                  <span className="chat-popover-hint">Cronograma</span>
+                </button>
+                <div className="luna-popover-group">Evaluar</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => triggerQuickTool("rubric")}
+                >
+                  <UiIcon name="document" size={16} />
+                  <span>Rúbrica (4 niveles)</span>
+                  <span className="chat-popover-hint">Teclas 1–4</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => triggerQuickTool("checklist")}
+                >
+                  <UiIcon name="document" size={16} />
+                  <span>Lista de cotejo</span>
+                  <span className="chat-popover-hint">Sí / No</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => triggerQuickTool("scale")}
+                >
+                  <UiIcon name="document" size={16} />
+                  <span>Escala valorativa</span>
+                  <span className="chat-popover-hint">4 grados</span>
+                </button>
+                <div className="luna-popover-group">Documentos</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => {
+                    setPlusOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <UiIcon name="document" size={16} />
+                  <span>Importar planeación</span>
+                  <span className="chat-popover-hint">PDF</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-popover-item"
+                  onClick={() => triggerQuickTool("query-absences")}
+                >
+                  <UiIcon name="users" size={16} />
+                  <span>Consultar faltas del ciclo</span>
+                  <span className="chat-popover-hint">80 %</span>
+                </button>
+              </>
+            )}
             <div className="chat-popover-title">Acciones del espacio</div>
             <button
               type="button"
@@ -613,13 +1061,29 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
             placeholder={placeholderText}
             aria-describedby="chat-input-hint"
             onChange={event => {
-              if (useAgentChat) {
-                controller.agentChat.setDraft(activeTarget.channelKey, event.target.value);
-              } else {
-                controller.chat.setDraft(event.target.value);
-              }
+              setDraftValue(event.target.value);
             }}
             onKeyDown={event => {
+              if (autocomplete && autocomplete.items.length > 0) {
+                if (event.key === "Tab") {
+                  event.preventDefault();
+                  const chosen = autocomplete.items[acIndex] ?? autocomplete.items[0]!;
+                  const inserted = displayFirstName(chosen);
+                  const nextDraft = `${activeDraft.slice(0, autocomplete.start)}${inserted} `;
+                  setDraftValue(nextDraft);
+                  return;
+                }
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setAcIndex((i) => (i + 1) % autocomplete.items.length);
+                  return;
+                }
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setAcIndex((i) => (i - 1 + autocomplete.items.length) % autocomplete.items.length);
+                  return;
+                }
+              }
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 if (canSubmit) submitMessage();
@@ -627,7 +1091,7 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
             }}
           />
           <p id="chat-input-hint" className="sr-only">
-            Hasta 4096 caracteres y 8192 bytes · Enter o Ctrl/⌘ + Enter para enviar
+            Hasta 4096 caracteres y 8192 bytes · Enter o Ctrl/⌘ + Enter para enviar · Tab completa nombres de alumnos
           </p>
           <div className="chat-composer-left">
             <button
@@ -657,11 +1121,11 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
           </div>
         </form>
       </div>
-      {!useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
+      {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>
       </div>}
-      {!useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
+      {!groupRepo && !useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
       <nav className="chat-shortcuts" aria-label="Accesos del chat">
         <button
           type="button"
@@ -687,6 +1151,38 @@ export function Chat({controller, onPlan, onContext, panel, panelView = null}: {
       </nav>
     </div>}
   </section>;
+
+  if (!splitPane || !groupRepo) return chatSection;
+
+  return (
+    <div className="luna-workspace-split">
+      {chatSection}
+      <aside className="luna-side-pane" aria-label={`Vista completa: ${splitPane.label}`}>
+        <div className="luna-side-pane-head">
+          <div>
+            <strong>{splitPane.label.replace(/^Abrir en\s*/i, "")}</strong>
+            <small>Estado compartido en vivo · Esc para cerrar</small>
+          </div>
+          <button
+            type="button"
+            className="luna-btn is-ghost is-sm"
+            aria-label="Cerrar vista lateral"
+            onClick={() => setSplitPane(null)}
+          >
+            Cerrar
+          </button>
+        </div>
+        <div className="luna-side-pane-body">
+          <GroupWorkspaceView
+            view={splitPane.view}
+            repo={groupRepo}
+            memory={groupMemory ?? new Map()}
+            navigate={(v) => setSplitPane((cur) => (cur ? { ...cur, view: v } : null))}
+          />
+        </div>
+      </aside>
+    </div>
+  );
 }
 
 export function Conversations({controller}: {controller: AcentaController}) {
