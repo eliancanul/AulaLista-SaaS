@@ -360,7 +360,7 @@ describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Document
     expect(fichaToPrintHtml(state, payloadM3)).toContain("[Por completar: sin captura para este momento]");
   });
 
-  it("#160: trimestre sale de periods/periodName, calificaciones 5–10 son manuales y huecos se conservan", () => {
+  it("#160: trimestre sale de periodOf (#158) según fechas del momento, calificaciones 5–10 son manuales y huecos se conservan", () => {
     const repo = new MemoryGroupRepository(buildGroupState());
     const state = repo.snapshot();
 
@@ -385,20 +385,202 @@ describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Document
     const s2 = computeFichaSnapshot(state, p2);
     const s3 = computeFichaSnapshot(state, p3);
     expect(s1.totalSections).toBe(18);
+    // Con defaultSchoolYear (P1 ago–nov, P2 nov–mar, P3 mar–jul), abril–mayo cae en 3.er trimestre (#168).
     expect(s1.trimesterLabel).toBe("1.er trimestre");
-    expect(s2.trimesterLabel).toBe("2.º trimestre");
+    expect(s2.trimesterLabel).toBe("3.er trimestre");
     expect(s3.trimesterLabel).toBe("3.er trimestre");
 
-    const plain2 = fichaToPlainText(state, p2);
-    const html2 = fichaToPrintHtml(state, p2);
-    expect(plain2).toContain("2.º trimestre");
-    expect(plain2).not.toContain("2.er trimestre");
-    expect(html2).toContain("2.º trimestre");
-    expect(html2).not.toContain("2.er trimestre");
-    expect(plain2).toContain("[Por completar]");
-    expect(html2).toContain("[Por completar]");
-    expect(plain2).not.toMatch(BRAND_RE);
-    expect(html2).not.toMatch(BRAND_RE);
+    // Si el ciclo configura el 2.º trimestre abarcando abril–mayo, periodOf resuelve «2.º trimestre».
+    const customPeriodsState: GroupState = {
+      ...state,
+      schoolYear: {
+        ...state.schoolYear,
+        periods: [
+          { n: 1, start: "2026-08-31", end: "2026-12-18" },
+          { n: 2, start: "2027-01-04", end: "2027-05-31" },
+          { n: 3, start: "2027-06-01", end: "2027-07-16" },
+        ],
+      },
+    };
+    const s2Custom = computeFichaSnapshot(customPeriodsState, p2);
+    expect(s2Custom.trimesterLabel).toBe("2.º trimestre");
+
+    const plainCustom = fichaToPlainText(customPeriodsState, p2);
+    const htmlCustom = fichaToPrintHtml(customPeriodsState, p2);
+    expect(plainCustom).toContain("2.º trimestre");
+    expect(plainCustom).not.toContain("2.er trimestre");
+    expect(htmlCustom).toContain("2.º trimestre");
+    expect(htmlCustom).not.toContain("2.er trimestre");
+    expect(plainCustom).toContain("[Por completar]");
+    expect(htmlCustom).toContain("[Por completar]");
+    expect(plainCustom).not.toMatch(BRAND_RE);
+    expect(htmlCustom).not.toMatch(BRAND_RE);
+  });
+
+  it("#168: lee sisat.escritura y sisat.calculo directo de Alumnos y solo pide manual cuando faltan", () => {
+    const base = deterministicGroupState();
+    const withSisat: GroupState = {
+      ...base,
+      students: base.students.map((s) => {
+        if (s.id === "st-1") return { ...s, sisat: { lectura: "esperado", escritura: "esperado", calculo: "esperado" } };
+        if (s.id === "st-2") return { ...s, sisat: { lectura: "esperado", escritura: "esperado", calculo: "en_desarrollo" } };
+        if (s.id === "st-3") return { ...s, sisat: { lectura: "en_desarrollo", escritura: "en_desarrollo", calculo: "en_desarrollo" } };
+        if (s.id === "st-4") return { ...s, sisat: { lectura: "requiere_apoyo", escritura: "requiere_apoyo", calculo: "requiere_apoyo" } };
+        if (s.id === "st-5") return { ...s, sisat: { lectura: "requiere_apoyo", escritura: "en_desarrollo", calculo: "requiere_apoyo" } };
+        // st-baja: dado de baja, NO debe contar
+        return { ...s, sisat: { lectura: "requiere_apoyo", escritura: "requiere_apoyo", calculo: "requiere_apoyo" } };
+      }),
+    };
+    const payload = createInitialFichaPayload(withSisat, "m1");
+    const snap = computeFichaSnapshot(withSisat, payload);
+
+    expect(snap.sisatProduccion).toEqual({
+      esperado: 2,
+      enDesarrollo: 2,
+      requiereApoyo: 1,
+      captured: 5,
+      fromAlumnos: true,
+      missing: false,
+    });
+    expect(snap.sisatCalculo).toEqual({
+      esperado: 1,
+      enDesarrollo: 2,
+      requiereApoyo: 2,
+      captured: 5,
+      fromAlumnos: true,
+      missing: false,
+    });
+    expect(snap.tiles.find((t) => t.id === "produccion")?.status).toBe("ok");
+    expect(snap.tiles.find((t) => t.id === "calculo")?.status).toBe("ok");
+
+    const plain = fichaToPlainText(withSisat, payload);
+    expect(plain).toContain("Producción de textos SISAT: 2 esperado, 2 en desarrollo, 1 requiere apoyo");
+    expect(plain).toContain("Cálculo mental SISAT: 1 esperado, 2 en desarrollo, 2 requiere apoyo");
+
+    // Si Alumnos no tiene sisat.escritura/calculo, sí queda pendiente (wait)
+    const snapMissing = computeFichaSnapshot(base, createInitialFichaPayload(base, "m1"));
+    expect(snapMissing.sisatProduccion.missing).toBe(true);
+    expect(snapMissing.sisatCalculo.missing).toBe(true);
+    expect(snapMissing.tiles.find((t) => t.id === "produccion")?.status).toBe("wait");
+    expect(snapMissing.tiles.find((t) => t.id === "calculo")?.status).toBe("wait");
+  });
+
+  it("#168: muestra el promedio de niveles cualitativos 1–4 por campo solo como apoyo (decisión 7)", () => {
+    const base = deterministicGroupState();
+    const stateWithGrades: GroupState = {
+      ...base,
+      contents: [
+        { id: "c-len", field: "lenguajes", title: "Lectura", short: "Lectura" },
+        { id: "c-sab", field: "saberes", title: "Sumas", short: "Sumas" },
+      ],
+      instruments: [
+        {
+          id: "inst-rub",
+          groupId: "g-det",
+          kind: "rubric",
+          title: "Rúbrica P1",
+          items: [
+            { contentId: "c-len", field: "lenguajes" },
+            { contentId: "c-sab", field: "saberes" },
+          ],
+        },
+        {
+          id: "inst-chk",
+          groupId: "g-det",
+          kind: "checklist",
+          title: "Cotejo (no entra al promedio 1–4)",
+          items: [{ contentId: "c-len", field: "lenguajes" }],
+        },
+      ],
+      grades: [
+        // Dentro de P1 (2026-09-07..2026-11-30): lenguajes = (4+2)/2 = 3.0; saberes = (3+4)/2 = 3.5
+        { instrumentId: "inst-rub", studentId: "st-1", contentId: "c-len", score: 4, date: "2026-10-15" },
+        { instrumentId: "inst-rub", studentId: "st-2", contentId: "c-len", score: 2, date: "2026-10-15" },
+        { instrumentId: "inst-rub", studentId: "st-1", contentId: "c-sab", score: 3, date: "2026-10-15" },
+        { instrumentId: "inst-rub", studentId: "st-2", contentId: "c-sab", score: 4, date: "2026-10-15" },
+        // Checklist ignorada en promedio 1–4
+        { instrumentId: "inst-chk", studentId: "st-1", contentId: "c-len", score: 1, date: "2026-10-15" },
+        // Baja excluida
+        { instrumentId: "inst-rub", studentId: "st-baja", contentId: "c-len", score: 1, date: "2026-10-15" },
+        // Calificación de P2 (fuera de P1) excluida en m1
+        { instrumentId: "inst-rub", studentId: "st-1", contentId: "c-len", score: 1, date: "2027-01-15" },
+      ],
+    };
+    const payload = createInitialFichaPayload(stateWithGrades, "m1");
+    const snap = computeFichaSnapshot(stateWithGrades, payload);
+
+    expect(snap.levelAveragesByField.lenguajes).toBeCloseTo(3.0, 5);
+    expect(snap.levelAveragesByField.saberes).toBeCloseTo(3.5, 5);
+    expect(snap.levelAveragesByField.etica).toBeNull();
+    expect(snap.levelAveragesByField.humano).toBeNull();
+    // Calificaciones 5–10 siguen vacías (nunca convertidas desde 1–4)
+    expect(payload.gradesByField.lenguajes).toEqual({ r56: "", r78: "", r910: "" });
+
+    const plain = fichaToPlainText(stateWithGrades, payload);
+    const html = fichaToPrintHtml(stateWithGrades, payload);
+    expect(plain).toContain("prom. niveles 1–4 solo apoyo: 3.0 / 4");
+    expect(plain).toContain("prom. niveles 1–4 solo apoyo: 3.5 / 4");
+    expect(html).toContain("Prom. niveles (1–4 · apoyo)");
+    expect(html).toContain("3.0 / 4");
+    expect(html).toContain("3.5 / 4");
+  });
+
+  it("#168: vaciar el apoyo de un alumno en riesgo conserva el campo vacío y no vuelve al texto por defecto", () => {
+    const state = deterministicGroupState();
+    const basePayload = createInitialFichaPayload(state, "m1");
+    const initialSnap = computeFichaSnapshot(state, basePayload);
+    const target = initialSnap.riskStudents[0]!;
+    expect(target.suggestedSupport.length).toBeGreaterThan(10);
+
+    const clearedPayload: FichaCardPayload = {
+      ...basePayload,
+      riskSupportNotes: { ...basePayload.riskSupportNotes, [target.studentId]: "" },
+    };
+    const clearedSnap = computeFichaSnapshot(state, clearedPayload);
+    const clearedStudent = clearedSnap.riskStudents.find((r) => r.studentId === target.studentId)!;
+    expect(clearedStudent.suggestedSupport).toBe("");
+
+    const plain = fichaToPlainText(state, clearedPayload);
+    const html = fichaToPrintHtml(state, clearedPayload);
+    expect(plain).toContain(`${target.name} (${clearedStudent.reasons.join("; ")}): [Por completar]`);
+    expect(html).toContain(`<span class="doc-gap">[Por completar]</span>`);
+  });
+
+  it("#168: Informe de rezago sin mes toma el mes de state.today y filtra datos por el periodo pedido", () => {
+    const base = buildGroupState();
+    // Si state.today está en noviembre y la frase no menciona mes, debe salir «noviembre», nunca «diciembre».
+    const novState: GroupState = { ...base, today: "2026-11-18" };
+    const novRepo = new MemoryGroupRepository(novState);
+    const noMonthRes = runLunaCommand("Informe de rezago", novRepo, DEFAULT_PRINTER_PREFS);
+    const noMonthPayload = noMonthRes.turn.payload as RezagoCardPayload;
+    expect(noMonthPayload.periodLabel).toBe("noviembre");
+
+    // Comparación explícita entre noviembre y diciembre en buildGroupState (today = 2026-12-03):
+    const decPayload = createInitialRezagoPayload(base, "diciembre");
+    const novPayload = createInitialRezagoPayload(base, "noviembre");
+    const febPayload = createInitialRezagoPayload(base, "febrero");
+
+    const decSnap = computeRezagoSnapshot(base, decPayload);
+    const novSnap = computeRezagoSnapshot(base, novPayload);
+    const febSnap = computeRezagoSnapshot(base, febPayload);
+
+    // En diciembre (2026-12-01..2026-12-03) solo hay 2 notas de conducta (s08 y s04), mientras en noviembre hay más (s08, s09, s04, s03, s22 = 5).
+    expect(decSnap.periodRange).toEqual({ start: "2026-12-01", end: "2026-12-03" });
+    expect(decSnap.behaviorStudentCount).toBe(2);
+    expect(novSnap.periodRange).toEqual({ start: "2026-11-01", end: "2026-11-30" });
+    expect(novSnap.behaviorStudentCount).toBe(5);
+    expect(decSnap.asistenciaAuto).toContain("en diciembre");
+    expect(novSnap.asistenciaAuto).toContain("en noviembre");
+    // Anexo de Matemáticas de noviembre es de noviembre (<= 2026-11-30), distinto al de diciembre (2026-12-03).
+    expect(decSnap.matematicasAnnexId).not.toBeNull();
+    expect(novSnap.matematicasAnnexId).not.toBeNull();
+    expect(novSnap.matematicasAnnexId).not.toBe(decSnap.matematicasAnnexId);
+
+    // Un mes futuro sin registros (febrero 2027) NO arrastra datos del ciclo: conducta = 0, sin anexo de Matemáticas.
+    expect(febSnap.behaviorStudentCount).toBe(0);
+    expect(febSnap.matematicasAnnexId).toBeNull();
+    expect(febSnap.matematicasAuto).toBeNull();
+    expect(febSnap.sourceIds.matematicas).toBeNull();
   });
 
   it("#161: elige el anexo más reciente con subject «Matemáticas» y conserva huecos al copiar o imprimir", () => {
@@ -463,7 +645,7 @@ describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Document
     expect(html).not.toContain("Anexo 4 · Ciclo del agua");
   });
 
-  it("#161: con fixtures reales del grupo elige el anexo más reciente de Matemáticas (con fecha más reciente)", () => {
+  it("#161: con fixtures reales del grupo elige el anexo más reciente de Matemáticas en diciembre", () => {
     const repo = new MemoryGroupRepository(buildGroupState());
     const state = repo.snapshot();
     const res = runLunaCommand("Informe de rezago de diciembre", repo, DEFAULT_PRINTER_PREFS);
@@ -472,7 +654,7 @@ describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Document
     const snap = computeRezagoSnapshot(state, payload);
 
     const expectedLatest = [...state.annexes]
-      .filter((a) => a.subject === "Matemáticas")
+      .filter((a) => a.subject === "Matemáticas" && a.date >= "2026-12-01" && a.date <= state.today)
       .sort((a, b) => b.date.localeCompare(a.date))[0];
     expect(expectedLatest).toBeDefined();
     expect(snap.matematicasAnnexId).toBe(expectedLatest.id);

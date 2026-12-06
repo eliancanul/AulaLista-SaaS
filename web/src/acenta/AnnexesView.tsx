@@ -755,7 +755,15 @@ export function LetterSheetPreview({
             />
           ) : (
             <span>
-              {draft.content.footer_note.trim() || "AulaLista · Acenta"}
+              {(() => {
+                const raw = draft.content.footer_note.trim();
+                const cleaned = raw
+                  .split(/\s*[·—–-]\s*/)
+                  .map((part) => part.trim())
+                  .filter((part) => part && !/acenta|aulalista/i.test(part))
+                  .join(" · ");
+                return cleaned || [draft.subject, draft.grade].filter(Boolean).join(" · ");
+              })()}
             </span>
           )}
           <span className="ac-num">Página 1</span>

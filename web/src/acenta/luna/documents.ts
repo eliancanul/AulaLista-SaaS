@@ -14,11 +14,25 @@ import {
   attendanceStatusOf,
   attendanceTotals,
   byList,
+  clampRange,
+  daysIn,
   enrolledOn,
+  fieldAverages,
   formatLong,
+  inRange,
+  monthName,
+  monthOf,
+  monthRange,
+  monthsIn,
   periodName,
+  periodOf,
+  schoolYearRange,
+  type DateRange,
   type Field,
   type GroupState,
+  type MonthKey,
+  type Period,
+  type SisatLevel,
   type Student,
 } from "../grupo";
 import type {
@@ -39,6 +53,7 @@ export const FICHA_MOMENTS: Record<
     periodRange: string;
     cteNote: string;
     trimester: 1 | 2 | 3;
+    months: number[];
   }
 > = {
   m1: {
@@ -48,6 +63,7 @@ export const FICHA_MOMENTS: Record<
     periodRange: "Octubre–noviembre",
     cteNote: "Se analiza en el CTE de cierre del 1.er momento",
     trimester: 1,
+    months: [10, 11],
   },
   m2: {
     id: "m2",
@@ -56,6 +72,7 @@ export const FICHA_MOMENTS: Record<
     periodRange: "Abril–mayo",
     cteNote: "Se analiza en el CTE del 2.º momento",
     trimester: 2,
+    months: [4, 5],
   },
   m3: {
     id: "m3",
@@ -64,6 +81,7 @@ export const FICHA_MOMENTS: Record<
     periodRange: "Junio",
     cteNote: "Se analiza en el CTE de cierre de ciclo",
     trimester: 3,
+    months: [6],
   },
 };
 
@@ -83,8 +101,21 @@ export interface FichaRiskStudent {
   suggestedSupport: string;
 }
 
+export interface FichaSisatSummary {
+  esperado: number;
+  enDesarrollo: number;
+  requiereApoyo: number;
+  /** Alumnos activos con dato capturado en Alumnos. */
+  captured: number;
+  /** True cuando el conteo sale de Alumnos (y no de captura manual en la tarjeta). */
+  fromAlumnos: boolean;
+  /** True cuando no existe captura en Alumnos ni captura manual en la tarjeta. */
+  missing: boolean;
+}
+
 export interface FichaSnapshot {
   moment: (typeof FICHA_MOMENTS)[FichaMomentId];
+  trimesterNumber: 1 | 2 | 3;
   trimesterLabel: string;
   schoolLabel: string;
   groupLabel: string;
@@ -98,6 +129,8 @@ export interface FichaSnapshot {
   bapCount: number;
   ownName: { si: number; enProceso: number; no: number };
   sisatLectura: { esperado: number; enDesarrollo: number; requiereApoyo: number };
+  sisatProduccion: FichaSisatSummary;
+  sisatCalculo: FichaSisatSummary;
   notebooks: { alDia: number; incompletas: number; sinTrabajo: number };
   attendanceRanges: { below60: number; between60And80: number; above80: number };
   writingCounts: {
@@ -114,6 +147,11 @@ export interface FichaSnapshot {
   behaviorCount: number;
   participationCount: number;
   annexCompliancePct: number;
+  /**
+   * Promedio de niveles cualitativos 1–4 por campo formativo en el trimestre resuelto,
+   * mostrado únicamente como apoyo para la docente (Decisión 7 de Spec 0016; nunca se convierte a 5–10).
+   */
+  levelAveragesByField: Record<Field, number | null>;
   riskStudents: FichaRiskStudent[];
   tiles: FichaSectionTile[];
   completedCount: number;
@@ -122,12 +160,63 @@ export interface FichaSnapshot {
 
 const GAP_MARKER = "[Por completar]";
 
-function resolveTrimesterLabel(state: GroupState, momentId: FichaMomentId): string {
-  const expectedN: 1 | 2 | 3 = momentId === "m1" ? 1 : momentId === "m2" ? 2 : 3;
-  const matched =
-    state.schoolYear.periods.find((p) => p.n === expectedN) ??
-    state.schoolYear.periods[expectedN - 1];
-  return periodName(matched ? matched.n : expectedN);
+/**
+ * Resuelve el trimestre que corresponde al momento CTE usando `periodOf` (#158)
+ * sobre las fechas reales del momento dentro del ciclo escolar configurado.
+ */
+function resolveTrimesterForMoment(
+  state: GroupState,
+  momentId: FichaMomentId,
+): { period: Period | null; n: 1 | 2 | 3; label: string; range: DateRange } {
+  const sy = state.schoolYear;
+  const moment = FICHA_MOMENTS[momentId];
+  const syRange = schoolYearRange(sy);
+  const matchingMonths = monthsIn(syRange).filter((mk) =>
+    moment.months.includes(Number(mk.slice(5, 7))),
+  );
+
+  if (matchingMonths.length > 0) {
+    const firstRange = monthRange(matchingMonths[0]!);
+    const lastRange = monthRange(matchingMonths[matchingMonths.length - 1]!);
+    const momentRange = clampRange({ start: firstRange.start, end: lastRange.end }, syRange);
+    const counts = new Map<1 | 2 | 3, { period: Period; days: number }>();
+    for (const day of daysIn(momentRange)) {
+      const p = periodOf(day, sy);
+      if (!p) continue;
+      const prev = counts.get(p.n);
+      counts.set(p.n, { period: p, days: (prev?.days ?? 0) + 1 });
+    }
+    const best = [...counts.values()].sort((a, b) => b.days - a.days || a.period.n - b.period.n)[0];
+    if (best) {
+      return {
+        period: best.period,
+        n: best.period.n,
+        label: periodName(best.period.n),
+        range: { start: best.period.start, end: best.period.end },
+      };
+    }
+  }
+
+  const todayPeriod = periodOf(state.today, sy);
+  if (todayPeriod) {
+    return {
+      period: todayPeriod,
+      n: todayPeriod.n,
+      label: periodName(todayPeriod.n),
+      range: { start: todayPeriod.start, end: todayPeriod.end },
+    };
+  }
+
+  const fallbackN = moment.trimester;
+  const fallbackPeriod = sy.periods.find((p) => p.n === fallbackN) ?? sy.periods[0] ?? null;
+  return {
+    period: fallbackPeriod,
+    n: fallbackPeriod?.n ?? fallbackN,
+    label: periodName(fallbackPeriod?.n ?? fallbackN),
+    range: fallbackPeriod
+      ? { start: fallbackPeriod.start, end: fallbackPeriod.end }
+      : { start: sy.start, end: state.today },
+  };
 }
 
 function emptyWritingManual(): FichaWritingManual {
@@ -232,12 +321,64 @@ export function createInitialFichaPayload(
   };
 }
 
+function resolveSisatArea(
+  active: Student[],
+  getter: (s: Student) => SisatLevel | undefined,
+  manual: FichaTriplet,
+): FichaSisatSummary {
+  if (tripletFilled(manual)) {
+    return {
+      esperado: parseManualCount(manual.esperado),
+      enDesarrollo: parseManualCount(manual.desarrollo),
+      requiereApoyo: parseManualCount(manual.apoyo),
+      captured: active.length,
+      fromAlumnos: false,
+      missing: false,
+    };
+  }
+  let esperado = 0;
+  let enDesarrollo = 0;
+  let requiereApoyo = 0;
+  let captured = 0;
+  for (const s of active) {
+    const lv = getter(s);
+    if (!lv) continue;
+    captured += 1;
+    if (lv === "esperado") esperado += 1;
+    else if (lv === "en_desarrollo") enDesarrollo += 1;
+    else if (lv === "requiere_apoyo") requiereApoyo += 1;
+  }
+  return {
+    esperado,
+    enDesarrollo,
+    requiereApoyo,
+    captured,
+    fromAlumnos: captured > 0,
+    missing: captured === 0,
+  };
+}
+
+function formatSisatSummaryText(s: FichaSisatSummary): string {
+  if (s.missing) return GAP_MARKER;
+  return `${s.esperado} esperado, ${s.enDesarrollo} en desarrollo, ${s.requiereApoyo} requiere apoyo`;
+}
+
+function formatSisatSummaryHtml(s: FichaSisatSummary): string {
+  if (s.missing) return `<span class="doc-gap">${GAP_MARKER}</span>`;
+  return `Esperado: ${s.esperado} · En desarrollo: ${s.enDesarrollo} · Requiere apoyo: ${s.requiereApoyo}`;
+}
+
+export function formatLevelAverageSupport(avg: number | null): string {
+  return avg !== null ? `${avg.toFixed(1)} / 4` : "Sin registros";
+}
+
 export function computeFichaSnapshot(
   state: GroupState,
   payload: FichaCardPayload,
 ): FichaSnapshot {
   const moment = FICHA_MOMENTS[payload.moment];
-  const trimesterLabel = resolveTrimesterLabel(state, payload.moment);
+  const trimester = resolveTrimesterForMoment(state, payload.moment);
+  const trimesterLabel = trimester.label;
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
   const activeIds = new Set(active.map((s) => s.id));
   const range = { start: state.schoolYear.start, end: state.today };
@@ -266,6 +407,10 @@ export function computeFichaSnapshot(
     enDesarrollo: active.filter((s) => s.sisat?.lectura === "en_desarrollo").length,
     requiereApoyo: active.filter((s) => s.sisat?.lectura === "requiere_apoyo").length,
   };
+
+  // Lee sisat.escritura (Producción de textos) y sisat.calculo (Cálculo mental) directo de Alumnos (#159/#168).
+  const sisatProduccion = resolveSisatArea(active, (s) => s.sisat?.escritura, payload.sisatProduccion);
+  const sisatCalculo = resolveSisatArea(active, (s) => s.sisat?.calculo, payload.sisatCalculo);
 
   const notebooks = {
     alDia: active.filter((s) => s.notebooks === "al_dia").length,
@@ -331,6 +476,20 @@ export function computeFichaSnapshot(
   const annexCompliancePct =
     totalExpected > 0 ? Math.round((totalDone / totalExpected) * 100) : 100;
 
+  // Promedio de niveles cualitativos 1–4 por campo formativo en el trimestre resuelto (solo apoyo; Decisión 7).
+  const rawAvgs = fieldAverages(
+    active.map((s) => s.id),
+    state.instruments,
+    state.grades,
+    trimester.range,
+  );
+  const levelAveragesByField: Record<Field, number | null> = {
+    lenguajes: rawAvgs.lenguajes ?? null,
+    saberes: rawAvgs.saberes ?? null,
+    etica: rawAvgs.etica ?? null,
+    humano: rawAvgs.humano ?? null,
+  };
+
   const riskStudents: FichaRiskStudent[] = [];
   for (const s of active) {
     const r = attByStudent.get(s.id);
@@ -349,12 +508,13 @@ export function computeFichaSnapshot(
         pct < 85
           ? "Seguimiento de asistencia con familia y acompañamiento en actividades pendientes."
           : "Lectura guiada diaria en pareja y trabajo focalizado de escritura.";
+      const hasOverride = Object.prototype.hasOwnProperty.call(payload.riskSupportNotes, s.id);
       riskStudents.push({
         studentId: s.id,
         listNumber: s.listNumber,
         name: formatNameShort(s),
         reasons,
-        suggestedSupport: payload.riskSupportNotes[s.id]?.trim() || defaultSupport,
+        suggestedSupport: hasOverride ? payload.riskSupportNotes[s.id]! : defaultSupport,
       });
     }
   }
@@ -396,6 +556,39 @@ export function computeFichaSnapshot(
           status: writingCaptured < active.length ? "wait" : "ok",
         };
 
+  const sisatTileFor = (
+    id: string,
+    title: string,
+    area: FichaSisatSummary,
+    alumnosSource: string,
+  ): FichaSectionTile =>
+    area.missing
+      ? {
+          id,
+          title,
+          summary: "Falta capturar",
+          source: "Captura docente",
+          status: "wait",
+        }
+      : area.fromAlumnos
+        ? {
+            id,
+            title,
+            summary:
+              area.captured < active.length
+                ? `${area.esperado} · ${area.enDesarrollo} · ${area.requiereApoyo} (faltan ${active.length - area.captured})`
+                : `${area.esperado} · ${area.enDesarrollo} · ${area.requiereApoyo} por rango`,
+            source: alumnosSource,
+            status: area.captured < active.length ? "wait" : "ok",
+          }
+        : {
+            id,
+            title,
+            summary: `${area.esperado} · ${area.enDesarrollo} · ${area.requiereApoyo} por rango`,
+            source: "Captura docente",
+            status: "ok",
+          };
+
   const tiles: FichaSectionTile[] = [
     {
       id: "generales",
@@ -427,24 +620,8 @@ export function computeFichaSnapshot(
       source: "Alumnos · SISAT lectura",
       status: "ok",
     },
-    {
-      id: "produccion",
-      title: "Producción de textos",
-      summary: tripletFilled(payload.sisatProduccion)
-        ? `${payload.sisatProduccion.esperado || "0"} · ${payload.sisatProduccion.desarrollo || "0"} · ${payload.sisatProduccion.apoyo || "0"} por rango`
-        : "Falta capturar",
-      source: "Captura docente",
-      status: tripletFilled(payload.sisatProduccion) ? "ok" : "wait",
-    },
-    {
-      id: "calculo",
-      title: "Cálculo mental",
-      summary: tripletFilled(payload.sisatCalculo)
-        ? `${payload.sisatCalculo.esperado || "0"} · ${payload.sisatCalculo.desarrollo || "0"} · ${payload.sisatCalculo.apoyo || "0"} por rango`
-        : "Falta capturar",
-      source: "Captura docente",
-      status: tripletFilled(payload.sisatCalculo) ? "ok" : "wait",
-    },
+    sisatTileFor("produccion", "Producción de textos", sisatProduccion, "Alumnos · SISAT producción"),
+    sisatTileFor("calculo", "Cálculo mental", sisatCalculo, "Alumnos · SISAT cálculo"),
     {
       id: "oral",
       title: "Expresión oral",
@@ -535,6 +712,7 @@ export function computeFichaSnapshot(
 
   return {
     moment,
+    trimesterNumber: trimester.n,
     trimesterLabel,
     schoolLabel: state.group.school,
     groupLabel: `${state.group.grade} ${state.group.name}`,
@@ -548,6 +726,8 @@ export function computeFichaSnapshot(
     bapCount,
     ownName,
     sisatLectura,
+    sisatProduccion,
+    sisatCalculo,
     notebooks,
     attendanceRanges: { below60, between60And80, above80 },
     writingCounts,
@@ -556,6 +736,7 @@ export function computeFichaSnapshot(
     behaviorCount,
     participationCount,
     annexCompliancePct,
+    levelAveragesByField,
     riskStudents,
     tiles,
     completedCount,
@@ -600,19 +781,20 @@ export function fichaToPlainText(state: GroupState, payload: FichaCardPayload): 
     `- Asistencia: >80 % (${s.attendanceRanges.above80}), 60–80 % (${s.attendanceRanges.between60And80}), <60 % (${s.attendanceRanges.below60})`,
     writingLine,
     `- Lectura SISAT: ${s.sisatLectura.esperado} esperado, ${s.sisatLectura.enDesarrollo} en desarrollo, ${s.sisatLectura.requiereApoyo} requiere apoyo`,
-    `- Producción de textos SISAT: ${formatTripletText(payload.sisatProduccion)}`,
-    `- Cálculo mental SISAT: ${formatTripletText(payload.sisatCalculo)}`,
+    `- Producción de textos SISAT: ${formatSisatSummaryText(s.sisatProduccion)}`,
+    `- Cálculo mental SISAT: ${formatSisatSummaryText(s.sisatCalculo)}`,
     `- Expresión oral: ${formatTripletText(payload.expresionOral)}`,
     `- Libretas: ${s.notebooks.alDia} al día, ${s.notebooks.incompletas} incompletas, ${s.notebooks.sinTrabajo} sin trabajo`,
     `- Convivencia y participación: ${s.behaviorCount} alumno${s.behaviorCount === 1 ? "" : "s"} con notas de conducta · ${s.participationCount} registros de participación · ${s.annexCompliancePct} % cumplimiento en anexos`,
     ``,
-    `3. CALIFICACIONES POR CAMPO FORMATIVO (${s.trimesterLabel} · rangos 5–10 capturados por la docente)`,
+    `3. CALIFICACIONES POR CAMPO FORMATIVO (${s.trimesterLabel} · rangos 5–10 capturados por la docente; promedio de niveles 1–4 solo como apoyo)`,
   );
 
   for (const field of FIELDS) {
     const g = payload.gradesByField[field.id];
+    const avg = formatLevelAverageSupport(s.levelAveragesByField[field.id]);
     lines.push(
-      `- ${field.label}: 5–6 (${g.r56.trim() || GAP_MARKER}) · 7–8 (${g.r78.trim() || GAP_MARKER}) · 9–10 (${g.r910.trim() || GAP_MARKER})`,
+      `- ${field.label} (prom. niveles 1–4 solo apoyo: ${avg}): 5–6 (${g.r56.trim() || GAP_MARKER}) · 7–8 (${g.r78.trim() || GAP_MARKER}) · 9–10 (${g.r910.trim() || GAP_MARKER})`,
     );
   }
 
@@ -621,7 +803,9 @@ export function fichaToPlainText(state: GroupState, payload: FichaCardPayload): 
     lines.push(`- Sin alumnos identificados en riesgo al corte.`);
   } else {
     for (const r of s.riskStudents) {
-      lines.push(`- N.º ${r.listNumber} ${r.name} (${r.reasons.join("; ")}): ${r.suggestedSupport}`);
+      lines.push(
+        `- N.º ${r.listNumber} ${r.name} (${r.reasons.join("; ")}): ${r.suggestedSupport.trim() || GAP_MARKER}`,
+      );
     }
   }
 
@@ -645,14 +829,15 @@ export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): 
 
   const gradeRows = FIELDS.map((f) => {
     const g = payload.gradesByField[f.id];
-    return `<tr><td>${escapeHtml(f.label)}</td><td class="num">${gapOr(g.r56)}</td><td class="num">${gapOr(g.r78)}</td><td class="num">${gapOr(g.r910)}</td></tr>`;
+    const avg = formatLevelAverageSupport(s.levelAveragesByField[f.id]);
+    return `<tr><td>${escapeHtml(f.label)}</td><td class="num">${escapeHtml(avg)}</td><td class="num">${gapOr(g.r56)}</td><td class="num">${gapOr(g.r78)}</td><td class="num">${gapOr(g.r910)}</td></tr>`;
   }).join("");
 
   const riskRows = s.riskStudents.length
     ? s.riskStudents
         .map(
           (r) =>
-            `<tr><td class="num">${r.listNumber}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.reasons.join(" · "))}</td><td>${escapeHtml(r.suggestedSupport)}</td></tr>`,
+            `<tr><td class="num">${r.listNumber}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.reasons.join(" · "))}</td><td>${gapOr(r.suggestedSupport)}</td></tr>`,
         )
         .join("")
     : `<tr><td colspan="4">Sin alumnos identificados en riesgo al corte.</td></tr>`;
@@ -683,8 +868,8 @@ export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): 
             <tr><th>Asistencia</th><td>&gt;80 %: ${s.attendanceRanges.above80} · 60–80 %: ${s.attendanceRanges.between60And80} · &lt;60 %: ${s.attendanceRanges.below60}</td></tr>
             <tr><th>Niveles de escritura (${escapeHtml(s.moment.shortLabel)})</th><td>${writingCell}</td></tr>
             <tr><th>Lectura (SISAT)</th><td>Esperado: ${s.sisatLectura.esperado} · En desarrollo: ${s.sisatLectura.enDesarrollo} · Requiere apoyo: ${s.sisatLectura.requiereApoyo}</td></tr>
-            <tr><th>Producción de textos</th><td>${formatTripletHtml(payload.sisatProduccion)}</td></tr>
-            <tr><th>Cálculo mental</th><td>${formatTripletHtml(payload.sisatCalculo)}</td></tr>
+            <tr><th>Producción de textos</th><td>${formatSisatSummaryHtml(s.sisatProduccion)}</td></tr>
+            <tr><th>Cálculo mental</th><td>${formatSisatSummaryHtml(s.sisatCalculo)}</td></tr>
             <tr><th>Expresión oral</th><td>${formatTripletHtml(payload.expresionOral)}</td></tr>
             <tr><th>Libretas</th><td>Al día: ${s.notebooks.alDia} · Incompletas: ${s.notebooks.incompletas} · Sin trabajo: ${s.notebooks.sinTrabajo}</td></tr>
             <tr><th>Convivencia y anexos</th><td>${s.behaviorCount} alumno${s.behaviorCount === 1 ? "" : "s"} con notas de conducta · ${s.participationCount} participaciones · ${s.annexCompliancePct} % cumplimiento en anexos</td></tr>
@@ -694,8 +879,9 @@ export function fichaToPrintHtml(state: GroupState, payload: FichaCardPayload): 
 
       <section class="doc-sec">
         <h2>2. Calificaciones por campo formativo (${escapeHtml(s.trimesterLabel)})</h2>
+        <p class="doc-meta">El promedio de niveles cualitativos (1–4) es solo apoyo; la calificación en rangos 5–10 la captura la docente.</p>
         <table class="doc-grid">
-          <thead><tr><th>Campo formativo</th><th class="num">5–6</th><th class="num">7–8</th><th class="num">9–10</th></tr></thead>
+          <thead><tr><th>Campo formativo</th><th class="num">Prom. niveles (1–4 · apoyo)</th><th class="num">5–6</th><th class="num">7–8</th><th class="num">9–10</th></tr></thead>
           <tbody>${gradeRows}</tbody>
         </table>
       </section>
@@ -731,24 +917,34 @@ export interface RezagoSource {
   detail: string;
 }
 
+export interface ResolvedRezagoPeriod {
+  label: string;
+  range: DateRange;
+  cutoff: string;
+  monthKey: MonthKey | null;
+  isCycleWide: boolean;
+  writingMoment: FichaMomentId;
+}
+
 export interface RezagoSnapshot {
   schoolLabel: string;
   groupLabel: string;
   periodLabel: string;
+  periodRange: DateRange;
   cutoffDate: string;
   lecturaParagraph: string;
   escrituraParagraph: string;
-  /** Texto derivado del anexo más reciente de Matemáticas, o null si no existe ninguno. */
+  /** Texto derivado del anexo más reciente de Matemáticas en el periodo, o null si no existe ninguno. */
   matematicasAuto: string | null;
   matematicasAnnexId: string | null;
   socioemocionalAuto: string;
-  /** Alumnos activos distintos con notas de conducta (excluye bajas). */
+  /** Alumnos activos distintos con notas de conducta en el periodo (excluye bajas). */
   behaviorStudentCount: number;
   asistenciaAuto: string;
   usaerNote: string | null;
   sourceIds: {
     lectura: number;
-    escritura: number;
+    escritura: number | null;
     matematicas: number | null;
     socioemocional: number;
     asistencia: number;
@@ -757,25 +953,134 @@ export interface RezagoSnapshot {
 }
 
 export const REZAGO_GAP_LABELS = {
-  matematicasNoAnnex: "[Por completar: sin anexos de Matemáticas registrados en el ciclo]",
+  matematicasNoAnnex: "[Por completar: sin anexos de Matemáticas registrados en el periodo]",
+  escrituraNoCapture: "[Por completar: sin captura de niveles de escritura para este periodo]",
   calculoMental: "[Por completar: resultado de cálculo mental]",
   socioemocional: "[Por completar: observaciones socioemocionales]",
   factoresFamiliares: "[Por completar: factores familiares]",
   intervencion: "[Por completar: acciones de intervención]",
 } as const;
 
+const SPANISH_MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+] as const;
+
+/** Devuelve el nombre del mes en curso según `state.today` (nunca fijo a «diciembre»). */
+export function defaultRezagoPeriodLabel(state: GroupState): string {
+  return monthName(monthOf(state.today)).toLowerCase();
+}
+
+/**
+ * Resuelve el periodo real (`DateRange`, fecha de corte y momento de escritura) del Informe de rezago
+ * a partir del mes, trimestre o ciclo solicitado por la docente.
+ */
+export function resolveRezagoPeriod(
+  state: GroupState,
+  rawPeriodLabel?: string,
+): ResolvedRezagoPeriod {
+  const sy = state.schoolYear;
+  const syRange = schoolYearRange(sy);
+  const labelInput = (rawPeriodLabel ?? "").trim() || defaultRezagoPeriodLabel(state);
+  const norm = normalizeSubject(labelInput);
+
+  if (/\bciclo\b/.test(norm)) {
+    return {
+      label: `ciclo ${sy.label}`,
+      range: { start: sy.start, end: state.today },
+      cutoff: state.today,
+      monthKey: null,
+      isCycleWide: true,
+      writingMoment: "m1",
+    };
+  }
+
+  const trimesterMatch =
+    /\b(primer|1\.?er|1o|1º)\s*trimestre\b/.test(norm)
+      ? (1 as const)
+      : /\b(segundo|2\.?o|2\.?º|2o|2º)\s*trimestre\b/.test(norm)
+        ? (2 as const)
+        : /\b(tercer|3\.?er|3o|3º)\s*trimestre\b/.test(norm)
+          ? (3 as const)
+          : null;
+  if (trimesterMatch) {
+    const period = sy.periods.find((p) => p.n === trimesterMatch) ?? null;
+    const rawRange: DateRange = period
+      ? { start: period.start, end: period.end }
+      : { start: sy.start, end: state.today };
+    const effectiveEnd =
+      rawRange.start <= state.today && rawRange.end > state.today ? state.today : rawRange.end;
+    const cutoff = effectiveEnd <= state.today ? effectiveEnd : state.today;
+    return {
+      label: periodName(trimesterMatch),
+      range: { start: rawRange.start, end: effectiveEnd },
+      cutoff,
+      monthKey: null,
+      isCycleWide: false,
+      writingMoment: trimesterMatch === 3 ? "m2" : "m1",
+    };
+  }
+
+  const monthIdx = SPANISH_MONTHS.findIndex((m) => norm.includes(m));
+  if (monthIdx >= 0) {
+    const monthNum = monthIdx + 1;
+    const matchedMk =
+      monthsIn(syRange).find((mk) => Number(mk.slice(5, 7)) === monthNum) ??
+      (`${state.today.slice(0, 4)}-${String(monthNum).padStart(2, "0")}` as MonthKey);
+    const fullMonth = monthRange(matchedMk);
+    const bounded =
+      fullMonth.end >= syRange.start && fullMonth.start <= syRange.end
+        ? clampRange(fullMonth, syRange)
+        : fullMonth;
+    const effectiveEnd =
+      bounded.start <= state.today && bounded.end > state.today ? state.today : bounded.end;
+    const cutoff = effectiveEnd <= state.today ? effectiveEnd : state.today;
+    const writingMoment: FichaMomentId =
+      monthNum === 4 || monthNum === 5 ? "m2" : monthNum === 6 ? "m3" : "m1";
+    return {
+      label: SPANISH_MONTHS[monthIdx]!,
+      range: { start: bounded.start, end: effectiveEnd },
+      cutoff,
+      monthKey: matchedMk,
+      isCycleWide: false,
+      writingMoment,
+    };
+  }
+
+  // Fallback seguro: mes actual de `state.today`.
+  const fallbackLabel = defaultRezagoPeriodLabel(state);
+  const currentMk = monthOf(state.today);
+  const bounded = clampRange(monthRange(currentMk), { start: sy.start, end: state.today });
+  return {
+    label: fallbackLabel,
+    range: bounded,
+    cutoff: state.today,
+    monthKey: currentMk,
+    isCycleWide: false,
+    writingMoment: "m1",
+  };
+}
+
 export function createInitialRezagoPayload(
   state: GroupState,
-  periodLabel = "diciembre",
+  periodLabel?: string,
 ): RezagoCardPayload {
-  const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
-  const att = attendanceTotals(
-    active,
-    state.attendance,
-    { start: state.schoolYear.start, end: state.today },
-    state.schoolYear,
-  );
-  const topAbsence = [...att.rows].sort((a, b) => b.absent - a.absent)[0];
+  const period = resolveRezagoPeriod(state, periodLabel);
+  const active = state.students.filter((s) => enrolledOn(s, period.cutoff)).sort(byList);
+  const att = attendanceTotals(active, state.attendance, period.range, state.schoolYear);
+  const topAbsence = [...att.rows]
+    .filter((r) => r.absent > 0)
+    .sort((a, b) => b.absent - a.absent)[0];
   const topStudent = topAbsence ? active.find((s) => s.id === topAbsence.studentId) : null;
   const studentShort = topStudent
     ? topStudent.name.split(",")[1]?.trim() ?? topStudent.name
@@ -783,7 +1088,7 @@ export function createInitialRezagoPayload(
 
   return {
     kind: "rezago",
-    periodLabel,
+    periodLabel: period.label,
     includeUsaerbap: false,
     manualFields: {
       calculoMental: "",
@@ -798,9 +1103,10 @@ export function computeRezagoSnapshot(
   state: GroupState,
   payload: RezagoCardPayload,
 ): RezagoSnapshot {
-  const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
+  const period = resolveRezagoPeriod(state, payload.periodLabel);
+  const active = state.students.filter((s) => enrolledOn(s, period.cutoff)).sort(byList);
   const activeIds = new Set(active.map((s) => s.id));
-  const range = { start: state.schoolYear.start, end: state.today };
+  const cycleRange: DateRange = { start: state.schoolYear.start, end: period.cutoff };
 
   // 1. Lectura (SISAT)
   const lecturaApoyo = active.filter((s) => s.sisat?.lectura === "requiere_apoyo");
@@ -815,24 +1121,31 @@ export function computeRezagoSnapshot(
       ? `${lecturaTotal} alumnos leen por debajo de lo esperado para el grado: ${lecturaDes.length} en desarrollo y ${lecturaApoyo.length} requieren apoyo. Destacan ${lecturaNames}.`
       : `Todo el grupo se ubica en el nivel esperado de lectura SISAT al corte.`;
 
-  // 2. Escritura
-  const silabicoAlf = active.filter((s) => s.writingLevel?.m1 === "silabico_alfabetico");
-  const silabico = active.filter((s) => s.writingLevel?.m1 === "silabico");
-  const presilabico = active.filter((s) => s.writingLevel?.m1 === "presilabico");
-  const alfabetico = active.filter((s) => s.writingLevel?.m1 === "alfabetico");
+  // 2. Escritura (momento correspondiente al periodo; nunca fabrica desde otro momento si falta captura)
+  const wMoment = period.writingMoment;
+  const wCaptured = active.filter((s) => Boolean(s.writingLevel?.[wMoment]));
+  const silabicoAlf = active.filter((s) => s.writingLevel?.[wMoment] === "silabico_alfabetico");
+  const silabico = active.filter((s) => s.writingLevel?.[wMoment] === "silabico");
+  const presilabico = active.filter((s) => s.writingLevel?.[wMoment] === "presilabico");
+  const alfabetico = active.filter((s) => s.writingLevel?.[wMoment] === "alfabetico");
   const escrituraFocus = [...presilabico, ...silabico, ...silabicoAlf]
     .slice(0, 4)
     .map((s) => s.name)
     .join("; ");
-  const escrituraParagraph =
-    silabicoAlf.length + silabico.length + presilabico.length > 0
+  const hasEscritura = wCaptured.length > 0;
+  const escrituraParagraph = !hasEscritura
+    ? REZAGO_GAP_LABELS.escrituraNoCapture
+    : silabicoAlf.length + silabico.length + presilabico.length > 0
       ? `${silabicoAlf.length} alumnos se encuentran en nivel silábico-alfabético, ${silabico.length} en silábico y ${presilabico.length} en presilábico (${alfabetico.length} consolidaron el nivel alfabético). Requieren acompañamiento focalizado: ${escrituraFocus}.`
       : `Los ${alfabetico.length} alumnos consolidaron el nivel alfabético de escritura.`;
 
-  // 3. Matemáticas (estrictamente anexos con subject «Matemáticas», el más reciente; nunca cita otra materia)
+  // 3. Matemáticas (estrictamente anexos con subject «Matemáticas» dentro del periodo pedido; nunca cita otra materia)
   const mathAnnexes = state.annexes
     .map((annex, idx) => ({ annex, idx }))
-    .filter(({ annex }) => normalizeSubject(annex.subject) === "matematicas")
+    .filter(
+      ({ annex }) =>
+        normalizeSubject(annex.subject) === "matematicas" && inRange(annex.date, period.range),
+    )
     .sort((a, b) => b.annex.date.localeCompare(a.annex.date) || b.idx - a.idx);
   const recentAnnex = mathAnnexes[0]?.annex ?? null;
   const missingInAnnex = recentAnnex
@@ -851,37 +1164,50 @@ export function computeRezagoSnapshot(
       : `En «${recentAnnex.title}», todos los alumnos presentes entregaron el ejercicio.`
     : null;
 
-  // 4. Socioemocional y convivencia (alumnos activos distintos, excluye bajas)
+  // 4. Socioemocional y convivencia (filtrado al periodo pedido; alumnos activos distintos, excluye bajas)
+  const behaviorInPeriod = state.behavior.filter(
+    (b) => activeIds.has(b.studentId) && inRange(b.date, period.range),
+  );
   const behaviorStudentNames = Array.from(
     new Set(
-      state.behavior
-        .filter((b) => activeIds.has(b.studentId))
+      behaviorInPeriod
         .map((b) => active.find((s) => s.id === b.studentId)?.name)
         .filter((n): n is string => Boolean(n)),
     ),
   );
   const behaviorStudentCount = behaviorStudentNames.length;
+  const periodScopeText = period.isCycleWide ? `en el ${period.label}` : `en ${period.label}`;
   const socioemocionalAuto =
     behaviorStudentCount > 0
-      ? `Se registra seguimiento de convivencia con ${behaviorStudentCount} alumno${behaviorStudentCount === 1 ? "" : "s"} en el ciclo (${behaviorStudentNames.slice(0, 3).join("; ")}).`
-      : `Sin incidencias de convivencia registradas en la bitácora del ciclo.`;
+      ? `Se registra seguimiento de convivencia con ${behaviorStudentCount} alumno${behaviorStudentCount === 1 ? "" : "s"} ${periodScopeText} (${behaviorStudentNames.slice(0, 3).join("; ")}).`
+      : `Sin incidencias de convivencia registradas en la bitácora ${periodScopeText}.`;
 
-  // 5. Asistencia
-  const att = attendanceTotals(active, state.attendance, range, state.schoolYear);
-  const topAbsences = [...att.rows]
+  // 5. Asistencia (filtrada al periodo pedido + porcentaje acumulado en el ciclo, como mockup 16)
+  const periodAtt = attendanceTotals(active, state.attendance, period.range, state.schoolYear);
+  const cycleAtt = attendanceTotals(active, state.attendance, cycleRange, state.schoolYear);
+  const cycleByStudent = new Map(cycleAtt.rows.map((r) => [r.studentId, r]));
+  const topAbsences = [...periodAtt.rows]
     .filter((r) => r.absent > 0)
     .sort((a, b) => b.absent - a.absent || (a.rate ?? 1) - (b.rate ?? 1))
     .slice(0, 3);
   const asistenciaAuto =
-    topAbsences.length > 0
-      ? topAbsences
-          .map((r) => {
-            const st = active.find((s) => s.id === r.studentId);
-            const pct = r.rate !== null ? Math.round(r.rate * 100) : 100;
-            return `${st?.name ?? r.studentId} acumula ${r.absent} falta${r.absent === 1 ? "" : "s"} (${pct} % de asistencia en el ciclo)`;
-          })
-          .join("; ") + "."
-      : `El grupo mantiene asistencia completa en los días capturados del ciclo.`;
+    periodAtt.classDays === 0
+      ? `Sin días de clase registrados en la bitácora ${periodScopeText}.`
+      : topAbsences.length > 0
+        ? topAbsences
+            .map((r) => {
+              const st = active.find((s) => s.id === r.studentId);
+              const cycleRow = cycleByStudent.get(r.studentId);
+              const cyclePct =
+                cycleRow?.rate !== null && cycleRow?.rate !== undefined
+                  ? Math.round(cycleRow.rate * 100)
+                  : 100;
+              return period.isCycleWide
+                ? `${st?.name ?? r.studentId} acumula ${r.absent} falta${r.absent === 1 ? "" : "s"} (${cyclePct} % de asistencia en el ciclo)`
+                : `${st?.name ?? r.studentId} acumula ${r.absent} falta${r.absent === 1 ? "" : "s"} en ${period.label} y ${cyclePct} % de asistencia en el ciclo`;
+            })
+            .join("; ") + "."
+        : `El grupo mantiene asistencia completa en los días capturados ${periodScopeText}.`;
 
   // Optional USAER/BAP (strictly opt-in)
   const usaerList = active.filter((s) => Boolean(s.usaerBap?.trim()));
@@ -900,32 +1226,35 @@ export function computeRezagoSnapshot(
   const lecturaId = pushSource(
     "Lectura",
     "SISAT · Lectura",
-    `Alumnos · captura del 1.er momento (${active.length} activos)`,
+    `Alumnos · captura vigente (${active.length} activos)`,
   );
-  const escrituraId = pushSource(
-    "Escritura",
-    "Niveles de escritura",
-    "Alumnos · 1.er momento (octubre–noviembre)",
-  );
+  const escrituraId = hasEscritura
+    ? pushSource(
+        "Escritura",
+        "Niveles de escritura",
+        `Alumnos · ${FICHA_MOMENTS[wMoment].label}`,
+      )
+    : null;
   const matematicasId = recentAnnex
     ? pushSource("Matemáticas", `Bitácora · ${recentAnnex.title}`, formatLong(recentAnnex.date))
     : null;
   const socioemocionalId = pushSource(
     "Socioemocional",
     "Bitácora · Conducta y participación",
-    `${behaviorStudentCount} alumno${behaviorStudentCount === 1 ? "" : "s"} con notas en el ciclo`,
+    `${behaviorStudentCount} alumno${behaviorStudentCount === 1 ? "" : "s"} con notas ${periodScopeText} (${period.range.start} al ${period.range.end})`,
   );
   const asistenciaId = pushSource(
     "Asistencia",
     "Bitácora · Asistencia",
-    `${state.schoolYear.start} al ${state.today} (${att.classDays} días de clase)`,
+    `${period.range.start} al ${period.range.end} (${periodAtt.classDays} días de clase ${periodScopeText})`,
   );
 
   return {
     schoolLabel: state.group.school,
     groupLabel: `${state.group.grade} ${state.group.name}`,
-    periodLabel: payload.periodLabel,
-    cutoffDate: formatLong(state.today),
+    periodLabel: period.label,
+    periodRange: period.range,
+    cutoffDate: formatLong(period.cutoff),
     lecturaParagraph,
     escrituraParagraph,
     matematicasAuto,
@@ -954,6 +1283,9 @@ export function rezagoToPlainText(state: GroupState, payload: RezagoCardPayload)
   const intervencionLine =
     payload.manualFields.intervencion.trim() || REZAGO_GAP_LABELS.intervencion;
 
+  const escrituraHeader = s.sourceIds.escritura
+    ? `ESCRITURA [${s.sourceIds.escritura}]`
+    : `ESCRITURA`;
   const mathHeader = s.sourceIds.matematicas
     ? `MATEMÁTICAS [${s.sourceIds.matematicas}]`
     : `MATEMÁTICAS`;
@@ -968,7 +1300,7 @@ export function rezagoToPlainText(state: GroupState, payload: RezagoCardPayload)
     `LECTURA [${s.sourceIds.lectura}]`,
     s.lecturaParagraph,
     ``,
-    `ESCRITURA [${s.sourceIds.escritura}]`,
+    escrituraHeader,
     s.escrituraParagraph,
     ``,
     mathHeader,
@@ -1005,6 +1337,10 @@ export function rezagoToPrintHtml(state: GroupState, payload: RezagoCardPayload)
       ? ` ${escapeHtml(value.trim())}`
       : ` <span class="doc-gap">${escapeHtml(placeholder)}</span>`;
 
+  const escrituraHtml = s.sourceIds.escritura
+    ? `${escapeHtml(s.escrituraParagraph)} ${badge(s.sourceIds.escritura)}`
+    : `<span class="doc-gap">${escapeHtml(s.escrituraParagraph)}</span>`;
+
   const mathParagraph = s.matematicasAuto
     ? `${escapeHtml(s.matematicasAuto)}${s.sourceIds.matematicas ? ` ${badge(s.sourceIds.matematicas)}` : ""}${gapOrText(payload.manualFields.calculoMental, REZAGO_GAP_LABELS.calculoMental)}`
     : `<span class="doc-gap">${escapeHtml(REZAGO_GAP_LABELS.matematicasNoAnnex)}</span>${gapOrText(payload.manualFields.calculoMental, REZAGO_GAP_LABELS.calculoMental)}`;
@@ -1013,7 +1349,7 @@ export function rezagoToPrintHtml(state: GroupState, payload: RezagoCardPayload)
     <article class="doc-sheet">
       <header class="doc-head">
         <h1>Informe de rezago académico</h1>
-        <p class="doc-sub">${escapeHtml(s.schoolLabel)} · ${escapeHtml(s.groupLabel)} · Corte al ${escapeHtml(s.cutoffDate)}</p>
+        <p class="doc-sub">${escapeHtml(s.schoolLabel)} · ${escapeHtml(s.groupLabel)} · Periodo: ${escapeHtml(s.periodLabel)} · Corte al ${escapeHtml(s.cutoffDate)}</p>
       </header>
 
       <section class="doc-sec">
@@ -1023,7 +1359,7 @@ export function rezagoToPrintHtml(state: GroupState, payload: RezagoCardPayload)
 
       <section class="doc-sec">
         <h2>Escritura</h2>
-        <p>${escapeHtml(s.escrituraParagraph)} ${badge(s.sourceIds.escritura)}</p>
+        <p>${escrituraHtml}</p>
       </section>
 
       <section class="doc-sec">
@@ -1096,7 +1432,8 @@ const UNBRANDED_PRINT_CSS = `
 
 /**
  * Imprime un documento docente en hoja carta blanca sin marca Acenta ni AulaLista.
- * Fuerza `data-theme="light"` y limpia el iframe oculto al finalizar.
+ * Fuerza `data-theme="light"` y espera `afterprint` (con respaldo de tiempo) para no retirar
+ * el iframe antes de que Safari o Firefox capturen la vista previa de impresión.
  */
 export function printUnbrandedDocument(title: string, bodyHtml: string): void {
   const frame = document.createElement("iframe");
@@ -1112,10 +1449,16 @@ export function printUnbrandedDocument(title: string, bodyHtml: string): void {
     return;
   }
   let cleaned = false;
+  let fallbackTimer: number | null = null;
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     win.removeEventListener("afterprint", cleanup);
+    window.removeEventListener("afterprint", cleanup);
     frame.remove();
   };
   try {
@@ -1124,10 +1467,11 @@ export function printUnbrandedDocument(title: string, bodyHtml: string): void {
       `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${UNBRANDED_PRINT_CSS}</style></head><body>${bodyHtml}</body></html>`,
     );
     target.close();
-    win.addEventListener("afterprint", cleanup);
+    win.addEventListener("afterprint", cleanup, { once: true });
+    window.addEventListener("afterprint", cleanup, { once: true });
+    fallbackTimer = window.setTimeout(cleanup, 60_000);
     win.focus();
     win.print();
-    cleanup();
   } catch {
     cleanup();
   }

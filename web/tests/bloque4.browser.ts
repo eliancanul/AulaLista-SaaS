@@ -56,20 +56,29 @@ test.describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Doc
     await fichaCard.getByRole("tab", { name: "Junio" }).click();
     await expect(fichaCard).toContainText("Faltan niveles de escritura (Junio)");
 
-    // Capturar Producción de textos en línea (avanza el progreso)
+    // Capturar Expresión oral en línea (Producción y Cálculo ya salen de Alumnos; avanza el progreso)
     const beforeProgress = await fichaCard.locator(".luna-ficha-progress").innerText();
-    await fichaCard.getByLabel("1 a 10 · Requiere apoyo").fill("4");
+    await fichaCard.getByLabel("Expresión oral · Requiere apoyo").fill("4");
     await expect(fichaCard.locator(".luna-ficha-progress")).not.toHaveText(beforeProgress);
 
-    // Expandir ficha completa: tabla manual 5–10, alumnos en riesgo y dimensiones
+    // Expandir ficha completa: promedio 1–4 de apoyo, tabla manual 5–10, alumnos en riesgo y dimensiones
     await fichaCard.getByRole("button", { name: "Ver ficha completa" }).click();
     await expect(fichaCard).toContainText("Calificaciones por campo formativo (3.er trimestre)");
-    await expect(fichaCard).toContainText("Los niveles cualitativos 1–4 nunca se convierten automáticamente");
+    await expect(fichaCard).toContainText("Prom. niveles (1–4 · apoyo)");
+    await expect(fichaCard).toContainText("nunca se convierte automáticamente");
     await expect(fichaCard).toContainText("Alumnos en riesgo y apoyo requerido");
+    // En defaultSchoolYear, abril–mayo cae en el 3.er periodo (2027-03-15..2027-07-16)
     await fichaCard.getByRole("tab", { name: "Abr–may" }).click();
-    await expect(fichaCard).toContainText("Calificaciones por campo formativo (2.º trimestre)");
+    await expect(fichaCard).toContainText("Calificaciones por campo formativo (3.er trimestre)");
+    await fichaCard.getByRole("tab", { name: "Oct–nov" }).click();
+    await expect(fichaCard).toContainText("Calificaciones por campo formativo (1.er trimestre)");
     await fichaCard.getByLabel("Lenguajes rango 9 a 10").fill("14");
     await fichaCard.getByLabel("Acciones · Dimensión Aprendizaje").fill("Lectura guiada en parejas");
+
+    // Vaciar el apoyo de un alumno en riesgo mantiene el campo vacío (no regresa al texto por defecto)
+    const firstRiskInput = fichaCard.locator(".luna-risk-item input").first();
+    await firstRiskInput.fill("");
+    await expect(firstRiskInput).toHaveValue("");
 
     // Copiar devuelve feedback inmediato
     await fichaCard.getByRole("button", { name: "Copiar" }).click();

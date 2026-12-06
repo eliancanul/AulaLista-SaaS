@@ -23,9 +23,12 @@ export {
   computeRezagoSnapshot,
   createInitialFichaPayload,
   createInitialRezagoPayload,
+  defaultRezagoPeriodLabel,
   fichaToPlainText,
   fichaToPrintHtml,
+  formatLevelAverageSupport,
   printUnbrandedDocument,
+  resolveRezagoPeriod,
   rezagoToPlainText,
   rezagoToPrintHtml,
 } from "./documents";
