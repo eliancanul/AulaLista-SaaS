@@ -92,6 +92,11 @@ def test_empty_database_migrates_and_upgrade_is_repeatable(empty_database):
         "document_revocation_tombstone",
         "scope_subscription",
         "usage_ledger_event",
+        "school",
+        "class_group",
+        "group_subject",
+        "workspace_selection",
+        "school_space_migration_map",
     }
     command.check(Config("alembic.ini"))
 

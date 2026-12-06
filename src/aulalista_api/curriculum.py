@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from aulalista_api.database import Base
 from aulalista_api.materials import authorize
+from aulalista_api.school_groups import group_link_args
 
 NEM_EJES_ARTICULADORES: list[str] = [
     "Inclusión",
@@ -184,12 +185,16 @@ class CurricularProfile(Base):
             name="uq_curricular_profile_scope_school_subject",
         ),
         Index("ix_curricular_profile_scope", "scope_id", "school_id"),
+        *group_link_args("curricular_profile"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     scope_id: Mapped[UUID] = mapped_column(ForeignKey("personal_scope.id"))
     school_id: Mapped[str] = mapped_column(String(80))
     subject_id: Mapped[str] = mapped_column(String(80))
+    # Enlace relacional de 0020; la API lo adopta en un issue posterior (spec 0018).
+    group_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    group_subject_id: Mapped[UUID | None] = mapped_column(nullable=True)
     grade: Mapped[str] = mapped_column(String(60), default="")
     phase: Mapped[str] = mapped_column(String(32), default="")
     campo_formativo: Mapped[str] = mapped_column(String(100), default="")

@@ -11,7 +11,7 @@ from sqlalchemy.pool import NullPool
 
 from aulalista_api.config import Settings
 
-SCHEMA_REVISION = "0019_plans_and_billing"
+SCHEMA_REVISION = "0020_escuelas_y_grupos"
 
 
 class Base(DeclarativeBase):

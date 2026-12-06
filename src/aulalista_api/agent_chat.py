@@ -38,6 +38,7 @@ from aulalista_api.openai_agent_chat import (
     detect_delegated_subject,
     load_agent_chat_provider_from_env,
 )
+from aulalista_api.school_groups import group_link_args
 from aulalista_api.school_spaces import (
     TeacherSchoolSpaces,
     default_school_spaces_payload,
@@ -53,6 +54,7 @@ class AgentChatChannel(Base):
     __table_args__ = (
         UniqueConstraint("scope_id", "channel_key", name="uq_agent_chat_scope_channel"),
         Index("ix_agent_chat_channel_scope_school", "scope_id", "school_id"),
+        *group_link_args("agent_chat_channel"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -66,6 +68,9 @@ class AgentChatChannel(Base):
     shift: Mapped[str] = mapped_column(String(40), default="Matutino")
     subject_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     subject_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Enlace relacional de 0020; la API lo adopta en un issue posterior (spec 0018).
+    group_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    group_subject_id: Mapped[UUID | None] = mapped_column(nullable=True)
     context_notes: Mapped[str] = mapped_column(Text, default="")
     through_turn: Mapped[int] = mapped_column(default=0)
     context_revision: Mapped[int] = mapped_column(default=0)
