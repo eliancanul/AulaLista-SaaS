@@ -87,11 +87,40 @@ for (const vp of viewports) {
       const total = await rows.count();
       expect(total).toBeGreaterThanOrEqual(20);
       const kpi = (label: string) => page.locator(".bt-kpi", { hasText: label }).locator(".bt-kpi-v");
+      // Hoy la lista sigue abierta: faltas y retardo anotados, el resto sin marcar (ningún segmento elegido).
       const absentNow = await page.locator(".bt-pick .is-no[aria-pressed=true]").count();
-      await expect(kpi("Asistieron")).toContainText(`${total - absentNow}/${total}`);
+      const lateNow = await page.locator(".bt-pick .is-late[aria-pressed=true]").count();
+      const unmarkedNow = total - absentNow - lateNow;
+      expect(unmarkedNow).toBeGreaterThan(0);
+      await expect(page.locator(".bt-pick button[aria-pressed=true]")).toHaveCount(absentNow + lateNow);
+      await expect(page.locator(".bt-row .gp-sr", { hasText: "Sin marcar" })).toHaveCount(unmarkedNow);
+      await expect(kpi("Asistieron")).toContainText(`${total - absentNow - unmarkedNow}/${total}`);
+      await expect(kpi("Asistieron")).toContainText(`${unmarkedNow} sin marcar`);
       await expect(kpi("Faltaron")).toHaveText(new RegExp(`^${absentNow}$`));
       await expect(page.locator(".bt-kpi.is-alert")).toContainText(/Para atender.*(lleva \d+ faltas este mes|sin registrar)/);
+      const closeList = page.getByRole("button", { name: "Todos los demás asistieron" });
+      await expect(closeList).toBeVisible();
       await noOverflow();
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.scrollTo(0, 0);
+      });
+      await page.screenshot({ path: testInfo.outputPath(`bitacora-asistencia-abierta-${vp.width}-${theme}.png`) });
+
+      // «Todos los demás asistieron» cierra la lista: lo no marcado pasa a Asistió y el botón desaparece.
+      await closeList.click();
+      await expect(closeList).toHaveCount(0);
+      await expect(page.getByText(/^Lista completa · Guardado a las \d{1,2}:\d{2}$/)).toBeVisible();
+      await expect(page.locator(".bt-pick .is-ok[aria-pressed=true]")).toHaveCount(total - absentNow - lateNow);
+      await expect(page.locator(".bt-row .gp-sr", { hasText: "Sin marcar" })).toHaveCount(0);
+      await expect(kpi("Asistieron")).toContainText(`${total - absentNow}/${total}`);
+      await expect(kpi("Asistieron")).not.toContainText("sin marcar");
+      await expect(kpi("Faltaron")).toHaveText(new RegExp(`^${absentNow}$`));
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.scrollTo(0, 0);
+      });
+      await page.screenshot({ path: testInfo.outputPath(`bitacora-asistencia-${vp.width}-${theme}.png`) });
 
       // Marcar a alguien como «Faltó» sube el KPI y deja constancia de guardado.
       const ana = page.getByRole("group", { name: /^Asistencia de Estrada Luna, Regina$/ });
@@ -100,7 +129,7 @@ for (const vp of viewports) {
       await expect(ana.getByRole("button", { name: "Faltó", pressed: true })).toHaveCount(1);
       await expect(kpi("Faltaron")).toHaveText(new RegExp(`^${absentNow + 1}$`));
       await expect(kpi("Asistieron")).toContainText(`${total - absentNow - 1}/${total}`);
-      await expect(page.getByText(/^Guardado a las \d{1,2}:\d{2}$/)).toBeVisible();
+      await expect(page.getByText(/^Lista completa · Guardado a las \d{1,2}:\d{2}$/)).toBeVisible();
 
       // Teclado: ↑↓ mueven entre filas y A / F cambian la fila enfocada.
       if (!mobile) {
@@ -118,12 +147,6 @@ for (const vp of viewports) {
         await page.getByLabel("Buscar alumno").fill("");
         await expect(rows).toHaveCount(total);
       }
-      await page.evaluate(() => {
-        (document.activeElement as HTMLElement | null)?.blur();
-        window.scrollTo(0, 0);
-      });
-      await page.screenshot({ path: testInfo.outputPath(`bitacora-asistencia-${vp.width}-${theme}.png`) });
-
       // ---------------------------------------------------------------- Anexos · Semana
       await page.getByRole("group", { name: "Secciones de la bitácora" }).getByRole("button", { name: "Anexos" }).click();
       await page.getByRole("group", { name: "Vista de anexos" }).getByRole("button", { name: "Semana", exact: true }).click();
@@ -159,3 +182,21 @@ for (const vp of viewports) {
     });
   }
 }
+
+test("«Hoy faltaron…» en el chat deja la lista del día completa en Bitácora", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mountLuna(page);
+  const composer = page.locator("#chat-message");
+  await composer.fill("Hoy faltaron Mateo, Ximena y Camila");
+  await composer.press("Enter");
+  await expect(page.locator(".luna-card").first()).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("button", { name: "Bitácora", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: "Asistencia", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Todos los demás asistieron" })).toHaveCount(0);
+  await expect(page.getByText(/^Lista completa/)).toBeVisible();
+  await expect(page.locator(".bt-row .gp-sr", { hasText: "Sin marcar" })).toHaveCount(0);
+  await expect(page.locator(".bt-pick .is-no[aria-pressed=true]")).toHaveCount(4); // 3 sembradas (Ana Sofía, Ximena, Camila) + Mateo
+});

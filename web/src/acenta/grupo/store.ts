@@ -15,6 +15,8 @@ import {
 
 export interface GroupState extends GroupData {
   today: ISODate;
+  /** Días con la lista de asistencia cerrada: quien no tiene fila asistió. En días abiertos, sin fila = sin marcar. */
+  attendanceTaken: ISODate[];
   savedComments: Record<string, string>;
   drafts: {
     student: Record<string, string>;
@@ -36,6 +38,8 @@ export interface GroupRepository {
   // bitácora
   setAttendanceStatus(studentId: string, date: ISODate, status: AttendanceStatus): void;
   setAbsent(studentId: string, date: ISODate, absent: boolean): void;
+  /** Cierra la lista del día: lo no marcado queda como «Asistió». Idempotente. */
+  completeAttendance(date: ISODate): void;
   bumpParticipation(studentId: string, date: ISODate, delta: 1 | -1): void;
   addBehaviorNote(studentId: string, date: ISODate, note: string): void;
   addAnnex(date: ISODate, annex: { title: string; subject?: string; driveUrl?: string; project?: string }): string;
@@ -138,11 +142,20 @@ export class MemoryGroupRepository implements GroupRepository {
       s.attendance = s.attendance.filter((r) => !(r.studentId === studentId && r.date === date));
       if (status === "absent") s.attendance.push({ studentId, date, status: "absent", present: false });
       else if (status === "late") s.attendance.push({ studentId, date, status: "late", present: true });
+      // Con la lista abierta, «Asistió» se registra de forma explícita; con la lista cerrada basta no tener fila.
+      else if (!s.attendanceTaken.includes(date)) s.attendance.push({ studentId, date, status: "present", present: true });
     });
   }
 
   setAbsent(studentId: string, date: ISODate, absent: boolean) {
     this.setAttendanceStatus(studentId, date, absent ? "absent" : "present");
+  }
+
+  completeAttendance(date: ISODate) {
+    if (this.state.attendanceTaken.includes(date)) return;
+    this.write((s) => {
+      s.attendanceTaken.push(date);
+    });
   }
 
   bumpParticipation(studentId: string, date: ISODate, delta: 1 | -1) {

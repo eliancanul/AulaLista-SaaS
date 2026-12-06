@@ -160,6 +160,7 @@
 :is(.gp-root, .barro-topbar) .bt-scope .bt-btn.is-primary { background: var(--clay); color: var(--on-solid); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -6px var(--clay-line); }
 :is(.gp-root, .barro-topbar) .bt-scope .bt-btn.is-plain { background: var(--surface); box-shadow: var(--sh-card); }
 :is(.gp-root, .barro-topbar) .bt-scope .bt-btn.is-glass { background: var(--mat-bar); box-shadow: var(--sh-glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+:is(.gp-root, .barro-topbar) .bt-scope .bt-btn.is-outline { height: 32px; padding: 0 14px; font-size: 13px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--clay); color: var(--clay-ink); }
 :is(.gp-root, .barro-topbar) .bt-scope .bt-btn.is-dashed { background: transparent; box-shadow: inset 0 0 0 1.5px var(--clay-line); color: var(--clay-ink); font-weight: 500; }
 :is(.gp-root, .barro-topbar) .bt-scope .bt-btn.is-block { width: 100%; }
 :is(.gp-root, .barro-topbar) .bt-scope .bt-btn:hover:not(:disabled) { filter: brightness(1.06); }

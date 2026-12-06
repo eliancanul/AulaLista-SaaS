@@ -71,15 +71,19 @@ export interface Student extends StudentProfile {
 export type AttendanceStatus = "present" | "absent" | "late";
 
 /**
- * Solo se guardan excepciones: la ausencia de fila significa «Asistió».
+ * Con la lista cerrada (`attendanceTaken`), la ausencia de fila significa «Asistió».
+ * Con la lista abierta, un alumno sin fila está sin marcar; «Asistió» explícito es una fila `status: "present"`.
  * Se conserva `present` para compatibilidad con datos previos (`present: false` === `"absent"`).
  */
 export interface Attendance {
   studentId: string;
   date: ISODate;
-  status?: "absent" | "late";
+  status?: AttendanceStatus;
   present?: boolean;
 }
+
+/** «pending»: la lista del día aún no se cierra y este alumno no tiene marca. */
+export type AttendanceMark = AttendanceStatus | "pending";
 
 export interface Participation {
   studentId: string;
@@ -360,6 +364,17 @@ const key = (studentId: string, date: ISODate) => `${studentId}|${date}`;
 export const attendanceStatusOf = (rows: Attendance[], studentId: string, date: ISODate): AttendanceStatus => {
   const row = rows.find((r) => r.studentId === studentId && r.date === date);
   return row ? rowStatus(row) : "present";
+};
+
+/** Estado de un alumno en un día, o «pending» si la lista no está cerrada y aún no tiene marca. */
+export const attendanceMarkOf = (
+  data: { attendance: Attendance[]; attendanceTaken: ISODate[] },
+  studentId: string,
+  date: ISODate,
+): AttendanceMark => {
+  const row = data.attendance.find((r) => r.studentId === studentId && r.date === date);
+  if (row) return rowStatus(row);
+  return data.attendanceTaken.includes(date) ? "present" : "pending";
 };
 
 export const absenceIndex = (rows: Attendance[]): AbsenceIndex =>

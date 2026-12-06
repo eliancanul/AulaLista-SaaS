@@ -7,7 +7,7 @@ import {
   annexCompliance,
   annexDayTally,
   annexStatus,
-  attendanceStatusOf,
+  attendanceMarkOf,
   attendanceTotals,
   behaviorIn,
   byList,
@@ -33,6 +33,7 @@ import {
   weekday,
   type Annex,
   type AnnexStatus,
+  type AttendanceMark,
   type AttendanceStatus,
   type DateRange,
   type ISODate,
@@ -313,16 +314,20 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
   const [query, setQuery] = useState("");
   const list = useRef<HTMLUListElement>(null);
 
+  // Lista abierta: quien no tiene marca está «sin marcar». Cerrada: sin marca = asistió.
+  const open = !state.attendanceTaken.includes(date);
   let missing = 0;
   let tardy = 0;
-  const statusOf = new Map<string, AttendanceStatus>();
+  let unmarked = 0;
+  const statusOf = new Map<string, AttendanceMark>();
   for (const s of students) {
-    const st = attendanceStatusOf(state.attendance, s.id, date);
+    const st = attendanceMarkOf(state, s.id, date);
     statusOf.set(s.id, st);
     if (st === "absent") missing++;
     else if (st === "late") tardy++;
+    else if (st === "pending") unmarked++;
   }
-  const presentCount = students.length - missing;
+  const presentCount = students.length - missing - unmarked;
   const byId = new Map(totals.rows.map((r) => [r.studentId, r]));
   const worst = totals.rows
     .filter((r) => r.absent >= 2)
@@ -338,6 +343,11 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
     : pendingAnnex
       ? `${pendingAnnex.annex.title} tiene ${pendingAnnex.pending} ${pendingAnnex.pending === 1 ? "alumno" : "alumnos"} sin registrar`
       : null;
+  const complete = () => {
+    if (readOnly) return;
+    repo.completeAttendance(date);
+    onSaved();
+  };
   const visible = query.trim() ? students.filter((s) => norm(s.name).includes(norm(query.trim()))) : students;
 
   const set = (s: Student, status: AttendanceStatus) => {
@@ -377,13 +387,31 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
     <div className="bt-body" onKeyDown={onKeyDown}>
       <BtHead
         title="Asistencia"
-        note={savedAt ? `Guardado a las ${savedAt}` : "Todos inician en «Asistió»; marca solo a quien faltó o llegó con retardo"}
-        actions={<ReadOnlyPill />}
+        note={
+          open
+            ? savedAt
+              ? `Guardado a las ${savedAt}`
+              : "Marca a quien faltó o llegó con retardo, o cierra la lista con «Todos los demás asistieron»"
+            : savedAt
+              ? `Lista completa · Guardado a las ${savedAt}`
+              : "Lista completa"
+        }
+        actions={
+          <>
+            <ReadOnlyPill />
+            {open && !readOnly && (
+              <button type="button" className="bt-btn is-outline" onClick={complete}>
+                Todos los demás asistieron
+              </button>
+            )}
+          </>
+        }
       />
       <div className="bt-kpis">
         <Kpi label="Asistieron">
           {presentCount}
           <small>/{students.length}</small>
+          {unmarked > 0 && <span className="bt-kpi-sub">{unmarked} sin marcar</span>}
           {tardy > 0 && <span className="bt-kpi-sub">{tardy} con retardo</span>}
         </Kpi>
         <Kpi label="Faltaron" tone={missing ? "danger" : undefined}>
@@ -424,6 +452,7 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
                   >
                     {s.name}
                   </span>
+                  {status === "pending" && <span className="gp-sr">Sin marcar</span>}
                   <div className="bt-pick" role="group" aria-label={`Asistencia de ${s.name}`}>
                     <button
                       type="button"
