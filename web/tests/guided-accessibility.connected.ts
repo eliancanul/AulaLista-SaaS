@@ -21,7 +21,7 @@ async function login(page: Page, width: number) {
   await page.getByRole("button", { name: "Verificar código", exact: true }).click();
   const verified = await response;
   expect(verified.status()).toBe(200);
-  await expect(page.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
   const session = await verified.json();
   return session.scope_id as string;
 }

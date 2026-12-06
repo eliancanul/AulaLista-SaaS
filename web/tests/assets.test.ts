@@ -18,7 +18,7 @@ it("quotes the numeric font family in both face registrations and the default st
     expect(family).toMatch(/^(["'])Source Sans 3\1\s*(,|$)/);
   }
 });
-it("all bundled SVG, PNG and TTF files parse as their declared format and match the validated manifest", () => {
+it("all bundled SVG, PNG, TTF and WOFF2 files parse as their declared format and match the validated manifest", () => {
   const actual = JSON.parse(
     execFileSync("python3", [validator], { encoding: "utf8" }),
   );
@@ -29,11 +29,11 @@ it("all bundled SVG, PNG and TTF files parse as their declared format and match 
     ),
   );
   expect(actual).toEqual(expected);
-  expect(actual).toHaveLength(29);
+  expect(actual).toHaveLength(30);
 });
 it("asset validation rejects HTML error pages, malformed XML, empty SVG and corrupt binary signatures", () => {
   const result = JSON.parse(
     execFileSync("python3", [validator, "--self-test"], { encoding: "utf8" }),
   );
-  expect(result.rejected_invalid_fixtures).toBe(6);
+  expect(result.rejected_invalid_fixtures).toBe(7);
 });

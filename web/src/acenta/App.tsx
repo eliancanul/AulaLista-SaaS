@@ -38,6 +38,12 @@ import { AccountView } from "./AccountView";
 import { DocumentsView } from "./DocumentsView";
 import { BillingView } from "./BillingView";
 import {
+  BarroSidebar,
+  BarroTopBar,
+  resolveMenuMode,
+  type MenuMode,
+} from "./BarroSidebar";
+import {
   collectDebugBundle,
   installDebugTelemetry,
   recordBreadcrumb,
@@ -406,14 +412,36 @@ function Editor({
   );
 }
 export function AcentaApp({
-  controller, onLogout,
+  controller,
+  onLogout,
+  defaultMenu = "lista",
 }: {
   controller: AcentaController | null;
   onLogout?: () => void;
+  defaultMenu?: MenuMode;
 }) {
-  return controller ? <Workspace controller={controller} onLogout={onLogout} /> : <AccessView />;
+  return controller ? (
+    <Workspace
+      controller={controller}
+      onLogout={onLogout}
+      defaultMenu={defaultMenu}
+    />
+  ) : (
+    <AccessView />
+  );
 }
-function Workspace({ controller, onLogout }: { controller: AcentaController; onLogout?: () => void }) {
+function Workspace({
+  controller,
+  onLogout,
+  defaultMenu = "lista",
+}: {
+  controller: AcentaController;
+  onLogout?: () => void;
+  defaultMenu?: MenuMode;
+}) {
+  const menuMode = resolveMenuMode(defaultMenu);
+  const isBarroShell = menuMode !== "original";
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const s = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const schoolState = useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
   const analytic = useSyncExternalStore(controller.analytic.subscribe, controller.analytic.snapshot);
@@ -642,12 +670,46 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
       logoutGuard.request();
     }
   };
+  const handleLogoutClick = () => {
+    if (controller.chat.hasUnsavedChanges() || controller.agentChat.hasUnsavedChanges()) setChatExit(true);
+    else requestLogout();
+  };
   return (
-    <div className={`workspace ${expanded ? "expanded" : ""} ${conversational ? "conversational-workspace" : ""}`}
+    <div className={`workspace ${isBarroShell ? `barro-shell barro-menu-${menuMode} ${mobileMenuOpen ? "barro-mobile-open" : ""}` : expanded ? "expanded" : ""} ${conversational ? "conversational-workspace" : ""}`}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.defaultPrevented || !panelView || document.querySelector("dialog[open]")) return;
         event.preventDefault(); event.stopPropagation(); closePanel();
       }}>
+      {isBarroShell && mobileMenuOpen && (
+        <div
+          className="barro-mobile-scrim"
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+      {isBarroShell ? (
+        <BarroSidebar
+          mode={menuMode}
+          view={s.view}
+          panelOpen={!!panelView}
+          activeSchool={activeSchool}
+          schools={schoolState.schools}
+          hasScheduledPrint={schoolState.hasScheduledPrint}
+          onNavigate={(target) => controller.navigate(target)}
+          onSwitchSchool={(schoolId) => {
+            controller.schools.switchSchool(schoolId);
+          }}
+          onAddSchool={() => {
+            setNewSchoolName("");
+            setNewSchoolGrade("4.º A");
+            setNewSchoolShift("Matutino");
+            setSchoolModal("school");
+          }}
+          onOpenSupport={openSupport}
+          onRequestLogout={handleLogoutClick}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+      ) : (
       <aside className="sidebar" aria-label="Navegación principal">
         <div className="sidebar-top">
           <button
@@ -869,57 +931,141 @@ function Workspace({ controller, onLogout }: { controller: AcentaController; onL
           className="sidebar-nav-item sidebar-logout-btn"
           aria-label="Cerrar sesión"
           title={expanded ? undefined : "Cerrar sesión"}
-          onClick={() => {
-            if (controller.chat.hasUnsavedChanges() || controller.agentChat.hasUnsavedChanges()) setChatExit(true);
-            else requestLogout();
-          }}
+          onClick={handleLogoutClick}
         >
           <UiIcon name="logout" size={17} />
           {expanded && <span>Cerrar sesión</span>}
         </button>
       </aside>
+      )}
       <main
         tabIndex={-1}
         className={
           conversational
             ? "conversation-main"
-            : s.view === "annexes" || s.view === "documents" || s.view === "printer" || s.view === "billing" || s.view === "account"
+            : s.view === "annexes" || s.view === "documents" || s.view === "printer" || s.view === "billing" || s.view === "account" || s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo"
               ? "studio-main"
               : s.view === "example"
                 ? "home-main"
                 : "content-main"
         }
       >
-        {!conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
-        {conversational ? <Chat controller={controller} panelView={panelView}
-          onContext={() => openPanel("chat-context")} onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
-          panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
-            {panelView === "resources" ? <ResourceLibrary controller={controller} onEditor={() => setShowEditor(true)} /> :
-              panelView === "chat-context" ? <ChatContextEditor controller={controller} /> :
-              panelView === "support" ? (
-                <SupportPanel
-                  api={controller.api}
-                  viewName={supportCapture?.viewName ?? s.view}
-                  initialScreenshot={supportCapture?.screenshot ?? null}
-                  initialDebugBundle={
-                    supportCapture?.bundle ?? collectDebugBundle({ view: s.view })
-                  }
-                  onClose={closePanel}
-                />
-              ) : <>
-                <PendingPlanning controller={controller} />
-                <ToolsCatalog
-                  category={category}
-                  onCategory={setCategory}
-                  onPlanning={() => controller.navigate("planning")}
-                  onSelectTool={(toolId) => {
-                    window.sessionStorage.setItem("acenta:selected-tool", toolId);
-                    controller.navigate("annexes");
-                  }}
-                />
-                <button className="text-action" onClick={actionExample}>Ajustar planeación · ejemplo</button>
-              </>}
-          </WorkspacePanel>} /> : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
+        {isBarroShell && (
+          <BarroTopBar
+            view={s.view}
+            conversational={conversational}
+            onOpenMobileMenu={() => setMobileMenuOpen((v) => !v)}
+          />
+        )}
+        {!isBarroShell && !conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
+        {(isBarroShell ? s.view !== "example" : conversational) && (
+          <div className={isBarroShell ? "barro-chat-host" : undefined} hidden={!conversational}>
+            <Chat controller={controller} panelView={panelView}
+              onContext={() => openPanel("chat-context")} onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
+              panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
+                {panelView === "resources" ? <ResourceLibrary controller={controller} onEditor={() => setShowEditor(true)} /> :
+                  panelView === "chat-context" ? <ChatContextEditor controller={controller} /> :
+                  panelView === "support" ? (
+                    <SupportPanel
+                      api={controller.api}
+                      viewName={supportCapture?.viewName ?? s.view}
+                      initialScreenshot={supportCapture?.screenshot ?? null}
+                      initialDebugBundle={
+                        supportCapture?.bundle ?? collectDebugBundle({ view: s.view })
+                      }
+                      onClose={closePanel}
+                    />
+                  ) : <>
+                    <PendingPlanning controller={controller} />
+                    <ToolsCatalog
+                      category={category}
+                      onCategory={setCategory}
+                      onPlanning={() => controller.navigate("planning")}
+                      onSelectTool={(toolId) => {
+                        window.sessionStorage.setItem("acenta:selected-tool", toolId);
+                        controller.navigate("annexes");
+                      }}
+                    />
+                    <button className="text-action" onClick={actionExample}>Ajustar planeación · ejemplo</button>
+                  </>}
+              </WorkspacePanel>} />
+          </div>
+        )}
+        {!conversational && isBarroShell && (s.view === "documents" || s.view === "annexes" || s.view === "planning" || s.view === "analytic") && (
+          <div className="barro-docs-subnav" style={{ padding: "8px 28px 0" }}>
+            <button
+              type="button"
+              className={`barro-pill-btn${s.view === "documents" ? " active" : ""}`}
+              onClick={() => controller.navigate("documents")}
+            >
+              Documentos
+            </button>
+            <button
+              type="button"
+              className={`barro-pill-btn${s.view === "planning" || s.view === "analytic" ? " active" : ""}`}
+              onClick={() => controller.navigate("planning")}
+            >
+              Planeación
+            </button>
+            <button
+              type="button"
+              className={`barro-pill-btn${s.view === "annexes" ? " active" : ""}`}
+              onClick={() => controller.navigate("annexes")}
+            >
+              Anexos
+            </button>
+            <button
+              type="button"
+              className="barro-pill-btn"
+              onClick={() => openPanel("tools")}
+            >
+              Herramientas
+            </button>
+            <button
+              type="button"
+              className="barro-pill-btn"
+              onClick={() => openPanel("resources")}
+            >
+              Mis recursos
+            </button>
+          </div>
+        )}
+        {conversational ? null : s.view === "bitacora" ? (
+          <section className="barro-view-host">
+            <div className="barro-section-card">
+              <h1>Bitácora</h1>
+              <p>Asistencia, anexos del día, participación y conducta de {activeSchool.grade} · {activeSchool.shortName}.</p>
+            </div>
+          </section>
+        ) : s.view === "alumnos" ? (
+          <section className="barro-view-host">
+            <div className="barro-section-card">
+              <h1>Alumnos</h1>
+              <p>Lista de grupo, seguimiento y ficha de zona de {activeSchool.grade} · {activeSchool.shortName}.</p>
+            </div>
+          </section>
+        ) : s.view === "evaluar" ? (
+          <section className="barro-view-host">
+            <div className="barro-section-card">
+              <h1>Evaluar</h1>
+              <p>Rúbricas de 4 niveles, listas de cotejo y escalas valorativas de {activeSchool.grade}.</p>
+            </div>
+          </section>
+        ) : s.view === "entrega" ? (
+          <section className="barro-view-host">
+            <div className="barro-section-card">
+              <h1>Entrega del mes</h1>
+              <p>Carpeta mensual lista para imprimir en hoja Carta para {activeSchool.grade}.</p>
+            </div>
+          </section>
+        ) : s.view === "ciclo" ? (
+          <section className="barro-view-host">
+            <div className="barro-section-card">
+              <h1>Ciclo escolar</h1>
+              <p>Fechas del ciclo, trimestres y días sin clase de {activeSchool.shortName}.</p>
+            </div>
+          </section>
+        ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
               <Logo />

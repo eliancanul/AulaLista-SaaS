@@ -114,6 +114,13 @@ def validate(path: Path) -> dict:
             length >= 54 and struct.unpack_from(">I", data, head + 12)[0] == 0x5F0F3CF5
         ), "Invalid font head"
         info.update(mime="font/ttf", tables=count)
+    elif path.suffix == ".woff2":
+        assert len(data) >= 48 and data[:4] == b"wOF2", "Invalid WOFF2 signature"
+        length = struct.unpack_from(">I", data, 8)[0]
+        num_tables = struct.unpack_from(">H", data, 12)[0]
+        assert length == len(data), "WOFF2 length mismatch"
+        assert 0 < num_tables <= 128, "Invalid WOFF2 table count"
+        info.update(mime="font/woff2", tables=num_tables)
     else:
         raise AssertionError(f"Unexpected asset format: {path.name}")
     return info
@@ -133,6 +140,7 @@ def self_test() -> None:
         ("fake.png", b"<html>not a png</html>"),
         ("fake.ttf", b"<html>not a font</html>"),
         ("truncated.ttf", b"\x00\x01\x00\x00\x00\x01"),
+        ("fake.woff2", b"<html>not a woff2</html>"),
     ]
     with tempfile.TemporaryDirectory() as folder:
         for name, content in bad:
@@ -153,7 +161,7 @@ if __name__ == "__main__":
     else:
         root = Path(__file__).resolve().parents[1] / "public" / "acenta"
         assets = sorted(
-            p for p in root.rglob("*") if p.suffix in {".svg", ".png", ".ttf"}
+            p for p in root.rglob("*") if p.suffix in {".svg", ".png", ".ttf", ".woff2"}
         )
         assert assets, "No assets found"
         result = [dict(validate(p), path=str(p.relative_to(root))) for p in assets]
