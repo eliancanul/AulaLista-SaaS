@@ -1,7 +1,7 @@
 # 0017 · Rediseño «Barro» de Acenta
 
 Estado: dirección visual aprobada por el propietario el 2026-12-06. Issues: #149 tokens y modo oscuro, #150 menú y barra, #157 pantallas existentes; las pantallas nuevas y los componentes de chat siguen 0016. Falta implementarla.
-Mockups: [pantallas en oscuro](mockups/rediseno-acenta/barro/oscuro/) (20) y [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14). Las fuentes son [`mockups.html`](mockups/rediseno-acenta/barro/mockups.html), [`chat.html`](mockups/rediseno-acenta/barro/chat.html) y [`barro.css`](mockups/rediseno-acenta/barro/barro.css), y todos los datos son ficticios.
+Mockups: [pantallas en oscuro](mockups/rediseno-acenta/barro/oscuro/) (19) y [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14). Las fuentes son [`mockups.html`](mockups/rediseno-acenta/barro/mockups.html), [`chat.html`](mockups/rediseno-acenta/barro/chat.html) y [`barro.css`](mockups/rediseno-acenta/barro/barro.css), y todos los datos son ficticios.
 Comportamiento del chat: [0016](0016-mi-grupo-chat-luna.md).
 
 ## Decisiones
@@ -17,7 +17,7 @@ Comportamiento del chat: [0016](0016-mi-grupo-chat-luna.md).
    - Lleva seis entradas sin títulos de sección: Luna, Bitácora, Alumnos, Evaluar, Entrega del mes y Documentos.
    - El cambio de grupo es una cápsula arriba. La cuenta va abajo.
    - Planeación vive dentro de Documentos.
-   - Las conversaciones recientes viven en Luna y en ⌘K.
+   - No hay lista de conversaciones ni «Nueva conversación»: el chat es único y continuo, como pide [0014](0014-private-chat.md). La barra del chat muestra «Luna» y la fecha.
    - La barra superior muestra solo el título de la pantalla, sin la ruta.
 4. **Menú de cuenta.** Se abre desde el nombre de la docente y contiene:
    - Escuelas y grupos;
@@ -82,7 +82,7 @@ En oscuro, los colores se aclaran para mantener el contraste, y el texto sobre b
 | Menús | Resorte de 0.25 s desde su origen, nunca desde escala 0 |
 | Acciones con teclado (pasar lista) | Sin animación |
 
-Las animaciones se pueden interrumpir. ⌘K oscurece el fondo; la vista completa al lado del chat no lo hace. Con movimiento reducido, todo se resuelve con fundidos.
+Las animaciones se pueden interrumpir. Los menús y hojas modales oscurecen el fondo; la vista completa al lado del chat no lo hace. Con movimiento reducido, todo se resuelve con fundidos.
 
 ## Pantallas
 
@@ -105,7 +105,6 @@ Todas en [oscuro/](mockups/rediseno-acenta/barro/oscuro/):
 - 15 · importar planeación
 - 16 · informe de rezago
 - 17 · ciclo escolar
-- 18 · ⌘K
 - 19 · menú de cuenta
 
 ## Orden de implementación
@@ -117,6 +116,7 @@ Todas en [oscuro/](mockups/rediseno-acenta/barro/oscuro/):
 
 ## Fuera de alcance
 
+- Búsqueda con atajo ⌘K. Se omite por ahora (decisión del propietario, 2026-12-06).
 - Cambios de backend.
 - Precios o cobro.
 - Documentos reales.

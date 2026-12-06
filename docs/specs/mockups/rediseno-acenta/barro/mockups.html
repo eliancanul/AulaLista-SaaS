@@ -41,7 +41,7 @@
 <aside class="side">
   <div class="brand"><img class="sym" src="brand-symbol.svg" alt=""><img class="wm" src="brand-wordmark.svg" alt="Acenta"></div>
   <div class="school"><span class="av">4A</span><span><b>Primaria Ejemplo</b><small>4.º A · 30 alumnos</small></span><svg class="i"><use href="#updown"/></svg></div>
-  <a class="nav" data-k="luna"><svg class="i"><use href="#sparkle"/></svg>Luna<kbd>⌘K</kbd></a>
+  <a class="nav" data-k="luna"><svg class="i"><use href="#sparkle"/></svg>Luna</a>
   <div class="navh">Mi grupo</div>
   <a class="nav" data-k="bitacora"><svg class="i"><use href="#notebook"/></svg>Bitácora<span class="alert"></span></a>
   <a class="nav" data-k="alumnos"><svg class="i"><use href="#users"/></svg>Alumnos</a>
@@ -96,7 +96,7 @@
 <!-- 01 · Inicio -->
 <section class="screen" id="s01" data-on="luna"><div data-side></div>
 <div class="main">
-  <div class="bar"><span class="muted" style="font-weight:500">Jueves 3 de diciembre · 2.º trimestre</span><div class="right"><span class="group"><span class="gi"><svg class="i"><use href="#plus"/></svg>Nueva conversación</span></span></div></div>
+  <div class="bar"><span class="muted" style="font-weight:500">Jueves 3 de diciembre · 2.º trimestre</span></div>
   <div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:132px">
     <div style="width:740px;display:flex;flex-direction:column;gap:22px">
       <div style="display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">
@@ -339,7 +339,7 @@
 <section class="screen" id="s14" data-on="h3"><div data-side></div>
 <div class="main">
   <div class="edge"></div>
-  <div class="bar"><div class="crumb"><b>Ficha de grupo · 1.er momento</b></div><div class="right"><span class="badge wait" style="height:30px;padding:0 12px"><i></i>Se analiza en el CTE de noviembre</span></div></div>
+  <div class="bar"><div class="crumb"><b>Luna</b></div><div class="right"><span class="badge wait" style="height:30px;padding:0 12px"><i></i>Se analiza en el CTE de noviembre</span></div></div>
   <div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:72px">
     <div style="width:820px;display:flex;flex-direction:column;gap:14px">
       <div class="me">Arma la ficha de grupo del primer momento</div>
@@ -368,7 +368,7 @@
 <section class="screen" id="s15" data-on="luna"><div data-side></div>
 <div class="main">
   <div class="edge"></div>
-  <div class="bar"><div class="crumb"><b>Planeación de diciembre</b></div><div class="right"><span class="group"><span class="gi"><svg class="i"><use href="#more"/></svg></span></span></div></div>
+  <div class="bar"><div class="crumb"><b>Luna</b></div><div class="right"><span class="group"><span class="gi"><svg class="i"><use href="#more"/></svg></span></span></div></div>
   <div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:72px">
     <div style="width:880px;display:flex;flex-direction:column;gap:14px">
       <div style="align-self:flex-end;display:flex;gap:6px"><span class="att"><svg class="i"><use href="#file"/></svg>Planeación de diciembre.pdf</span><span class="att"><svg class="i"><use href="#file"/></svg>Cronograma de diciembre.pdf</span><span class="att"><svg class="i"><use href="#file"/></svg>Instrumentos.pdf</span></div>
@@ -426,18 +426,6 @@
     </div>
   </div>
 </div></section>
-
-<!-- 18 · Búsqueda ⌘K -->
-<section class="screen" id="s18" data-on="luna"><div data-side></div>
-<div class="main" style="filter:saturate(.9)"></div>
-<div style="position:absolute;inset:0;background:rgba(10,8,6,.42);z-index:5"></div>
-<div style="position:absolute;left:50%;top:150px;transform:translateX(-40%);width:640px;z-index:6;border-radius:26px;background:var(--mat-pop);backdrop-filter:var(--blur);box-shadow:var(--sh-float);overflow:hidden">
-  <div style="display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--stroke)"><svg class="i" style="width:18px;height:18px;color:var(--ink-3)"><use href="#search"/></svg><span style="font-size:17px;color:var(--ink);letter-spacing:-.015em">ximena<span style="display:inline-block;width:1.5px;height:20px;background:var(--clay);vertical-align:-4px;margin-left:1px"></span></span><span class="faint" style="margin-left:auto;font-size:12px">esc para cerrar</span></div>
-  <div id="palette" style="padding:8px"></div>
-  <div style="display:flex;gap:14px;padding:10px 20px;border-top:1px solid var(--stroke)" class="faint"><span style="font-size:12px">↑↓ elegir</span><span style="font-size:12px">↵ abrir</span><span style="font-size:12px">⌘↵ preguntar a Luna</span></div>
-</div>
-</section>
-
 
 <template id="side-lista">
 <aside class="side s-lista">
@@ -498,13 +486,13 @@ const luna=`<span class="luna"><img src="brand-symbol.svg" alt=""></span>`;
 
 // conversation (light + dark share markup)
 const convo=`<div class="edge"></div>
-<div class="bar"><div class="crumb"><b>Asistencia del jueves 3</b></div><div class="right"><span class="badge ok" style="height:30px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="group"><span class="gi">${ic("more")}</span></span></div></div>
+<div class="bar"><div class="crumb"><b>Luna</b></div><div class="right"><span class="badge ok" style="height:30px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="group"><span class="gi">${ic("more")}</span></span></div></div>
 <div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:72px">
 <div style="width:760px;display:flex;flex-direction:column;gap:14px">
 <div class="me">Hoy faltaron Mateo, Ximena y Camila</div>
-<div class="say">${luna}<p>Marqué 3 faltas. Los otros 27 quedan como presentes; toca un nombre si me equivoqué.</p></div>
+<div class="say">${luna}<p>Guardé 3 faltas. Los otros 27 quedan como presentes; toca un nombre si me equivoqué.</p></div>
 <div class="tool"><div class="tool-h"><span class="ic">${ic("check-square")}</span><span><b>Asistencia · jueves 3 de diciembre</b><small>4.º A · 30 alumnos</small></span><span style="margin-left:auto;display:flex;gap:6px"><span class="badge ok">27 asistieron</span><span class="badge no">3 faltaron</span></span></div>
-<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;padding:2px 10px 4px">${NAMES.map((n,i)=>{const a=ABS.includes(i);return `<div class="st ${a?"abs":""}" style="height:31px;font-size:13.5px;gap:8px;padding:0 8px"><span class="n">${i+1}</span><span class="nm">${n}</span><span class="mark ${a?"no":"ok"}">${ic(a?"x":"check")}</span></div>`}).join("")}</div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:2px 10px 4px">${ABS.map(i=>`<div class="st abs" style="height:38px"><span class="n">${i+1}</span><span class="nm">${NAMES[i]}</span><span class="mark no">${ic("x")}</span></div>`).join("")}<div class="st" style="height:38px;color:var(--ink-2)"><span class="n"></span><span class="nm">y 27 presentes</span><span class="faint" style="font-size:13px">Ver todos</span></div></div>
 <div class="tool-f"><span class="muted" style="font-size:13px">Guardada · Ximena suma 3 faltas en diciembre.</span><span style="margin-left:auto" class="btn ghost sm">${ic("expand")}Abrir en Bitácora</span><span class="btn plain sm">Deshacer</span></div></div>
 <div class="me" style="margin-top:6px">El anexo 10 no lo hicieron Diego y Paula</div>
 <div class="say">${luna}<p>Listo. Marqué a los demás como «cumplió» y dejé fuera a quienes faltaron.</p></div>
@@ -599,7 +587,7 @@ document.getElementById("queue").innerHTML=Q.map(([n,c,s,k],i)=>`<div style="dis
 
 // phones
 const sb=`<div class="sb"><span>8:14</span><span style="width:24px;height:12px;border-radius:4px;border:1.5px solid var(--ink)"></span></div>`;
-document.getElementById("ph1").innerHTML=sb+`<div class="tb"><span class="group"><span class="gi">${ic("sidebar")}</span></span><b style="color:var(--ink);font-size:16px;font-weight:600;flex:1;text-align:center;letter-spacing:-.015em">Luna</b><span class="group"><span class="gi">${ic("plus")}</span></span></div>
+document.getElementById("ph1").innerHTML=sb+`<div class="tb"><span class="group"><span class="gi">${ic("sidebar")}</span></span><b style="color:var(--ink);font-size:16px;font-weight:600;flex:1;text-align:center;letter-spacing:-.015em">Luna</b><span class="group"><span class="gi">${ic("more")}</span></span></div>
 <div style="flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:10px;overflow:hidden">
 <div class="me" style="font-size:16px">Faltaron Mateo, Ximena y Camila</div>
 <div class="say" style="font-size:16px">${luna}<p>Marqué 3 faltas. Los demás quedan presentes.</p></div></div>
@@ -652,10 +640,6 @@ for(let d=0;d<=31;d++){if(d<1){cells+="<div></div>";continue}const dow=d%7;let k
 document.getElementById("month").innerHTML=cells;
 document.getElementById("legend").innerHTML=["c","t","v","f"].map(k=>`<div style="display:flex;align-items:center;gap:10px"><span style="width:22px;height:22px;border-radius:8px;background:${types[k][1]};box-shadow:inset 0 0 0 1px var(--stroke-2)"></span><span style="color:var(--ink);font-size:13.5px">${types[k][0]}</span></div>`).join("");
 
-// 18 palette
-document.querySelector("#s18 .main").innerHTML=document.querySelector("#s01 .main").innerHTML;
 if(SIMPLE)document.querySelector("#s19 .main").innerHTML=document.querySelector("#s01 .main").innerHTML;
-const PA=[["Alumna","García Ortiz, Ximena","4.º A · n.º 7","users",true],["Bitácora","Faltas de Ximena este mes","3 faltas · 84 % en el ciclo","notebook"],["Anexos","Anexos que debe Ximena","4 sin entregar","file"],["Evaluar","Rúbrica de Ximena · Periódico mural","13 / 16 · Bien","check-square"],["Luna","Pregúntale a Luna sobre Ximena","«¿cómo va Ximena este trimestre?»","sparkle"]];
-document.getElementById("palette").innerHTML=PA.map(([g,t,d,i,on])=>`<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;${on?"background:var(--select)":""}"><span style="width:34px;height:34px;border-radius:11px;background:${on?"var(--clay)":"var(--hover)"};color:${on?"var(--on-solid)":"var(--ink-3)"};display:grid;place-items:center">${ic(i)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:14.5px;font-weight:600;color:var(--ink);letter-spacing:-.012em">${t}</b><span class="muted" style="font-size:12.5px">${d}</span></span><span class="faint" style="font-size:12px">${g}</span></div>`).join("");
 </script>
 </body></html>

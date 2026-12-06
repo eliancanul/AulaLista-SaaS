@@ -135,7 +135,7 @@ const side=`<aside class="side s-lista">
 </aside>`;
 const composer=(inner)=>`<div class="cfade"></div><div class="cbox composer" style="padding:12px 12px 12px 18px">${inner||`<div class="row" style="gap:8px"><span class="iconbtn">${ic("plus")}</span><span style="font-size:15.5px;color:var(--ink-4);flex:1;letter-spacing:-.012em">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span><span class="send off">${ic("send")}</span></div>`}</div>`;
 const shell=(id,title,right,body,{top=74,comp,extra=""}={})=>`<section class="screen dark" id="${id}">${side}<div class="main"><div class="edge"></div>
-<div class="bar"><div class="crumb"><b style="font-size:15px">${title}</b></div><div class="right">${right||`<span class="group"><span class="gi">${ic("more")}</span></span>`}</div></div>
+<div class="bar"><div class="crumb"><b style="font-size:15px">Luna</b><span class="faint" style="font-weight:500;margin-left:4px">Jueves 3 de diciembre</span></div><div class="right">${right||`<span class="group"><span class="gi">${ic("more")}</span></span>`}</div></div>
 <div style="flex:1;min-height:0;overflow:hidden;padding-top:${top}px"><div class="col">${body}</div></div>${comp===false?"":composer(comp)}${extra}</div></section>`;
 const toolH=(icon,title,sub,right="")=>`<div class="tool-h"><span class="ic">${ic(icon)}</span><span><b>${title}</b><small>${sub}</small></span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">${right}</span></div>`;
 const row=(i,inner,extra="")=>`<div class="r">${i?`<span class="n">${i}</span>`:""}${inner}${extra}</div>`;
@@ -325,7 +325,7 @@ ${say("Eso todavía no lo sé hacer: no envío mensajes fuera de Acenta. Esto s�
 const allRows=NAMES.map((n,i)=>{const a=[0,6,8].includes(i);return `<div class="st ${a?"abs":""}" style="height:34px"><span class="n">${i+1}</span><span class="nm">${n}</span><span class="mark ${a?"no":"ok"}">${ic(a?"x":"check")}</span></div>`}).join("");
 S.push(`<section class="screen dark" id="c10">${side}<div class="main" style="flex-direction:row">
   <div style="width:520px;flex:none;position:relative;display:flex;flex-direction:column">
-    <div class="bar" style="padding-left:24px"><div class="crumb"><b style="font-size:15px">Asistencia del jueves 3</b></div></div>
+    <div class="bar" style="padding-left:24px"><div class="crumb"><b style="font-size:15px">Luna</b><span class="faint" style="font-weight:500;margin-left:4px">Jueves 3 de diciembre</span></div></div>
     <div style="padding:74px 20px 0 24px;display:flex;flex-direction:column;gap:14px">
       <div class="me" style="max-width:380px">Hoy faltaron ${ent("Mateo")}, ${ent("Ximena")} y ${ent("Camila")}</div>
       ${say("Guardé 3 faltas. Los demás quedan como presentes.")}
@@ -341,7 +341,7 @@ S.push(`<section class="screen dark" id="c10">${side}<div class="main" style="fl
 </div></section>`);
 
 /* ---------- c11 autocompletar ---------- */
-S.push(shell("c11","Nueva conversación",`<span class="group"><span class="gi">${ic("plus")}Nueva conversación</span></span>`,`
+S.push(shell("c11","Nueva conversación",null,`
 <div style="height:380px"></div>`,{comp:`<div style="font-size:16px;color:var(--ink);min-height:40px;line-height:1.45;letter-spacing:-.012em;padding-top:4px">Hoy faltaron ${ent("Mateo")} y Xi<span class="typing"></span></div><div class="row" style="gap:8px"><span class="iconbtn">${ic("plus")}</span><span class="badge ok" style="height:28px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="iconbtn" style="margin-left:auto">${ic("mic")}</span><span class="send">${ic("send")}</span></div>`,extra:`
 <div class="pop" style="left:50%;transform:translateX(-50%);bottom:150px;width:420px;margin-left:-170px">
   <div class="h">Alumnos de 4.º A</div>
@@ -351,7 +351,7 @@ S.push(shell("c11","Nueva conversación",`<span class="group"><span class="gi">$
 <div class="faint" style="position:absolute;left:50%;transform:translateX(-50%);top:330px;font-size:13px;text-align:center;width:520px;line-height:1.5">Mientras escribes, Luna completa nombres del grupo.<br>Así no hay que adivinar a quién se refiere.</div>`}));
 
 /* ---------- c12 menú + ---------- */
-S.push(shell("c12","Nueva conversación",`<span class="group"><span class="gi">${ic("plus")}Nueva conversación</span></span>`,`<div style="height:380px"></div>`,{comp:`<div style="font-size:16px;color:var(--ink-4);min-height:40px;line-height:1.45;letter-spacing:-.012em;padding-top:4px">Escribe o dicta…</div><div class="row" style="gap:8px"><span class="iconbtn" style="background:var(--select);color:var(--clay-ink)">${ic("plus")}</span><span class="badge ok" style="height:28px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="iconbtn" style="margin-left:auto">${ic("mic")}</span><span class="send off">${ic("send")}</span></div>`,extra:`
+S.push(shell("c12","Nueva conversación",null,`<div style="height:380px"></div>`,{comp:`<div style="font-size:16px;color:var(--ink-4);min-height:40px;line-height:1.45;letter-spacing:-.012em;padding-top:4px">Escribe o dicta…</div><div class="row" style="gap:8px"><span class="iconbtn" style="background:var(--select);color:var(--clay-ink)">${ic("plus")}</span><span class="badge ok" style="height:28px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="iconbtn" style="margin-left:auto">${ic("mic")}</span><span class="send off">${ic("send")}</span></div>`,extra:`
 <div class="pop" style="left:calc(50% - 380px);bottom:140px;width:340px">
   <div class="h">Registrar hoy</div>
   <div class="it on">${ic("check-square")}Pasar lista<span class="faint" style="margin-left:auto;font-size:12.5px">Pendiente</span></div>
@@ -370,7 +370,7 @@ S.push(shell("c12","Nueva conversación",`<span class="group"><span class="gi">$
 const phoneTop=t=>`<div class="sb"><span>8:14</span><span style="display:flex;gap:5px;align-items:center"><span style="width:17px;height:11px;border-radius:3px;box-shadow:inset 0 0 0 1.2px var(--ink);position:relative"><span style="position:absolute;inset:2px 5px 2px 2px;background:var(--ink);border-radius:1px"></span></span></span></div>
 <div class="tb"><span class="iconbtn" style="background:var(--mat-bar);box-shadow:var(--sh-glass)">${ic("sidebar")}</span><b style="flex:1;text-align:center;font-size:15px;color:var(--ink)">${t}</b><span class="iconbtn" style="background:var(--mat-bar);box-shadow:var(--sh-glass)">${ic("more")}</span></div>`;
 S.push(`<section class="screen dark" id="c13" style="align-items:center;justify-content:center;gap:80px">
-<div class="phone">${phoneTop("Asistencia del jueves 3")}
+<div class="phone">${phoneTop("Luna")}
   <div style="padding:10px 14px;display:flex;flex-direction:column;gap:12px">
     <div class="me" style="max-width:290px;font-size:15px">Hoy faltaron ${ent("Mateo")}, ${ent("Ximena")} y ${ent("Camila")}</div>
     <div class="say" style="font-size:14.5px">${luna}<p>Guardé 3 faltas. Los demás quedan presentes.</p></div>
@@ -382,7 +382,7 @@ S.push(`<section class="screen dark" id="c13" style="align-items:center;justify-
   </div>
   <div class="composer" style="position:absolute;left:10px;right:10px;bottom:24px;padding:10px 10px 10px 16px;border-radius:26px"><div class="row" style="gap:6px"><span class="iconbtn">${ic("plus")}</span><span style="flex:1;color:var(--ink-4);font-size:15px">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span></div></div>
 </div>
-<div class="phone">${phoneTop("Asistencia del jueves 3")}
+<div class="phone">${phoneTop("Luna")}
   <div style="position:absolute;inset:0;background:rgba(0,0,0,.25)"></div>
   <div style="position:absolute;left:0;right:0;bottom:0;top:120px;border-radius:30px 30px 0 0;background:var(--surface);box-shadow:var(--sh-float);display:flex;flex-direction:column">
     <div style="width:40px;height:5px;border-radius:9px;background:var(--stroke-2);margin:8px auto 6px"></div>
