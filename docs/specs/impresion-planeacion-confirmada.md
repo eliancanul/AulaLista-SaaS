@@ -15,7 +15,7 @@ por `receipt.revision_id`. Cada clic captura ese documento completo. No consulta
 (`planning-draft-v1`) no entra en la proyección imprimible. Cambiar de revisión o
 desmontar el lector retira cualquier preparación anterior.
 
-El documento separado contiene la marca Acenta, número de revisión y estado
+El documento separado no lleva marca ([#162](https://github.com/eliancanul/AulaLista-SaaS/issues/162)) y contiene número de revisión y estado
 confirmado, título completo, asignatura, grado, duración, propósito, actividades
 con tiempos, materiales, evaluación y datos/procedencia manuales conservados.
 Incluye el aviso original de fixture y mantiene explícita la ausencia curricular.
@@ -30,16 +30,16 @@ documentos y mensajes de la interfaz no forman parte de él.
 ## Presentación y ciclo de vida
 
 - Papel Carta vertical, márgenes de 0.6 pulgadas, fondo blanco, texto oscuro,
-  marca pequeña en escala de grises y sin superficies de color.
+  sin marca y sin superficies de color.
 - Encabezados unidos al texto siguiente; párrafos largos pueden ocupar varias
   páginas, con viudas/huérfanas controladas y palabras extensas ajustadas al ancho.
   Se conservan saltos de línea y no se trunca ni reduce el contenido para encajarlo.
-- Se espera a que la marca esté decodificada antes de invocar la impresión.
+- Se espera a que las fuentes estén listas antes de invocar la impresión.
 - Cancelar/cerrar permite volver a imprimir y devuelve el foco al botón. No se
   deduce si se imprimió a partir de `afterprint` o del retorno de `print()`.
 - Si la preparación o la llamada falla, se muestra un error recuperable y se
   conserva la revisión. La impresión no cambia los controles móviles Secciones/Editar.
-- Se reutilizan React, el logo y el navegador; no se incorpora dependencia PDF,
+- Se reutilizan React y el navegador; no se incorpora dependencia PDF,
   servicio, credencial ni transmisión externa.
 
 Los ajustes del sistema de impresión (impresora, escala, encabezados/pies y

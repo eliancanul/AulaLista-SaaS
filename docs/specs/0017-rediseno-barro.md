@@ -34,6 +34,16 @@ Esta spec cambia la composición de la barra descrita en [0015](0015-workspace-n
 - nada privado va a URL, history ni almacenamiento;
 - ningún panel se abre solo.
 
+## Alcance de la refactorización
+
+Decisión del propietario, 2026-12-06: el rediseño es una refactorización grande y no tiene que conservar cada detalle antiguo. Puede eliminar pantallas, componentes, rutas, estilos y pruebas que ninguna spec vigente respalde.
+
+Se conservan:
+1. el comportamiento que describen 0016, esta spec y las specs anteriores, salvo en lo que estas dos reemplazan;
+2. las fronteras de [AGENTS.md](../../AGENTS.md): ámbito privado con propietario, sesión que falla cerrada, ninguna pérdida de datos y accesibilidad.
+
+Si una prueba que falla protege una de esas garantías, se corrige el código y la prueba se mantiene. Si solo fija un detalle antiguo sin respaldo en una spec, se borra junto con su código. Cada PR lista lo que elimina y la spec que lo justifica.
+
 ## Lenguaje visual
 
 ### Color
