@@ -1,6 +1,7 @@
 /** Production UI + real cookies/CSRF/HTTP/PostgreSQL; no page.route or model calls. */
 import { expect, test, type Page } from "@playwright/test";
 import type { ChatDocument } from "../src/acenta/chat-contracts";
+import { chatMenu, openChatMenuItem } from "./chat-menu";
 type Session = {principal_id: string; scope_id: string; csrf_token: string};
 const origin = "http://localhost:4175";
 const firstText = "Recuerda la palabra farol para esta conversación sintética.";
@@ -94,7 +95,7 @@ test("private multi-turn chat survives reload and account changes without new ge
   await expect(page.getByRole("region", {name: "Mis recursos", exact: true})).toBeVisible();
   await expect(input).toHaveValue("Borrador privado nunca enviado");
   await expect(input).toHaveAttribute("data-composer-retained", "yes");
-  await page.getByRole("button", {name: "Planear", exact: true}).click();
+  await openChatMenuItem(page, "Planear");
   await expect(page.getByRole("region", {name: "Herramientas", exact: true})).toBeVisible();
   await expect(input).toHaveValue("Borrador privado nunca enviado");
   await expect(input).toHaveAttribute("data-composer-retained", "yes");
@@ -117,7 +118,7 @@ test("private multi-turn chat survives reload and account changes without new ge
   await expect(page.getByRole("button", {name: "Continuar con correo", exact: true})).toBeVisible();
   const other = await login(page, "chat-pilot-b@example.test");
   await expect(input).toHaveValue("");
-  await page.getByRole("button", {name: "Consultar archivo anterior", exact: true}).click();
+  await openChatMenuItem(page, "Consultar archivo anterior");
   await expect(page.getByText("No hay historiales anteriores guardados.", {exact: true})).toBeVisible();
   expect((await page.request.get(`/scopes/${other.scope_id}/conversations/${first.conversation.id}`)).status()).toBe(404);
   expect((await page.request.get(`/scopes/${owner.scope_id}/conversations/${first.conversation.id}`)).status()).toBe(404);
@@ -193,15 +194,16 @@ test("versioned context: manual notes and reset retain one chat and its history"
   expect(same.status()).toBe(200); expect((await same.json()).conversation.id).toBe(first.conversation.id); await secondTab.close();
 
   await input.fill("¿Qué palabra corresponde al contexto actualizado?");
-  const trigger = page.getByRole("button", {name: "Revisar contexto", exact: true});
+  const trigger = chatMenu(page);
   await trigger.focus(); await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", {name: "Revisar contexto", exact: true}).focus(); await page.keyboard.press("Enter");
   const dialog = page.getByRole("region", {name: "Contexto del chat", exact: true});
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Los mensajes anteriores seguirán visibles, pero dejarán de enviarse al modelo.");
   await dialog.getByLabel("Notas para el próximo contexto", {exact: true}).fill("Contexto nuevo: usamos la palabra brújula, no farol.");
   await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0); await expect(trigger).toBeFocused();
   await expect(input).toHaveValue("¿Qué palabra corresponde al contexto actualizado?");
-  await trigger.click(); await expect(dialog.getByLabel("Notas para el próximo contexto", {exact: true})).toHaveValue("Contexto nuevo: usamos la palabra brújula, no farol.");
+  await openChatMenuItem(page, "Revisar contexto"); await expect(dialog.getByLabel("Notas para el próximo contexto", {exact: true})).toHaveValue("Contexto nuevo: usamos la palabra brújula, no farol.");
   const saved = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/context"));
   await dialog.getByRole("button", {name: "Guardar notas y comenzar contexto", exact: true}).click();
   expect((await saved).status()).toBe(201); await expect(dialog).toContainText("Contexto guardado: revisión 1.");
@@ -219,7 +221,7 @@ test("versioned context: manual notes and reset retain one chat and its history"
   await expect(page.getByRole("article", {name: "Tu mensaje 1", exact: true})).toContainText(firstText);
   await expect(page.getByRole("article", {name: "Respuesta 4", exact: true})).toContainText("Contexto confirmado: brújula");
   expect(writes).toHaveLength(beforeReload);
-  await trigger.click();
+  await openChatMenuItem(page, "Revisar contexto");
   const reset = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/context"));
   await dialog.getByRole("button", {name: "Reiniciar contexto sin borrar historial", exact: true}).click();
   const response = await reset; expect(response.status()).toBe(201);

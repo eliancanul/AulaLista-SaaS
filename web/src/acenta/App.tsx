@@ -505,6 +505,7 @@ function Workspace({
   >(null);
   const [category, setCategory] = useState("Planear");
   const [groupRepo] = useState(() => new MemoryGroupRepository(buildGroupState()));
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
   const groupMemory = useRef<Map<string, unknown>>(new Map());
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
@@ -962,6 +963,7 @@ function Workspace({
             view={s.view}
             conversational={conversational}
             onOpenMobileMenu={() => setMobileMenuOpen((v) => !v)}
+            slotRef={setTopbarSlot}
           />
         )}
         {!isBarroShell && !conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
@@ -972,6 +974,7 @@ function Workspace({
               panelView={panelView}
               groupRepo={groupRepo}
               groupMemory={groupMemory.current}
+              topbarSlot={isBarroShell && conversational ? topbarSlot : null}
               onContext={() => openPanel("chat-context")}
               onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
               panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>

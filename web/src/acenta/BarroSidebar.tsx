@@ -96,15 +96,6 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   billing: "Cuenta y plan",
 };
 
-export function formatShortToday(now: Date = new Date()): string {
-  const raw = new Intl.DateTimeFormat("es-MX", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  }).format(now);
-  return raw.charAt(0).toUpperCase() + raw.slice(1).replace(/\.$/, "");
-}
-
 export function BarroSidebar({
   mode,
   view,
@@ -198,7 +189,7 @@ export function BarroSidebar({
 
   return (
     <aside
-      className="sidebar barro-sidebar"
+      className="barro-sidebar"
       aria-label="Navegación principal"
     >
       <button
@@ -495,13 +486,15 @@ export function BarroTopBar({
   conversational,
   onOpenMobileMenu,
   right,
+  slotRef,
 }: {
   view: View;
   conversational: boolean;
   onOpenMobileMenu: () => void;
   right?: React.ReactNode;
+  /** En el chat, el encabezado (fecha o «Luna», chip y «···») se proyecta en este hueco. */
+  slotRef?: (node: HTMLDivElement | null) => void;
 }) {
-  const title = conversational ? "Luna" : BARRO_VIEW_TITLES[view] ?? "Luna";
   return (
     <header className="barro-topbar">
       <button
@@ -512,9 +505,10 @@ export function BarroTopBar({
       >
         <UiIcon name="menu" size={18} />
       </button>
-      <span className="barro-topbar-title">{title}</span>
-      {conversational && (
-        <span className="barro-topbar-date">{formatShortToday()}</span>
+      {conversational ? (
+        <div className="barro-topbar-slot" ref={slotRef} />
+      ) : (
+        <span className="barro-topbar-title">{BARRO_VIEW_TITLES[view] ?? "Luna"}</span>
       )}
       {right && <div className="barro-topbar-right">{right}</div>}
     </header>

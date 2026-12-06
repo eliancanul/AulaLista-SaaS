@@ -34,7 +34,7 @@ it("unknown usage never renders as zero or a known billed cost", () => {
 it("shows an accessible text-only composer and preserves planning entry points", () => {
   const c = new AcentaController(new AcentaApi(session, new ChatServer().transport)), html = render(c);
   expect(html).toContain('for="chat-message"'); expect(html).toContain('aria-describedby="chat-input-hint"');
-  expect(html).toContain("Enviar mensaje"); expect(html).toContain("Planear"); expect(html).toContain("Revisar contexto");
+  expect(html).toContain("Enviar mensaje"); expect(html).toContain('aria-label="Opciones del chat"'); expect(html).toContain('aria-haspopup="menu"');
   expect(html).not.toContain("Adjuntar");
 });
 it("archive errors differ from empty state and do not expose drafts", async () => {

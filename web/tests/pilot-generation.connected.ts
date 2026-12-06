@@ -1,6 +1,7 @@
 /** Real production UI/auth/HTTP/PostgreSQL. Never page.route or a model call. */
 import { expect, test, type Page } from "@playwright/test";
 import type { GeneratedPlanningRequest, PlanningDocument } from "../src/acenta/contracts";
+import { openChatMenuItem } from "./chat-menu";
 
 type Session = { principal_id: string; scope_id: string; csrf_token: string };
 type PrintHost = typeof window & { pilotPrinted: string[] };
@@ -40,7 +41,7 @@ async function openResources(page: Page) {
 
 async function fillManual(page: Page, input: typeof cases[number]) {
   await page.getByRole("button", { name: "Luna", exact: true }).click();
-  await page.getByRole("button", { name: "Planear", exact: true }).click();
+  await openChatMenuItem(page, "Planear");
   const tools = page.getByRole("region", { name: "Herramientas", exact: true });
   await tools.getByRole("tab", { name: "Planear", exact: true }).click();
   await tools.getByRole("button", { name: "Planeación de clase", exact: true }).click();
