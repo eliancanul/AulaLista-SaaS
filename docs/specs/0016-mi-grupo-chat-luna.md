@@ -34,7 +34,7 @@ Cada herramienta aparece como una tarjeta que muestra qué entendió Luna, se gu
 3. **Datos del alumno para la ficha de grupo de zona.**
    - Sexo.
    - Si es repetidor.
-   - Si recibe apoyo de USAER o tiene BAP. Es un dato sensible.
+   - Si recibe apoyo de USAER o tiene BAP. Es un dato sensible; su resguardo está en la decisión 8.
    - Si escribe su nombre correctamente.
    - Nivel de escritura, de presilábico a alfabético convencional.
    - Puntajes SISAT de lectura, producción de textos, cálculo mental y expresión oral.
@@ -53,6 +53,10 @@ Cada herramienta aparece como una tarjeta que muestra qué entendió Luna, se gu
    - Los niveles 1–4 de la rúbrica no se convierten a la escala 5–10.
    - La ficha de zona muestra el promedio de niveles solo como apoyo.
    - La calificación por campo formativo y trimestre la escribe la docente.
+8. **Resguardo de USAER/BAP** ([#155](https://github.com/eliancanul/AulaLista-SaaS/issues/155)).
+   - Lo ve solo la cuenta propietaria.
+   - No exige consentimiento.
+   - Se borra al terminar el ciclo escolar: el día siguiente a la fecha de fin del ciclo configurado. Los demás datos del alumno no cambian.
 
 ## Contrato de la tarjeta
 
@@ -111,6 +115,16 @@ Mockup: [00 · anatomía y estados](mockups/rediseno-acenta/barro/chat/00-anatom
   - En el chat, la tarjeta es compacta: muestra solo a quienes faltaron.
   - «Revisar» la abre como hoja con controles de al menos 44 px.
 
+## Ciclo escolar
+
+Varias herramientas dependen del calendario del grupo: los anexos de hoy, los tres momentos de la ficha y el borrado de USAER/BAP. La docente lo configura en Ajustes › Ciclo escolar ([oscuro/17](mockups/rediseno-acenta/barro/oscuro/17-ciclo-escolar.png)):
+
+- fecha de inicio y de fin del ciclo;
+- los tres trimestres;
+- días sin clase: CTE, vacaciones y festivos. Se marcan tocando el día.
+
+Mover una fecha no borra registros: los registros de un día que deja de ser de clase se conservan y se muestran marcados. Sin fecha de fin configurada, USAER/BAP no se puede guardar.
+
 ## Luna simulada: frases mínimas
 
 Las reglas reconocen, sin distinguir mayúsculas ni acentos:
@@ -152,7 +166,7 @@ Solo se toma la estructura. Ningún nombre ni dato real entra al repositorio.
 ## Privacidad y accesibilidad
 
 - USAER/BAP y los diagnósticos los ve solo la cuenta propietaria. No aparecen en tarjetas de consulta ni en documentos, salvo que la docente los agregue.
-- Antes de guardar USAER/BAP fuera de memoria hay que definir su resguardo: quién lo ve, cómo se conserva y si exige consentimiento.
+- USAER/BAP se borra al terminar el ciclo escolar (decisión 8).
 - Accesibilidad:
   - Cada tarjeta nueva se anuncia con `aria-live="polite"`.
   - Teclas: ↵ ejecuta la acción principal, 1–4 eligen el nivel, Esc cierra la vista completa y Tab acepta el autocompletado.
@@ -169,7 +183,6 @@ Solo se toma la estructura. Ningún nombre ni dato real entra al repositorio.
 
 ## Pendientes
 
-- Resguardo de USAER/BAP: quién lo ve, retención y consentimiento.
 - Validar con docentes:
   - si «Retardo» cuenta como asistencia;
   - si las faltas justificadas necesitan su propio estado;
@@ -192,4 +205,5 @@ Solo se toma la estructura. Ningún nombre ni dato real entra al repositorio.
   - Las marcas quedan en memoria y se reintentan.
   - Nada se escribe en `localStorage`, `sessionStorage`, URL ni history.
 - **Persistencia:** PostgreSQL real verifica la versión anterior tras una corrección y la reversión de «Deshacer».
+- **USAER/BAP:** PostgreSQL real verifica que otra cuenta no puede leerlo y que se borra el día siguiente al fin del ciclo, también de las versiones anteriores.
 - **Comprobación humana:** recorrido con datos ficticios en escritorio y en celular de 390 px.
