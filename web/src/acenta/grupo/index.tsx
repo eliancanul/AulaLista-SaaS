@@ -31,7 +31,7 @@ export function GroupWorkspaceView({
         ) : view === "ciclo" ? (
           <SchoolYearView />
         ) : view === "evaluar" ? (
-          <EvaluarView />
+          <EvaluarView topbarSlot={topbarSlot} />
         ) : (
           <DeliveryView />
         )}
