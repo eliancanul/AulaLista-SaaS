@@ -118,7 +118,7 @@ export function ChatContextEditor({controller}: {controller: AcentaController}) 
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
   useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
 
-  if (agentState.availability === "available") {
+  if (agentState.availability === "available" && controller.schools.hasGroups()) {
     const activeSchool = controller.schools.getActiveSchool();
     const target = buildSchoolChatTarget(activeSchool);
     const agentThread = controller.agentChat.threadFor(target.channelKey);
@@ -252,7 +252,9 @@ export function Chat({
   const activeSchool = controller.schools.getActiveSchool();
   const thread = controller.chat.current();
   const archive = controller.chat.isArchive();
-  const useAgentChat = !archive && agentState.availability === "available";
+  // Luna por grupo necesita un grupo persistido; una cuenta vacía usa el chat general.
+  const hasGroup = controller.schools.hasGroups();
+  const useAgentChat = !archive && agentState.availability === "available" && hasGroup;
   const activeTarget = buildSchoolChatTarget(activeSchool);
   const agentThread = controller.agentChat.threadFor(activeTarget.channelKey);
 
@@ -662,7 +664,9 @@ export function Chat({
     },
   };
 
-  const placeholderText = groupRepo
+  const placeholderText = !hasGroup
+    ? "Pide una planeación, actividad o material…"
+    : groupRepo
     ? `Escribe o dicta a Luna para ${activeSchool.grade}… (Tab completa nombres)`
     : `Pide una planeación, actividad o material para ${activeSchool.grade}…`;
 
@@ -682,7 +686,7 @@ export function Chat({
                 Archivo de sólo lectura. Sus mensajes no se incorporan al chat activo.
               </p>
             </>
-          ) : hasMessages ? (
+          ) : hasMessages && hasGroup ? (
             <h1 id="chat-title" className="chat-context-label">
               <span className="chat-school-dot" style={{ background: activeSchool.color }} aria-hidden="true" />
               <span>{activeSchool.shortName} · {activeSchool.grade}</span>
@@ -761,12 +765,21 @@ export function Chat({
 
       {!archive && !hasMessages && (
         <div className="chat-greeting-block">
-          <p className="chat-greeting-context">
-            {activeSchool.shortName} · {activeSchool.grade}
-          </p>
+          {hasGroup && (
+            <p className="chat-greeting-context">
+              {activeSchool.shortName} · {activeSchool.grade}
+            </p>
+          )}
           <h1 id="chat-title" className="chat-greeting-title">
             ¿Qué preparamos hoy?
           </h1>
+          {!hasGroup && (
+            <ol className="chat-onboarding" aria-label="Para empezar">
+              <li>Crea tu escuela y tu grupo en <strong>Escuelas y grupos</strong>, en el menú de cuenta.</li>
+              <li>Configura trimestres y días sin clase en <strong>Ciclo escolar</strong>.</li>
+              <li>Da de alta a tus alumnos en <strong>Alumnos</strong>.</li>
+            </ol>
+          )}
         </div>
       )}
 

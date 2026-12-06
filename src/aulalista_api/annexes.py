@@ -111,6 +111,7 @@ class AnnexGenerateRequest(BaseModel):
     annex_type: str = Field(default="hoja-de-trabajo", min_length=1, max_length=64)
     language: Literal["es", "en"] = "es"
     extra_instructions: str = Field(default="", max_length=800)
+    # Pista curricular opcional: UUID del grupo y de su materia (spec 0018).
     school_id: str | None = Field(default=None, max_length=80)
     subject_id: str | None = Field(default=None, max_length=80)
     curricular_trace: dict | None = None
@@ -249,11 +250,16 @@ class Annexes:
         with Session(self.engine) as session:
             actor_id = authorize(session, actor, scope_id)
             if payload.school_id:
-                from aulalista_api.curriculum import resolve_curricular_context_text
-
-                curricular_hint = resolve_curricular_context_text(
-                    session, scope_id, payload.school_id, payload.subject_id
+                from aulalista_api.curriculum import (
+                    hint_ids,
+                    resolve_curricular_context_text,
                 )
+
+                group_id, subject_id = hint_ids(payload.school_id, payload.subject_id)
+                if group_id is not None:
+                    curricular_hint = resolve_curricular_context_text(
+                        session, scope_id, group_id, subject_id
+                    )
 
         merged_extra = "\n".join(
             p for p in (payload.extra_instructions, curricular_hint) if p
@@ -527,19 +533,22 @@ class Annexes:
         scope_id: UUID,
         payload,
     ) -> dict:
-        from aulalista_api.curriculum import CurricularProfile
+        from aulalista_api.curriculum import CurricularProfile, hint_ids
         from aulalista_api.didactic_generators import generate_didactic_tool
 
         instant = _now()
         with Session(self.engine) as session:
             authorize(session, actor, scope_id)
             trace: dict | None = None
-            if payload.school_id and payload.subject_id:
+            group_id, subject_id = hint_ids(payload.school_id, payload.subject_id)
+            if group_id is not None and payload.subject_id:
                 profile = session.scalar(
                     select(CurricularProfile).where(
                         CurricularProfile.scope_id == scope_id,
-                        CurricularProfile.school_id == payload.school_id,
-                        CurricularProfile.subject_id == payload.subject_id,
+                        CurricularProfile.group_id == group_id,
+                        CurricularProfile.group_subject_id.is_(None)
+                        if subject_id is None
+                        else CurricularProfile.group_subject_id == subject_id,
                     )
                 )
                 if profile is not None:

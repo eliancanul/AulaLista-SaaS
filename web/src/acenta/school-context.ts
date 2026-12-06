@@ -1,4 +1,11 @@
-/** School and subject workspace organizer with optional backend persistence (purged on logout). */
+/**
+ * Escuelas, grupos y materias de la cuenta sobre la API de la spec 0018 (se purga al cerrar sesión).
+ *
+ * Cada `SchoolSpace` es un grupo persistido con su escuela: `id` es el UUID del grupo,
+ * `schoolId` el de la escuela y cada materia lleva su UUID. Una cuenta sin datos
+ * empieza vacía: no hay escuelas por defecto. Los ejemplos sólo existen en las
+ * pruebas (`web/tests/school-fixtures.ts`), que los cargan con `seed()`.
+ */
 
 import type { AcentaApi } from "./api";
 
@@ -10,6 +17,7 @@ export interface SubjectSpace {
 
 export interface SchoolSpace {
   id: string;
+  schoolId: string;
   shortName: string;
   grade: string;
   gradeLong: string;
@@ -28,117 +36,97 @@ export interface SchoolContextSnapshot {
   activeSubjectId: string;
   activeAgentMode: AgentMode;
   hasScheduledPrint: boolean;
-  syncStatus: "idle" | "loading" | "synced" | "saving";
+  syncStatus: "idle" | "loading" | "synced" | "saving" | "error";
 }
 
-interface PersistedSchoolSpacesPayload {
-  schools: SchoolSpace[];
-  activeSchoolId: string;
-  activeSubjectId: string;
-  activeAgentMode?: AgentMode;
+interface SchoolDoc {
+  id: string;
+  name: string;
+  shift: string;
+  color: string;
 }
 
-const SCHOOL_PALETTE = ["#964e3b", "#3d6b59", "#4f667a", "#8f6d3b"] as const;
+interface GroupDoc {
+  id: string;
+  school_id: string;
+  grade: string;
+  name: string;
+  subjects: { id: string; name: string; active_topic: string }[];
+}
 
-function deriveInitials(name: string): string {
-  const words = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+interface SelectionDoc {
+  group_id: string | null;
+  subject_id: string | null;
+  agent_mode: AgentMode;
+}
+
+/** Marcador neutro de la cuenta vacía: no es una escuela ni se persiste. */
+const NO_SPACE: SchoolSpace = Object.freeze({
+  id: "",
+  schoolId: "",
+  shortName: "Sin escuela",
+  grade: "Sin grupo",
+  gradeLong: "",
+  shift: "",
+  color: "#8b8378",
+  initials: "",
+  lastSubjectId: "",
+  subjects: [],
+}) as SchoolSpace;
+const NO_SUBJECT: SubjectSpace = Object.freeze({ id: "", name: "Sin materia" });
+
+export function deriveInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
     return `${words[0][0]}${words[1][0]}`.toUpperCase();
   }
-  return (words[0] ?? "ES").slice(0, 2).toUpperCase();
+  return (words[0] ?? "").slice(0, 2).toUpperCase();
 }
 
-function expandGradeLong(grade: string): string {
+export function expandGradeLong(grade: string): string {
   const match = grade.match(/([1-6])/);
   if (match) return `${match[1]}.º de primaria`;
-  return grade.trim() || "4.º de primaria";
-}
-
-function defaultSchools(): SchoolSpace[] {
-  return [
-    {
-      id: "benito",
-      shortName: "Benito Juárez",
-      grade: "4.º A",
-      gradeLong: "4.º de primaria",
-      shift: "Matutino",
-      color: "#964e3b",
-      initials: "BJ",
-      lastSubjectId: "benito-mat",
-      subjects: [
-        { id: "benito-mat", name: "Matemáticas" },
-        { id: "benito-esp", name: "Español" },
-        { id: "benito-cie", name: "Ciencias Naturales" },
-        { id: "benito-his", name: "Historia" },
-      ],
-    },
-    {
-      id: "hidalgo",
-      shortName: "Miguel Hidalgo",
-      grade: "3.º B",
-      gradeLong: "3.º de primaria",
-      shift: "Vespertino",
-      color: "#3d6b59",
-      initials: "MH",
-      lastSubjectId: "hidalgo-mat",
-      subjects: [
-        { id: "hidalgo-mat", name: "Matemáticas" },
-        { id: "hidalgo-esp", name: "Español" },
-        { id: "hidalgo-con", name: "Conocimiento del Medio" },
-      ],
-    },
-  ];
+  return grade.trim();
 }
 
 function freshSnapshot(): SchoolContextSnapshot {
-  const schools = defaultSchools();
   return {
-    schools,
-    activeSchoolId: schools[0].id,
-    activeSubjectId: schools[0].subjects[0].id,
+    schools: [],
+    activeSchoolId: "",
+    activeSubjectId: "",
     activeAgentMode: "orchestrator",
     hasScheduledPrint: false,
     syncStatus: "idle",
   };
 }
 
-function isValidPersistedPayload(
-  raw: unknown,
-): raw is PersistedSchoolSpacesPayload {
-  if (!raw || typeof raw !== "object") return false;
-  const candidate = raw as Record<string, unknown>;
-  if (!Array.isArray(candidate.schools) || candidate.schools.length === 0) {
-    return false;
-  }
-  if (
-    typeof candidate.activeSchoolId !== "string" ||
-    typeof candidate.activeSubjectId !== "string"
-  ) {
-    return false;
-  }
-  return candidate.schools.every((sc) => {
-    if (!sc || typeof sc !== "object") return false;
-    const item = sc as Record<string, unknown>;
-    return (
-      typeof item.id === "string" &&
-      typeof item.shortName === "string" &&
-      typeof item.grade === "string" &&
-      Array.isArray(item.subjects) &&
-      item.subjects.length > 0
-    );
-  });
+function toSpace(group: GroupDoc, school: SchoolDoc): SchoolSpace {
+  const subjects = group.subjects.map((sub) =>
+    sub.active_topic
+      ? { id: sub.id, name: sub.name, activeTopic: sub.active_topic }
+      : { id: sub.id, name: sub.name },
+  );
+  const grade = group.name ? `${group.grade} ${group.name}` : group.grade;
+  return {
+    id: group.id,
+    schoolId: school.id,
+    shortName: school.name,
+    grade,
+    gradeLong: expandGradeLong(group.grade),
+    shift: school.shift,
+    color: school.color,
+    initials: deriveInitials(school.name),
+    lastSubjectId: subjects[0]?.id ?? "",
+    subjects,
+  };
 }
 
 export class SchoolContextStore {
   private state: SchoolContextSnapshot = freshSnapshot();
   private listeners = new Set<() => void>();
   private closed = false;
-  private counter = 0;
   private persistEnabled = false;
-  private saveVersion = 0;
+  private pending = 0;
   private readonly api?: AcentaApi;
 
   constructor(api?: AcentaApi) {
@@ -159,44 +147,49 @@ export class SchoolContextStore {
     for (const listener of this.listeners) listener();
   }
 
-  private toPayload(state: SchoolContextSnapshot): PersistedSchoolSpacesPayload {
-    return {
-      schools: state.schools.map((sc) => ({
-        id: sc.id,
-        shortName: sc.shortName,
-        grade: sc.grade,
-        gradeLong: sc.gradeLong,
-        shift: sc.shift,
-        color: sc.color,
-        initials: sc.initials,
-        lastSubjectId: sc.lastSubjectId,
-        subjects: sc.subjects.map((sub) =>
-          sub.activeTopic
-            ? { id: sub.id, name: sub.name, activeTopic: sub.activeTopic }
-            : { id: sub.id, name: sub.name },
-        ),
-      })),
-      activeSchoolId: state.activeSchoolId,
-      activeSubjectId: state.activeSubjectId,
-      activeAgentMode: state.activeAgentMode,
+  /** Envía una escritura sólo después de `load()`; antes todo vive en memoria. */
+  private send(path: string, method: "POST" | "PUT", body: unknown, key?: string): Promise<unknown> | null {
+    if (this.closed || !this.api || !this.persistEnabled) return null;
+    this.pending += 1;
+    this.emit({ ...this.state, syncStatus: "saving" });
+    const done = (status: SchoolContextSnapshot["syncStatus"]) => {
+      this.pending -= 1;
+      if (this.closed) return;
+      if (status === "error" || this.pending === 0) this.emit({ ...this.state, syncStatus: status });
     };
+    return this.api.scopedJson(path, method, body, 15000, key).then(
+      (value) => {
+        done("synced");
+        return value;
+      },
+      (error: unknown) => {
+        done("error");
+        throw error;
+      },
+    );
   }
 
-  private persistCurrent() {
-    if (this.closed || !this.api || !this.persistEnabled) return;
-    const version = ++this.saveVersion;
-    const payload = this.toPayload(this.state);
-    this.emit({ ...this.state, syncStatus: "saving" });
-    void this.api
-      .scopedJson("school-spaces", "PUT", payload)
-      .then(() => {
-        if (this.closed || this.saveVersion !== version) return;
-        this.emit({ ...this.state, syncStatus: "synced" });
-      })
-      .catch(() => {
-        if (this.closed || this.saveVersion !== version) return;
-        this.emit({ ...this.state, syncStatus: "idle" });
-      });
+  private persistSelection() {
+    const school = this.state.schools.find((sc) => sc.id === this.state.activeSchoolId);
+    void this.send("workspace-selection", "PUT", {
+      group_id: school?.id ?? null,
+      subject_id: school?.subjects.some((sub) => sub.id === this.state.activeSubjectId)
+        ? this.state.activeSubjectId
+        : null,
+      agent_mode: this.state.activeAgentMode,
+    })?.catch(() => undefined);
+  }
+
+  /** Carga de pruebas o de demostración; nunca la llama el código de producción. */
+  seed(schools: SchoolSpace[]): void {
+    if (this.closed) return;
+    const first = schools[0];
+    this.emit({
+      ...this.state,
+      schools: schools.map((sc) => ({ ...sc, subjects: [...sc.subjects] })),
+      activeSchoolId: first?.id ?? "",
+      activeSubjectId: first?.subjects[0]?.id ?? "",
+    });
   }
 
   async load(): Promise<boolean> {
@@ -204,87 +197,76 @@ export class SchoolContextStore {
     this.persistEnabled = true;
     this.emit({ ...this.state, syncStatus: "loading" });
     try {
-      const response = await this.api.scopedJson("school-spaces");
+      const [schoolsDoc, groupsDoc, selection] = (await Promise.all([
+        this.api.scopedJson("schools"),
+        this.api.scopedJson("groups"),
+        this.api.scopedJson("workspace-selection"),
+      ])) as [{ items: SchoolDoc[] }, { items: GroupDoc[] }, SelectionDoc];
       if (this.closed) return false;
-      if (isValidPersistedPayload(response)) {
-        const schools = response.schools.map((sc) => ({
-          ...sc,
-          gradeLong: sc.gradeLong || expandGradeLong(sc.grade),
-          shift: sc.shift || "Matutino",
-          color: sc.color || SCHOOL_PALETTE[0],
-          initials: sc.initials || deriveInitials(sc.shortName),
-          lastSubjectId: sc.lastSubjectId || sc.subjects[0].id,
-        }));
-        const activeSchool =
-          schools.find((sc) => sc.id === response.activeSchoolId) ?? schools[0];
-        const activeSubject =
-          activeSchool.subjects.find(
-            (sub) => sub.id === response.activeSubjectId,
-          ) ??
-          activeSchool.subjects.find(
-            (sub) => sub.id === activeSchool.lastSubjectId,
-          ) ??
-          activeSchool.subjects[0];
-        const activeAgentMode: AgentMode = "orchestrator";
-        this.emit({
-          ...this.state,
-          schools,
-          activeSchoolId: activeSchool.id,
-          activeSubjectId: activeSubject.id,
-          activeAgentMode,
-          syncStatus: "synced",
-        });
-        return true;
-      }
-      this.emit({ ...this.state, syncStatus: "idle" });
-      return false;
+      const bySchool = new Map(schoolsDoc.items.map((sc) => [sc.id, sc]));
+      const schools = groupsDoc.items.flatMap((group) => {
+        const school = bySchool.get(group.school_id);
+        return school ? [toSpace(group, school)] : [];
+      });
+      const active = schools.find((sc) => sc.id === selection.group_id) ?? schools[0];
+      const subject =
+        active?.subjects.find((sub) => sub.id === selection.subject_id) ?? active?.subjects[0];
+      if (active && subject) active.lastSubjectId = subject.id;
+      this.emit({
+        ...this.state,
+        schools,
+        activeSchoolId: active?.id ?? "",
+        activeSubjectId: subject?.id ?? "",
+        activeAgentMode: "orchestrator",
+        syncStatus: "synced",
+      });
+      return true;
     } catch {
-      if (!this.closed) {
-        this.emit({ ...this.state, syncStatus: "idle" });
-      }
+      if (!this.closed) this.emit({ ...this.state, syncStatus: "error" });
       return false;
     }
   }
 
+  hasGroups(): boolean {
+    return this.state.schools.length > 0;
+  }
+
   getActiveSchool(): SchoolSpace {
-    return (
-      this.state.schools.find((sc) => sc.id === this.state.activeSchoolId) ??
-      this.state.schools[0]
-    );
+    return this.state.schools.find((sc) => sc.id === this.state.activeSchoolId) ?? this.state.schools[0] ?? NO_SPACE;
   }
 
   getActiveSubject(): SubjectSpace {
     const school = this.getActiveSchool();
-    return (
-      school.subjects.find((sub) => sub.id === this.state.activeSubjectId) ??
-      school.subjects[0]
-    );
+    return school.subjects.find((sub) => sub.id === this.state.activeSubjectId) ?? school.subjects[0] ?? NO_SUBJECT;
   }
 
+  /** Clave canónica de 0020; vacía mientras la cuenta no tenga grupos. */
   getActiveChannelKey(): string {
     const school = this.getActiveSchool();
-    if (this.state.activeAgentMode === "orchestrator") {
+    if (!school.id) return "";
+    const subject = this.getActiveSubject();
+    if (this.state.activeAgentMode === "orchestrator" || !subject.id) {
       return `orchestrator:${school.id}`;
     }
-    const subject = this.getActiveSubject();
     return `subject:${school.id}:${subject.id}`;
+  }
+
+  private targetSubject(school: SchoolSpace): string {
+    return school.subjects.some((sub) => sub.id === school.lastSubjectId)
+      ? school.lastSubjectId
+      : (school.subjects[0]?.id ?? "");
   }
 
   switchSchool(schoolId: string): boolean {
     if (this.closed) return false;
     const school = this.state.schools.find((sc) => sc.id === schoolId);
-    if (!school || school.subjects.length === 0) return false;
-    const targetSubjectId = school.subjects.some(
-      (sub) => sub.id === school.lastSubjectId,
-    )
-      ? school.lastSubjectId
-      : school.subjects[0].id;
+    if (!school) return false;
     this.emit({
       ...this.state,
       activeSchoolId: school.id,
-      activeSubjectId: targetSubjectId,
+      activeSubjectId: this.targetSubject(school),
     });
-    this.persistCurrent();
+    this.persistSelection();
     return true;
   }
 
@@ -292,18 +274,13 @@ export class SchoolContextStore {
     if (this.closed) return false;
     const school = this.state.schools.find((sc) => sc.id === schoolId);
     if (!school) return false;
-    const targetSubjectId = school.subjects.some(
-      (sub) => sub.id === school.lastSubjectId,
-    )
-      ? school.lastSubjectId
-      : school.subjects[0].id;
     this.emit({
       ...this.state,
       activeSchoolId: school.id,
-      activeSubjectId: targetSubjectId,
+      activeSubjectId: this.targetSubject(school),
       activeAgentMode: "orchestrator",
     });
-    this.persistCurrent();
+    this.persistSelection();
     return true;
   }
 
@@ -323,8 +300,15 @@ export class SchoolContextStore {
       activeSubjectId: subjectId,
       activeAgentMode: "subject",
     });
-    this.persistCurrent();
+    this.persistSelection();
     return true;
+  }
+
+  private patchSpace(id: string, patch: (sc: SchoolSpace) => SchoolSpace) {
+    this.emit({
+      ...this.state,
+      schools: this.state.schools.map((sc) => (sc.id === id ? patch(sc) : sc)),
+    });
   }
 
   addSubject(schoolId: string, rawName: string): SubjectSpace | null {
@@ -340,67 +324,112 @@ export class SchoolContextStore {
       this.selectSubject(schoolId, existing.id);
       return existing;
     }
-    const created: SubjectSpace = {
-      id: `${schoolId}-sub-${Date.now().toString(36)}-${++this.counter}`,
-      name,
-    };
-    const schools = this.state.schools.map((sc) =>
-      sc.id === schoolId
-        ? {
-            ...sc,
-            lastSubjectId: created.id,
-            subjects: [...sc.subjects, created],
-          }
-        : sc,
-    );
+    // El UUID del cliente es el Idempotency-Key y el ID que guarda el servidor.
+    const created: SubjectSpace = { id: crypto.randomUUID(), name };
+    this.patchSpace(schoolId, (sc) => ({
+      ...sc,
+      lastSubjectId: created.id,
+      subjects: [...sc.subjects, created],
+    }));
     this.emit({
       ...this.state,
-      schools,
       activeSchoolId: schoolId,
       activeSubjectId: created.id,
       activeAgentMode: "subject",
     });
-    this.persistCurrent();
+    const saved = this.send(`groups/${schoolId}/subjects`, "POST", { name }, created.id);
+    if (saved) {
+      void saved.then(
+        () => this.persistSelection(),
+        () => {
+          if (this.closed) return;
+          this.patchSpace(schoolId, (sc) => ({
+            ...sc,
+            subjects: sc.subjects.filter((sub) => sub.id !== created.id),
+            lastSubjectId: sc.subjects.find((sub) => sub.id !== created.id)?.id ?? "",
+          }));
+          if (this.state.activeSubjectId === created.id) {
+            this.emit({ ...this.state, activeSubjectId: this.targetSubject(this.getActiveSchool()), activeAgentMode: "orchestrator" });
+          }
+        },
+      );
+    }
     return created;
   }
 
+  /**
+   * Alta de escuela y grupo desde «Escuelas y grupos». Las materias iniciales son
+   * las que ya ofrecía este formulario; la docente puede renombrarlas o quitarlas.
+   */
   addSchool(input: {
     shortName: string;
     grade: string;
     shift?: string;
+    subjects?: string[];
   }): SchoolSpace | null {
     if (this.closed) return null;
-    const shortName = input.shortName.trim().slice(0, 60);
-    const grade = input.grade.trim().slice(0, 24) || "4.º A";
-    const shift = input.shift?.trim().slice(0, 24) || "Matutino";
-    if (!shortName) return null;
-    const id = `school-${Date.now().toString(36)}-${++this.counter}`;
-    const matId = `${id}-mat`;
-    const espId = `${id}-esp`;
-    const color =
-      SCHOOL_PALETTE[this.state.schools.length % SCHOOL_PALETTE.length];
+    const shortName = input.shortName.trim().slice(0, 120);
+    const grade = input.grade.trim().slice(0, 40);
+    const shift = input.shift?.trim().slice(0, 40) || "Matutino";
+    if (!shortName || !grade) return null;
+    const subjectNames = input.subjects ?? ["Matemáticas", "Español"];
+    const schoolId = crypto.randomUUID();
+    const groupId = crypto.randomUUID();
+    const remote = Boolean(this.api && this.persistEnabled);
     const created: SchoolSpace = {
-      id,
+      id: groupId,
+      schoolId,
       shortName,
       grade,
       gradeLong: expandGradeLong(grade),
       shift,
-      color,
+      color: "#964e3b",
       initials: deriveInitials(shortName),
-      lastSubjectId: matId,
-      subjects: [
-        { id: matId, name: "Matemáticas" },
-        { id: espId, name: "Español" },
-      ],
+      lastSubjectId: "",
+      // Con API, las materias llegan con los UUID que asigna el servidor.
+      subjects: remote ? [] : subjectNames.map((name) => ({ id: crypto.randomUUID(), name })),
     };
+    created.lastSubjectId = created.subjects[0]?.id ?? "";
     this.emit({
       ...this.state,
       schools: [...this.state.schools, created],
       activeSchoolId: created.id,
-      activeSubjectId: matId,
+      activeSubjectId: created.lastSubjectId,
       activeAgentMode: "orchestrator",
     });
-    this.persistCurrent();
+    const savedSchool = this.send("schools", "POST", { name: shortName, shift }, schoolId);
+    if (savedSchool) {
+      void savedSchool
+        .then((school) => {
+          this.patchSpace(groupId, (sc) => ({ ...sc, color: (school as SchoolDoc).color }));
+          return this.send("groups", "POST", { school_id: schoolId, grade, subjects: subjectNames }, groupId);
+        })
+        .then((group) => {
+          if (this.closed || !group) return;
+          const doc = group as GroupDoc;
+          this.patchSpace(groupId, (sc) => {
+            const subjects = doc.subjects.map((sub) => ({ id: sub.id, name: sub.name }));
+            return { ...sc, subjects, lastSubjectId: subjects[0]?.id ?? "" };
+          });
+          if (this.state.activeSchoolId === groupId) {
+            this.emit({ ...this.state, activeSubjectId: this.getActiveSchool().lastSubjectId });
+            this.persistSelection();
+          }
+        })
+        .catch(() => {
+          if (this.closed) return;
+          // Sin grupo guardado no se muestra: la docente puede reintentar el alta.
+          const schools = this.state.schools.filter((sc) => sc.id !== groupId);
+          const fallback = schools[0];
+          this.emit({
+            ...this.state,
+            schools,
+            activeSchoolId: this.state.activeSchoolId === groupId ? (fallback?.id ?? "") : this.state.activeSchoolId,
+            activeSubjectId: this.state.activeSchoolId === groupId ? (fallback?.lastSubjectId ?? "") : this.state.activeSubjectId,
+            syncStatus: "error",
+          });
+        });
+    }
     return created;
   }
 
@@ -412,7 +441,6 @@ export class SchoolContextStore {
   close() {
     this.closed = true;
     this.persistEnabled = false;
-    this.saveVersion += 1;
     this.state = freshSnapshot();
     for (const listener of this.listeners) listener();
     this.listeners.clear();

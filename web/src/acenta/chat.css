@@ -197,6 +197,16 @@
   overflow-wrap: anywhere;
 }
 
+.chat-onboarding {
+  margin: 14px auto 0;
+  padding-left: 1.3em;
+  max-width: 34rem;
+  text-align: left;
+  color: var(--ac-ink-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
 .agent-orchestrator-link {
   display: inline-flex;
   align-items: center;

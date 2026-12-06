@@ -3,7 +3,7 @@
 import json
 import re
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -77,7 +77,9 @@ def add_scope(db):
     return actor, scope
 
 
-def add_channel(db, actor, scope, key, school, subject=None, *, turns=0, **names):
+def add_channel(
+    db, actor, scope, key, school, subject=None, *, turns=0, delegated=None, **names
+):
     channel = uuid4()
     instant = datetime.now(UTC) - timedelta(minutes=len(key))
     db.execute(
@@ -108,9 +110,10 @@ def add_channel(db, actor, scope, key, school, subject=None, *, turns=0, **names
         db.execute(
             text("""
             INSERT INTO agent_chat_turn(id, channel_id, scope_id, actor_id,
-                operation_id, number, user_text, assistant_text, state, created_at)
+                operation_id, number, user_text, assistant_text, state,
+                delegated_subject_id, created_at)
             VALUES (:id, :channel, :scope, :actor, :op, :n, 'pregunta', 'respuesta',
-                'succeeded', :at)
+                'succeeded', :delegated, :at)
         """),
             {
                 "id": uuid4(),
@@ -119,6 +122,7 @@ def add_channel(db, actor, scope, key, school, subject=None, *, turns=0, **names
                 "actor": actor,
                 "op": uuid4(),
                 "n": number,
+                "delegated": delegated,
                 "at": instant,
             },
         )
@@ -656,3 +660,120 @@ def test_map_rejects_duplicate_school_level_entry(migrated_database):
            VALUES (:s, 'a', :g)""",
         {"s": scope, "g": group},
     )
+
+
+# ------------------------------------------------- continuidad con la API
+
+
+def test_conversation_before_0020_is_found_through_new_api(empty_database):
+    """Una conversación creada con claves de texto sigue en el mismo canal tras 0020."""
+    from sqlalchemy.orm import Session
+
+    from aulalista_api.agent_chat import AgentChatService, AgentTurnRequest
+    from aulalista_api.curriculum import resolve_curricular_context_text
+    from aulalista_api.openai_agent_chat import FakeAgentChatProvider
+    from aulalista_api.school_groups import SchoolGroupsService
+
+    command.upgrade(config(), BEFORE)
+    with empty_database.begin() as db:
+        actor, scope = add_scope(db)
+        db.execute(
+            text(
+                "INSERT INTO teacher_school_spaces(scope_id, payload) VALUES (:s, :p)"
+            ),
+            {"s": scope, "p": json.dumps(PAYLOAD)},
+        )
+        add_channel(
+            db,
+            actor,
+            scope,
+            "orchestrator:benito",
+            "benito",
+            turns=2,
+            delegated="benito-mat",
+            school_name="Benito Juárez",
+        )
+        add_channel(
+            db,
+            actor,
+            scope,
+            "subject:benito:benito-mat",
+            "benito",
+            "benito-mat",
+            turns=3,
+            school_name="Benito Juárez",
+            subject_name="Matemáticas",
+        )
+        # Un ID delegado sin correspondencia se conserva tal cual.
+        add_channel(
+            db,
+            actor,
+            scope,
+            "orchestrator:school-lx1-3",
+            "school-lx1-3",
+            turns=1,
+            delegated="desconocida",
+            school_name="Emiliano Zapata",
+        )
+        add_profile(db, scope, "benito", "benito-mat", "4.º A")
+        before = snapshot(db)
+    command.upgrade(config(), AFTER)
+
+    groups = SchoolGroupsService(empty_database).list_groups(actor, scope)["items"]
+    schools = {
+        s["id"]: s["name"]
+        for s in SchoolGroupsService(empty_database).list_schools(actor, scope)["items"]
+    }
+    benito = next(g for g in groups if schools[g["school_id"]] == "Benito Juárez")
+    group_id = benito["id"]
+    math = next(s["id"] for s in benito["subjects"] if s["name"] == "Matemáticas")
+
+    chat = AgentChatService(empty_database, provider=FakeAgentChatProvider())
+    orchestrator = chat.get_channel(actor, scope, f"orchestrator:{group_id}")
+    assert [t["number"] for t in orchestrator["turns"]] == [1, 2]
+    # La materia delegada ya es el UUID que la interfaz reconoce.
+    assert {t["delegated_subject_id"] for t in orchestrator["turns"]} == {math}
+    subject = chat.get_channel(actor, scope, f"subject:{group_id}:{math}")
+    assert len(subject["turns"]) == 3
+    assert subject["channel"]["context_notes"] == "notas"
+    listed = chat.list_channels(actor, scope, group_id=group_id)["items"]
+    assert len(listed) == 2
+
+    # La conversación continúa en el mismo canal: no se crea uno nuevo.
+    reply = chat.send_turn(
+        actor,
+        scope,
+        f"subject:{group_id}:{math}",
+        uuid4(),
+        AgentTurnRequest(
+            text="Sigamos",
+            expected_version=3,
+            agent_kind="subject",
+            group_id=group_id,
+            subject_id=math,
+        ),
+    )
+    assert reply["turn"]["number"] == 4
+    assert reply["channel"]["id"] == subject["channel"]["id"]
+    with Session(empty_database) as db:
+        assert "nota" in resolve_curricular_context_text(
+            db, scope, UUID(group_id), UUID(math)
+        )
+        assert (
+            db.execute(text("SELECT count(*) FROM agent_chat_channel")).scalar_one()
+            == 3
+        )
+        kept = db.execute(
+            text("""SELECT delegated_subject_id FROM agent_chat_turn t
+                JOIN agent_chat_channel c ON c.id = t.channel_id
+                WHERE c.school_id = 'school-lx1-3'""")
+        ).scalar_one()
+        assert kept == "desconocida"
+        # Sólo se comparan los turnos anteriores a 0020.
+        db.execute(text("DELETE FROM agent_chat_turn WHERE user_text = 'Sigamos'"))
+        db.commit()
+
+    # El downgrade devuelve los IDs delegados de texto exactos.
+    command.downgrade(config(), BEFORE)
+    with empty_database.connect() as db:
+        assert snapshot(db)["agent_chat_turn"] == before["agent_chat_turn"]

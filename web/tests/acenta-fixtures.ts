@@ -13,6 +13,7 @@ import {
 } from "../src/acenta/contracts";
 import golden from "./acenta-contract-examples.json" with { type: "json" };
 import type { Transport } from "../src/acenta/api";
+import { exampleSchoolRoute } from "./school-fixtures";
 export const session = {
   actorId: "10000000-0000-4000-8000-000000000001",
   scopeId: "20000000-0000-4000-8000-000000000002",
@@ -141,6 +142,8 @@ export class FixtureServer {
     const { path, method, key } = c;
     const body = c.body && path !== "sources" ? JSON.parse(c.body) : null;
     const missing = () => json({ detail: "not_found" }, 404);
+    const schoolRoute = exampleSchoolRoute(path, method, body);
+    if (schoolRoute) return json(schoolRoute.body, schoolRoute.status);
     if (path === "sources" && method === "POST") {
       if (c.body !== waterSource)
         return json({ detail: "unsupported_fixture" }, 422);
