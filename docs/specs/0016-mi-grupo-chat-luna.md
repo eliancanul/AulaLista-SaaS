@@ -1,0 +1,195 @@
+# 0016 · «Mi grupo» conversacional con Luna
+
+Estado: contrato de producto y UX listo para dividir en issues. No hay código todavía.
+Mockups: [componentes en el chat](mockups/rediseno-acenta/barro/chat/) (14 pantallas) y [pantallas «Barro»](mockups/rediseno-acenta/barro/oscuro/). Todos los datos son ficticios.
+Lenguaje visual: [0017](0017-rediseno-barro.md). Prototipo base: PR #148 (`proto/mi-grupo`).
+
+## Idea
+
+La docente le pide todo a Luna en el chat, incluida la configuración. Luna responde con la herramienta que hace falta, dentro de la conversación:
+
+- lista de asistencia;
+- anexos del día;
+- importación de planeación;
+- calificación con instrumento;
+- ficha de grupo;
+- informe de rezago;
+- consultas;
+- cambios de ajustes.
+
+Cada herramienta aparece como una tarjeta que muestra qué entendió Luna, se guarda sola y se corrige de un toque.
+
+## Decisiones
+
+### 2026-12-05
+
+1. **Luna simulada en el prototipo.**
+   - Reconoce frases por reglas, como «faltaron…» o «el anexo 10 no lo hicieron…», sin llamar a ningún modelo.
+   - El modelo real llegará cuando se levante la pausa de IA por costo.
+2. **Los instrumentos siguen el formato de las planeaciones de la docente.** Esto reemplaza la rúbrica de 3 niveles del handoff.
+   - **Rúbrica de 4 niveles:** Muy bien 4, Bien 3, Regular 2 e Insuficiente 1. Los criterios son libres y van por producto.
+   - **Lista de cotejo:** Sí 1 y No 0.
+   - **Escala valorativa:** Siempre, Casi siempre, Algunas veces y Requiere apoyo.
+   - Cada instrumento se liga a su proyecto y a su campo formativo.
+3. **Datos del alumno para la ficha de grupo de zona.**
+   - Sexo.
+   - Si es repetidor.
+   - Si recibe apoyo de USAER o tiene BAP. Es un dato sensible.
+   - Si escribe su nombre correctamente.
+   - Nivel de escritura, de presilábico a alfabético convencional.
+   - Puntajes SISAT de lectura, producción de textos, cálculo mental y expresión oral.
+4. **El menú lateral conserva Bitácora, Evaluar y Entrega del mes.** Las tarjetas del chat abren esas mismas vistas.
+
+### 2026-12-06
+
+5. **Lo que registra Luna se guarda solo y se puede deshacer.**
+   - Aplica [ADR 0002](../adr/0002-ux-interpretacion-automatica.md): no hay borradores ni botón «Guardar» en asistencia, anexos, instrumentos ni planeación importada.
+   - La tarjeta aparece guardada, con la hora y «Deshacer».
+   - Solo los ajustes piden confirmar; su contrato está abajo.
+6. **Sin conexión, las marcas esperan solo en memoria.**
+   - Se respeta [0015](0015-workspace-navigation.md): nada privado va a URL, history ni almacenamiento del navegador.
+   - Si la docente cierra la pestaña antes de que vuelva la red, lo pendiente se pierde, y la tarjeta lo advierte.
+7. **La calificación la pone la docente.**
+   - Los niveles 1–4 de la rúbrica no se convierten a la escala 5–10.
+   - La ficha de zona muestra el promedio de niveles solo como apoyo.
+   - La calificación por campo formativo y trimestre la escribe la docente.
+
+## Contrato de la tarjeta
+
+Mockup: [00 · anatomía y estados](mockups/rediseno-acenta/barro/chat/00-anatomia-y-estados.png).
+
+### Anatomía
+
+1. **Encabezado.** Herramienta, grupo, fecha y estado («Guardado · 8:14», «Pendiente de enviar», «Solo consulta» o «Confirmar»).
+2. **Cuerpo.** Solo las excepciones que dijo la docente. El resto se resume en una línea que se puede abrir, como «y 27 presentes».
+3. **Señales.** Lo que conviene atender aparece junto al nombre, como «3.ª falta en diciembre», y no en otro mensaje.
+4. **Pie.** Contiene «Deshacer» y «Abrir en …», la acción secundaria que abre la vista completa.
+
+### Estados
+
+| Estado | Cuándo | Qué ve la docente |
+|---|---|---|
+| Guardado | Luna registró algo | Hora y «Deshacer» durante 8 s. Después la tarjeta se encoge a una línea. |
+| Corregido | Una corrección por chat | El valor anterior tachado, el nuevo y «Deshacer». |
+| Reemplazado | Una tarjeta anterior quedó corregida | Atenuada, con la etiqueta «Versión anterior · ver abajo». |
+| Pendiente de enviar | Falla la red | Las marcas siguen en la tarjeta, hay reintento automático y «Reintentar ahora». Aviso de no cerrar la pestaña. |
+| Confirmar | Cambio de ajustes | Valor anterior → nuevo, «Cancelar» y «Aplicar cambios». Nada cambia sin ese toque. |
+| Solo consulta | Una pregunta | Sin acción de guardar. Muestra la fuente de cada dato. |
+
+### Reglas
+
+- **Correcciones por chat.** Una frase como «Paula sí lo entregó» cambia solo ese dato, en la misma herramienta y día. La versión anterior se conserva según el versionado de [0001](0001-fundacion.md).
+- **Deshacer.** Revierte exactamente el último cambio de esa tarjeta. Pasados 8 s, la corrección se pide por chat o en la vista completa.
+- **Ambigüedad.** Si un nombre coincide con varios alumnos, Luna hace una sola pregunta con opciones numeradas y no cambia nada hasta que la docente elige. En los datos ficticios, «Sofía» coincide con N.º 3 y N.º 19.
+- **Límites.** Si Luna no sabe hacer algo, lo dice y ofrece las herramientas que sí tiene. Nunca simula una acción que no hizo.
+- **Envíos fuera de Acenta.** Luna no envía nada fuera de Acenta (mensajes a familias, WhatsApp o correo, salvo la impresora configurada).
+- **Vista completa.** «Abrir en …» muestra la vista al lado del chat, con el mismo estado. El chat y el compositor siguen montados, como pide 0015.
+
+## Herramientas
+
+| Herramienta | Entrada típica | Comportamiento | Mockup |
+|---|---|---|---|
+| Asistencia | «Hoy faltaron Mateo, Ximena y Camila» | Registra las faltas dichas; los demás quedan presentes. Estados: Asistió, Faltó y Retardo. | chat/01, 02, 10, 13 |
+| Anexos del día | «El anexo 10 no lo hicieron Diego y Paula» | Toma los anexos del cronograma. Los demás quedan como «cumplió» y quienes faltaron no cuentan. Ofrece seguir con el siguiente anexo. | chat/03, 04 |
+| Rúbrica | «Califica el periódico mural» | Un alumno a la vez, con las teclas 1–4. Cada nivel se guarda al elegirlo. Quienes faltaron quedan para después. | chat/05 |
+| Lista de cotejo | «Todo en sí, menos lo que te dicté» | Marca «Sí» por defecto solo si la docente lo pide. Las casillas se cambian de un toque. | chat/06 |
+| Escala valorativa | «Trabajo en equipo de la rampa» | Funciona igual que la rúbrica, con los 4 grados de la escala. | Sin mockup propio |
+| Consulta | «¿Quién lleva más faltas?» | Tarjeta de solo lectura con la fuente y el umbral de 80 %. Ofrece acciones de seguimiento como sugerencias. | chat/07 |
+| Ajustes | «2 copias, a las 7» | Muestra cada valor anterior y el nuevo, y pide confirmar. Se aplica desde la siguiente impresión programada. | chat/08 |
+| Importar planeación | Adjuntar PDF | Se guarda automáticamente en el ciclo, como pide ADR 0002, y queda editable. Como máximo una aclaración. | oscuro/15 |
+| Ficha de grupo | «Arma la ficha de grupo» | Llena lo que ya está en la bitácora y pide en la misma tarjeta lo que falta. | oscuro/14 |
+| Informe de rezago | «Informe de rezago de diciembre» | Narrativa con la fuente de cada dato. Lo desconocido queda marcado para que lo escriba la docente. | oscuro/16 |
+
+### Entrada
+
+- **Autocompletar nombres** ([chat/11](mockups/rediseno-acenta/barro/chat/11-autocompletar-nombres.png)).
+  - Al escribir, el compositor sugiere alumnos del grupo y Tab inserta el elegido.
+  - Los nombres que Luna reconoce quedan subrayados en el mensaje enviado.
+  - Un nombre ambiguo se marca en ocre.
+- **Botón +** ([chat/12](mockups/rediseno-acenta/barro/chat/12-menu-de-herramientas.png)). Abre la misma tarjeta que Luna mostraría, sin escribir nada. Las herramientas van agrupadas en Registrar hoy, Evaluar y Documentos.
+- **Celular** ([chat/13](mockups/rediseno-acenta/barro/chat/13-celular.png)).
+  - En el chat, la tarjeta es compacta: muestra solo a quienes faltaron.
+  - «Revisar» la abre como hoja con controles de al menos 44 px.
+
+## Luna simulada: frases mínimas
+
+Las reglas reconocen, sin distinguir mayúsculas ni acentos:
+
+- «faltaron / no vinieron / no vino {nombres}»;
+- «{nombre} llegó tarde»;
+- «{nombre} sí vino»;
+- «el anexo {n} no lo hicieron {nombres}»;
+- «{nombre} sí lo entregó»;
+- «califica {producto}»;
+- «lista de cotejo de {producto}»;
+- «¿quién lleva más faltas?»;
+- «{n} copias» y «a las {hora}»;
+- «arma la ficha de grupo»;
+- «informe de rezago».
+
+Los nombres se resuelven solo contra la lista del grupo activo: nombre de pila, apellido o número de lista. Cualquier otra frase recibe la respuesta de límites.
+
+## Requisitos tomados de los archivos de la docente
+
+Solo se toma la estructura. Ningún nombre ni dato real entra al repositorio.
+
+- **Planeación**
+  - El cronograma asigna anexos numerados a cada día. Luna debe saber qué anexos tocan hoy.
+  - Los días de repaso no tienen anexos nuevos.
+  - Cada proyecto tiene su producto final y sus instrumentos.
+- **Ficha de grupo**
+  - Totales por sexo, repetidores y USAER/BAP.
+  - Conteos por rangos de SISAT, libretas, asistencia (<60 %, 60–80 %, >80 %), conducta y nivel de escritura.
+  - Calificaciones por campo formativo y trimestre, en rangos 5–6, 7–8 y 9–10. Las escribe la docente (decisión 7).
+  - Alumnos en riesgo, con el apoyo que necesitan.
+  - Fortalezas, áreas de oportunidad y acciones por dimensión: aprendizaje, contexto y enseñanza.
+  - Se llena en tres momentos que se analizan en CTE: octubre–noviembre, abril–mayo y junio.
+- **Informe de rezago**
+  - Es una narrativa que agrupa a los alumnos según dónde está el rezago: lectura, escritura, matemáticas y socioemocional.
+  - Incluye factores familiares y acciones de intervención.
+  - Cada dato indica de dónde salió.
+
+## Privacidad y accesibilidad
+
+- USAER/BAP y los diagnósticos los ve solo la cuenta propietaria. No aparecen en tarjetas de consulta ni en documentos, salvo que la docente los agregue.
+- Antes de guardar USAER/BAP fuera de memoria hay que definir su resguardo: quién lo ve, cómo se conserva y si exige consentimiento.
+- Accesibilidad:
+  - Cada tarjeta nueva se anuncia con `aria-live="polite"`.
+  - Teclas: ↵ ejecuta la acción principal, 1–4 eligen el nivel, Esc cierra la vista completa y Tab acepta el autocompletado.
+  - Con movimiento reducido, las tarjetas aparecen con un fundido en vez de un resorte.
+
+## Fuera de alcance
+
+- Modelo de lenguaje real.
+- Envío a familias o a otros servicios.
+- Conversión automática de niveles a calificación.
+- Persistencia sin conexión fuera de la pestaña.
+- Documentos reales de docentes.
+- Varios grupos en una misma conversación.
+
+## Pendientes
+
+- Resguardo de USAER/BAP: quién lo ve, retención y consentimiento.
+- Validar con docentes:
+  - si «Retardo» cuenta como asistencia;
+  - si las faltas justificadas necesitan su propio estado;
+  - si la ventana de 8 s para «Deshacer» es suficiente.
+
+## Verificación
+
+- **Reglas de Luna simulada:** pruebas unitarias.
+  - Cada frase mínima.
+  - Nombres ambiguos.
+  - Número de lista.
+  - Acentos.
+  - Frases fuera de regla.
+- **Tarjeta base:** pruebas de componente.
+  - Los seis estados.
+  - «Deshacer» revierte exactamente un cambio.
+  - Una corrección atenúa la tarjeta anterior.
+  - Los ajustes no cambian nada sin «Aplicar cambios».
+- **Sin conexión:** prueba de navegador.
+  - Las marcas quedan en memoria y se reintentan.
+  - Nada se escribe en `localStorage`, `sessionStorage`, URL ni history.
+- **Persistencia:** PostgreSQL real verifica la versión anterior tras una corrección y la reversión de «Deshacer».
+- **Comprobación humana:** recorrido con datos ficticios en escritorio y en celular de 390 px.
