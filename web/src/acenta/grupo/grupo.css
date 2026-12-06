@@ -46,7 +46,6 @@
 .gp-root .gp-col { flex: 1; min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 12px; }
 .gp-root .gp-aside { width: 320px; max-width: 100%; flex: none; display: flex; flex-direction: column; gap: 12px; }
 .gp-root .gp-cols.is-report .gp-report-data { width: 320px; flex: none; }
-.gp-root .gp-cols.is-delivery .gp-preview { width: 420px; max-width: 100%; flex: none; position: sticky; top: 72px; }
 .gp-root .gp-flex { flex: 1; }
 .gp-root .gp-card {
   max-width: 100%;
@@ -350,30 +349,6 @@
 }
 
 /* ---------- entrega ---------- */
-.gp-root .gp-sections { list-style: none; margin: 0; padding: 0; }
-.gp-root .gp-sections > li { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-top: 1px solid var(--line); }
-.gp-root .gp-sections > li:first-child { border-top: 0; }
-.gp-root .gp-sections > li.is-on { background: var(--hover); }
-.gp-root .gp-section-text { flex: 1; min-width: 0; }
-.gp-root .gp-section-text h2 { margin: 0; font-size: 14.5px; color: var(--ink); }
-.gp-root .gp-section-text p { margin: 4px 0 0; }
-.gp-root .gp-section-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.gp-root .gp-section-actions .gp-tag { margin: 0; }
-.gp-root .gp-num {
-  display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-pill);
-  border: 1px solid var(--line-2); background: var(--sunken); font-weight: 600; font-size: 13px; color: var(--ink);
-}
-.gp-root .gp-num.is-complete { background: var(--sage-bg); border-color: var(--ac-sage-border); color: var(--sage); }
-.gp-root .gp-num.is-partial { background: var(--ochre-bg); border-color: var(--ac-ochre-border); color: var(--ochre); }
-.gp-root .gp-attachments { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.gp-root .gp-attachments a { color: var(--clay); }
-.gp-root .gp-sheet {
-  background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--sh-md);
-  border-radius: 14px; padding: 18px; max-height: calc(100dvh - 160px); overflow: auto; font-size: 12px;
-}
-.gp-root .gp-sheet .gp-table { font-size: 12px; }
-.gp-root .gp-sheet .gp-table td,
-.gp-root .gp-sheet .gp-table th { padding: 4px 7px; }
 .gp-root .gp-doc-head p { margin: 0; color: var(--ink-3); }
 .gp-root .gp-doc-head h2 { margin: 4px 0 10px; font: 400 18px/1.2 var(--serif); color: var(--ink); }
 .gp-root .gp-doc-block h3 { font-size: 13px; margin: 14px 0 6px; color: var(--ink); }
@@ -394,8 +369,7 @@
   .gp-root .gp-cols { flex-direction: column; align-items: stretch; }
   .gp-root .gp-col { width: 100%; }
   .gp-root .gp-aside,
-  .gp-root .gp-cols.is-report .gp-report-data,
-  .gp-root .gp-cols.is-delivery .gp-preview { width: 100%; position: static; }
+  .gp-root .gp-cols.is-report .gp-report-data { width: 100%; position: static; }
   .gp-root .gp-bounds-grid,
   .gp-root .gp-form-grid,
   .gp-root .gp-title-edit-row { grid-template-columns: 1fr; }
@@ -410,5 +384,4 @@
   .gp-root .gp-fields { grid-template-columns: 1fr; }
   .gp-root .gp-cal-day { min-height: 48px; padding: 4px; font-size: 12px; }
   .gp-root .gp-cal-day small { display: none; }
-  .gp-root .gp-sections > li { flex-direction: column; }
 }

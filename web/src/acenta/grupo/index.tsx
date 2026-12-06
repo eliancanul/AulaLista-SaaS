@@ -33,7 +33,7 @@ export function GroupWorkspaceView({
         ) : view === "evaluar" ? (
           <EvaluarView />
         ) : (
-          <DeliveryView />
+          <DeliveryView topbarSlot={topbarSlot} />
         )}
       </div>
     </GroupContext.Provider>
