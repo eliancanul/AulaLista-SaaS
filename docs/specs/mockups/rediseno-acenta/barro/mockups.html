@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Acenta · rediseño «Barro»</title>
+<link rel="stylesheet" href="barro.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.3 3.9 7.6 8.2 8.2-4.3.6-7.6 3.9-8.2 8.2-.6-4.3-3.9-7.6-8.2-8.2 4.3-.6 7.6-3.9 8.2-8.2Z"/></symbol>
+  <symbol id="notebook" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M9 3v18M3 7h4M3 12h4M3 17h4"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.7c1.8.7 3 2.5 3.5 5.3"/></symbol>
+  <symbol id="check-square" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="printer" viewBox="0 0 24 24"><path d="M7 8V3.5h10V8M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="6.5" rx="1"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="updown" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M4.5 15v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4M12 17v.01"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+  <symbol id="logout" viewBox="0 0 24 24"><path d="M10 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="m6 6 3.5 3.5M18 6l-3.5 3.5M6 18l3.5-3.5M18 18l-3.5-3.5"/></symbol>
+  <symbol id="sidebar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="4"/><path d="M9.5 4.5v15"/></symbol>
+</svg>
+
+<template id="side">
+<aside class="side">
+  <div class="brand"><img class="sym" src="brand-symbol.svg" alt=""><img class="wm" src="brand-wordmark.svg" alt="Acenta"></div>
+  <div class="school"><span class="av">4A</span><span><b>Primaria Ejemplo</b><small>4.º A · 30 alumnos</small></span><svg class="i"><use href="#updown"/></svg></div>
+  <a class="nav" data-k="luna"><svg class="i"><use href="#sparkle"/></svg>Luna</a>
+  <div class="navh">Mi grupo</div>
+  <a class="nav" data-k="bitacora"><svg class="i"><use href="#notebook"/></svg>Bitácora<span class="alert"></span></a>
+  <a class="nav" data-k="alumnos"><svg class="i"><use href="#users"/></svg>Alumnos</a>
+  <a class="nav" data-k="evaluar"><svg class="i"><use href="#check-square"/></svg>Evaluar</a>
+  <a class="nav" data-k="entrega"><svg class="i"><use href="#cal"/></svg>Entrega del mes</a>
+  <div class="navh">Material</div>
+  <a class="nav" data-k="planeacion"><svg class="i"><use href="#layers"/></svg>Planeación</a>
+  <a class="nav" data-k="documentos"><svg class="i"><use href="#folder"/></svg>Documentos</a>
+  <a class="nav" data-k="impresora"><svg class="i"><use href="#printer"/></svg>Impresora</a>
+  <div class="navh">Recientes</div>
+  <div class="hist" data-k="h1">Asistencia del jueves 3</div>
+  <div class="hist" data-k="h2">Rúbrica del periódico mural</div>
+  <div class="hist" data-k="h3">Ficha de grupo · 1.er momento</div>
+  <div class="me-foot"><span class="pic">DE</span><span><b>Docente Ejemplo</b><small>Plan gratuito</small></span><svg class="i"><use href="#settings"/></svg></div>
+</aside>
+</template>
+
+<!-- 00 · Sistema -->
+<section class="screen" id="s00" style="flex-direction:column;padding:44px 56px;gap:28px">
+  <div style="display:flex;align-items:flex-end;gap:28px">
+    <div><div class="cap">Acenta · lenguaje visual</div><div class="serif" style="font-size:72px;line-height:1;margin-top:10px">Barro</div></div>
+    <p class="muted" style="max-width:600px;font-size:15.5px;line-height:1.5;padding-bottom:8px;letter-spacing:-.012em">La misma Acenta, más ligera. Papel cálido, barro mate para actuar y la serif para los títulos. El cristal se usa solo en lo que flota: menú, barra, composer y hojas. Lo que se lee va sobre superficies sólidas.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:300px 1fr 1fr;gap:36px;flex:1;min-height:0">
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="cap">Color</div><div id="swatches" style="display:flex;flex-direction:column;gap:9px"></div></div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="cap">Tipografía · Instrument Serif e Inter óptica</div>
+      <div class="serif" style="font-size:46px;line-height:1.02">¿Qué pasó hoy en 4.º A?</div>
+      <div class="serif" style="font-size:30px">Entrega de noviembre</div>
+      <div style="font-size:17px;font-weight:600;letter-spacing:-.018em;color:var(--ink)">Anexo 10 · Partes de la planta</div>
+      <div style="font-size:15px;line-height:1.55;letter-spacing:-.012em;color:var(--ink-2);max-width:460px">Marqué 3 faltas. Los demás quedan como presentes; toca un nombre para cambiarlo.</div>
+      <div style="font-size:12px;letter-spacing:.01em" class="muted">El tracking cambia con el tamaño: −1.2 % en títulos y +0.1 % en texto chico.</div>
+      <div class="cap" style="margin-top:10px">Movimiento · resortes que se pueden interrumpir</div>
+      <table style="border-collapse:collapse;font-size:12.5px;width:100%"><tbody id="motion"></tbody></table>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px;position:relative">
+      <div class="cap">Componentes</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="btn primary">Guardar asistencia</span><span class="btn glass">Abrir en Bitácora</span><span class="btn ghost">Cancelar</span></div>
+      <span class="seg" style="align-self:flex-start"><span class="on">Asistencia</span><span>Participación</span><span>Conducta</span><span>Anexos</span></span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge ok"><i></i>Asistió</span><span class="badge no"><i></i>Faltó</span><span class="badge wait"><i></i>Pendiente</span><span class="badge clay">Luna</span><span class="badge mute">Borrador</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="input focus">docente@ejemplo.mx</div><div class="input ph"><svg class="i"><use href="#search"/></svg>Buscar alumno</div></div>
+      <div id="levels-demo"></div>
+      <div style="display:flex;align-items:center;gap:10px"><span class="mark ok"><svg class="i"><use href="#check"/></svg></span><span class="mark no"><svg class="i"><use href="#x"/></svg></span><span class="mark away">F</span><span class="mark pend"></span><span class="muted" style="font-size:12.5px">cumplió · no cumplió · faltó · sin marcar</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px">
+        <div style="border-radius:22px;padding:14px;background:var(--surface);box-shadow:var(--sh-card)"><div class="cap">Sólido</div><div style="font-size:13px;margin-top:6px;line-height:1.45">Listas, rúbricas y documentos: lo que se lee.</div></div>
+        <div style="border-radius:22px;padding:14px;background:var(--mat-bar);backdrop-filter:var(--blur);box-shadow:var(--sh-glass)"><div class="cap">Cristal</div><div style="font-size:13px;margin-top:6px;line-height:1.45">Menú, barra, composer y hojas: lo que flota.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 01 · Inicio -->
+<section class="screen" id="s01" data-on="luna"><div data-side></div>
+<div class="main">
+  <div class="bar"><span class="muted" style="font-weight:500">Jueves 3 de diciembre · 2.º trimestre</span></div>
+  <div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:132px">
+    <div style="width:740px;display:flex;flex-direction:column;gap:22px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">
+        <span class="luna lg"><img src="brand-symbol.svg" alt=""></span>
+        <div class="serif" style="font-size:50px;line-height:1.02">Buenos días.<br>¿Qué pasó hoy en 4.º A?</div>
+      </div>
+      <div class="composer" style="margin-top:8px">
+        <div class="ph">Escribe o dicta, por ejemplo <em>«faltaron Mateo y Ximena»</em> o <em>«califica el periódico mural»</em></div>
+        <div class="row"><span class="iconbtn"><svg class="i"><use href="#plus"/></svg></span><span class="badge ok" style="height:28px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="iconbtn" style="margin-left:auto"><svg class="i"><use href="#mic"/></svg></span><span class="send off"><svg class="i"><use href="#send"/></svg></span></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">¿Quién lleva más faltas?</span><span class="chip">Califica el periódico mural</span><span class="chip">Arma la ficha de grupo</span><span class="chip"><svg class="i" style="width:14px"><use href="#upload"/></svg>Sube tu planeación</span></div>
+      <div style="margin-top:26px">
+        <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:12px;padding-left:4px"><h2>Para hoy</h2><span class="muted" style="font-size:13px">según tu cronograma</span></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px" id="today"></div>
+      </div>
+    </div>
+    <div class="faint" style="position:absolute;bottom:18px;font-size:12px">Luna en modo de ejemplo: entiende frases cortas y no usa IA.</div>
+  </div>
+</div></section>
+
+<!-- 02 · Conversación -->
+<section class="screen" id="s02" data-on="h1"><div data-side></div>
+<div class="main" id="convo"></div></section>
+
+<!-- 03 · Bitácora -->
+<section class="screen" id="s03" data-on="bitacora"><div data-side></div>
+<div class="main">
+  <div class="edge"></div>
+  <div class="bar"><div class="crumb">Mi grupo<span class="sep">›</span><b>Bitácora</b></div>
+    <div class="right"><span class="group"><span class="gi on">Asistencia</span><span class="gi">Participación</span><span class="gi">Conducta <span class="faint" style="font-size:12px">2</span></span><span class="gi">Anexos <span class="faint" style="font-size:12px">3</span></span></span>
+    <span class="group"><span class="gi"><svg class="i"><use href="#left"/></svg></span><span class="gi" style="font-weight:600;color:var(--ink)">Jue 3 dic</span><span class="gi" style="opacity:.35"><svg class="i"><use href="#right"/></svg></span></span></div></div>
+  <div class="content" style="display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:flex-end;gap:16px"><h1>Asistencia</h1><span class="muted" style="padding-bottom:4px">Guardado a las 8:14</span><span class="btn glass sm" style="margin-left:auto">Todos los demás asistieron</span></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+      <div class="card" style="padding:16px 18px"><div class="muted" style="font-size:13px">Asistieron</div><div class="num" style="font-size:30px;margin-top:2px">27<span class="faint" style="font-size:17px;font-weight:500">/30</span></div></div>
+      <div class="card" style="padding:16px 18px"><div class="muted" style="font-size:13px">Faltaron</div><div class="num" style="font-size:30px;margin-top:2px;color:var(--danger)">3</div></div>
+      <div class="card" style="padding:16px 18px"><div class="muted" style="font-size:13px">Asistencia de diciembre</div><div class="num" style="font-size:30px;margin-top:2px">94.4<span class="faint" style="font-size:17px;font-weight:500"> %</span></div></div>
+      <div class="card" style="padding:16px 18px;background:var(--ochre-bg);box-shadow:0 0 0 1px var(--ochre-line)"><div style="font-size:13px;color:var(--ochre-ink);display:flex;gap:6px;align-items:center;font-weight:600"><svg class="i" style="width:14px"><use href="#alert"/></svg>Para atender</div><div style="font-size:14.5px;font-weight:600;color:var(--ink);margin-top:6px;line-height:1.35;letter-spacing:-.012em">García Ortiz, Ximena lleva 3 faltas este mes</div></div>
+    </div>
+    <div class="card" style="flex:1;min-height:0;padding:8px 18px;overflow:hidden">
+      <div id="att-list" style="display:grid;grid-template-columns:1fr 1fr;column-gap:32px"></div>
+    </div>
+  </div>
+  <div style="position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:3" class="group"><span class="gi"><svg class="i"><use href="#search"/></svg>Buscar</span><span class="gi faint" style="font-size:12.5px">↑↓ moverte · A asistió · F faltó</span></div>
+</div></section>
+
+<!-- 04 · Anexos -->
+<section class="screen" id="s04" data-on="bitacora"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Bitácora<span class="sep">›</span><b>Anexos</b></div>
+    <div class="right"><span class="group"><span class="gi">Día</span><span class="gi on">Semana</span><span class="gi">Mes</span></span><span class="group"><span class="gi"><svg class="i"><use href="#left"/></svg></span><span class="gi" style="font-weight:600;color:var(--ink)">30 nov – 4 dic</span><span class="gi"><svg class="i"><use href="#right"/></svg></span></span></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:16px">
+    <div class="card" style="flex:1;min-width:0;padding:16px 20px;overflow:hidden;position:relative"><div class="fadeb"></div><table id="annex-table" style="border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px"></table></div>
+    <aside style="width:320px;flex:none;border-radius:24px;background:var(--mat-bar);backdrop-filter:var(--blur);box-shadow:var(--sh-glass);padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div><div class="cap">Jue 3 dic · Anexo 10</div><div class="serif" style="font-size:28px;margin-top:4px;line-height:1.05">Partes de la planta</div><div class="muted" style="font-size:13px;margin-top:4px">Saberes y pensamiento científico</div></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <div class="card" style="padding:10px 12px;border-radius:16px"><div class="num" style="font-size:22px;color:var(--sage)">25</div><div class="muted" style="font-size:12px">cumplieron</div></div>
+        <div class="card" style="padding:10px 12px;border-radius:16px"><div class="num" style="font-size:22px;color:var(--danger)">2</div><div class="muted" style="font-size:12px">no</div></div>
+        <div class="card" style="padding:10px 12px;border-radius:16px"><div class="num" style="font-size:22px;color:var(--ink-3)">3</div><div class="muted" style="font-size:12px">faltaron</div></div>
+      </div>
+      <div><div class="label">No lo hicieron</div><div class="card" style="padding:5px;border-radius:16px"><div class="st"><span class="mark no"><svg class="i"><use href="#x"/></svg></span><span class="nm">Hernández Vega, Diego</span></div><div class="st"><span class="mark no"><svg class="i"><use href="#x"/></svg></span><span class="nm">Medina Toro, Paula</span></div></div></div>
+      <div><div class="label">Nota del anexo</div><div class="input ph" style="height:70px;align-items:flex-start;padding-top:11px">Ej. «se quedó de tarea»</div></div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><span class="btn plain">Ver en el cuadernillo</span><span class="btn primary">Pasar al anexo 11</span></div>
+    </aside>
+  </div>
+</div></section>
+
+<!-- 05 · Evaluar -->
+<section class="screen" id="s05" data-on="evaluar"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Evaluar<span class="sep">›</span><b>Periódico mural</b><span class="badge clay" style="margin-left:4px">Lenguajes</span></div>
+    <div class="right"><span class="group"><span class="gi" style="gap:10px">8 de 30<span class="progress" style="width:90px;display:block"><b style="width:27%"></b></span></span></span><span class="btn glass">Ver totales</span></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:20px">
+    <div class="card" style="width:290px;flex:none;padding:10px 8px;overflow:hidden;border-radius:24px;position:relative"><div class="fadeb"></div><div id="grade-list"></div></div>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;overflow:hidden;padding-right:12px">
+      <div style="display:flex;align-items:flex-end;gap:12px;padding:4px 0 4px">
+        <div><div class="cap">N.º 7 · Rúbrica · 4 niveles</div><h1 style="margin-top:6px">García Ortiz, Ximena</h1></div>
+        <div style="margin-left:auto" class="group"><span class="gi"><svg class="i"><use href="#left"/></svg>Anterior</span><span class="gi">Siguiente<svg class="i"><use href="#right"/></svg></span></div>
+      </div>
+      <div id="criteria" style="display:flex;flex-direction:column;gap:10px"></div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:2px">
+        <div class="input ph" style="flex:1">Observación para el reporte (opcional)</div>
+        <div style="text-align:right"><div class="cap">Total</div><div class="num" style="font-size:26px">13<span class="faint" style="font-size:16px;font-weight:500">/16</span> <span style="font-size:14px;color:var(--clay-ink);font-weight:600;letter-spacing:-.01em">Bien</span></div></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- 06 · Entrega -->
+<section class="screen" id="s06" data-on="entrega"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Mi grupo<span class="sep">›</span><b>Entrega del mes</b></div><div class="right"><span class="group"><span class="gi" style="color:var(--ink);font-weight:600">Noviembre 2026<svg class="i"><use href="#down"/></svg></span></span></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:24px">
+    <div style="width:420px;flex:none;display:flex;flex-direction:column;gap:16px">
+      <div><h1>Entrega de noviembre</h1><div class="muted" style="margin-top:8px;font-size:14.5px;letter-spacing:-.01em">Se arma sola con lo que registraste. Revisa y descarga.</div></div>
+      <div class="card" id="deliv" style="overflow:hidden"></div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px"><span class="btn primary lg"><svg class="i"><use href="#printer"/></svg>Imprimir o guardar PDF</span><span class="muted" style="font-size:12.5px;text-align:center">Tamaño carta · 6 páginas</span></div>
+    </div>
+    <div style="flex:1;border-radius:26px;background:var(--desk);box-shadow:inset 0 0 0 1px var(--stroke);display:flex;justify-content:center;padding:26px 0;overflow:hidden">
+      <div id="paper" style="width:500px;height:647px;background:#fff;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 18px 40px -14px rgba(52,36,24,.28);padding:40px 42px;font-size:10.5px;color:#3a3833;display:flex;flex-direction:column;gap:14px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- 07 · Documentos -->
+<section class="screen" id="s07" data-on="documentos"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb"><b>Documentos</b></div><div class="right"><span class="group" style="width:280px"><span class="gi faint" style="justify-content:flex-start;flex:1;font-weight:400"><svg class="i"><use href="#search"/></svg>Buscar en tus documentos</span></span><span class="btn primary"><svg class="i"><use href="#upload"/></svg>Subir</span></div></div>
+  <div class="content" style="display:flex;flex-direction:column;gap:16px">
+    <h1>Documentos</h1>
+    <div style="border-radius:24px;padding:20px 22px;display:flex;align-items:center;gap:16px;background:var(--mat-bar);backdrop-filter:var(--blur);box-shadow:var(--sh-glass);outline:1.5px dashed var(--clay-line);outline-offset:-7px">
+      <span style="width:46px;height:46px;border-radius:15px;background:var(--clay-soft);display:grid;place-items:center;color:var(--clay)"><svg class="i" style="width:21px;height:21px"><use href="#upload"/></svg></span>
+      <div><b style="color:var(--ink);font-weight:600;font-size:15px;letter-spacing:-.014em">Arrastra tu planeación, cronograma o instrumentos</b><div class="muted" style="font-size:13.5px;margin-top:3px">Luna los acomoda por tipo y saca los anexos de cada día. PDF, Word o PowerPoint.</div></div>
+      <span class="btn plain" style="margin-left:auto">Elegir archivos</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center"><span class="seg"><span class="on">Todos <i class="n">8</i></span><span>Planeaciones</span><span>Cronogramas</span><span>Instrumentos</span><span>Anexos</span><span>Entregas</span></span><span style="margin-left:auto" class="btn ghost sm">Más recientes<svg class="i"><use href="#down"/></svg></span></div>
+    <div class="card" style="overflow:hidden;padding:4px 6px"><table id="docs" style="width:100%;border-collapse:collapse;font-size:14px"></table></div>
+  </div>
+</div></section>
+
+<!-- 08 · Planeación -->
+<section class="screen" id="s08" data-on="planeacion"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Planeación<span class="sep">›</span><b>Nueva planeación de clase</b></div><div class="right"><span class="group"><span class="gi"><svg class="i"><use href="#folder"/></svg>Usar un apartado guardado</span></span></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:24px">
+    <div style="width:512px;flex:none;display:flex;flex-direction:column;gap:18px;overflow:hidden;padding:0 6px;margin:0 -6px">
+      <h1>Planeación de clase</h1>
+      <div style="border-radius:18px;padding:12px 16px;background:var(--ochre-bg);box-shadow:0 0 0 1px var(--ochre-line);font-size:13.5px;line-height:1.45;color:var(--ink-2)"><b style="color:var(--ochre-ink);font-weight:600">La IA está en pausa.</b> Puedes armarla a mano o partir de un ejemplo. <span class="link">Usar el ejemplo</span></div>
+      <div><span class="label">Campo formativo</span><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">Lenguajes</span><span class="chip on">Saberes y pensamiento científico</span><span class="chip">Ética, naturaleza y sociedades</span><span class="chip">De lo humano y lo comunitario</span></div></div>
+      <div><span class="label">Tema</span><div class="input focus">¿Cómo mover objetos a lugares altos?</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div><span class="label">Duración</span><div class="input" style="justify-content:space-between"><span>50 min</span><svg class="i faint"><use href="#updown"/></svg></div></div>
+        <div><span class="label">Método</span><div class="input" style="justify-content:space-between"><span>Por proyectos</span><svg class="i faint"><use href="#down"/></svg></div></div>
+      </div>
+      <div><span class="label">Contexto del grupo <span class="faint" style="font-weight:500">· opcional</span></span><div class="input ph" style="height:80px;align-items:flex-start;padding-top:11px;line-height:1.45">Describe la necesidad sin nombres de alumnos.</div></div>
+      <div style="margin-top:auto;display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:13px">Podrás editar todo después.</span><span class="btn primary lg" style="margin-left:auto">Crear planeación</span></div>
+    </div>
+    <div style="flex:1;border-radius:26px;background:var(--desk);box-shadow:inset 0 0 0 1px var(--stroke);padding:22px 24px;display:flex;flex-direction:column;gap:12px;overflow:hidden">
+      <div style="display:flex;align-items:center"><span class="cap">Vista previa</span><span class="badge mute" style="margin-left:auto">Se actualiza mientras escribes</span></div>
+      <div class="card" style="padding:26px 28px;display:flex;flex-direction:column;gap:14px">
+        <div><div class="serif" style="font-size:30px;line-height:1.05">¿Cómo mover objetos a lugares altos?</div><div class="muted" style="font-size:13.5px;margin-top:6px">Saberes y pensamiento científico · 4.º A · 50 min</div></div>
+        <div id="moments" style="display:flex;flex-direction:column"></div>
+        <div style="border-top:1px solid var(--stroke);padding-top:14px;display:flex;gap:8px;align-items:center"><span class="muted" style="font-size:13px">Producto</span><b style="color:var(--ink);font-weight:600">Rampa con materiales del salón</b><span class="badge clay" style="margin-left:auto">Rúbrica · 4 niveles</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- 09 · Ajustes -->
+<section class="screen" id="s09" data-on="impresora"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Ajustes<span class="sep">›</span><b>Impresora</b></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:28px">
+    <nav style="width:210px;flex:none;display:flex;flex-direction:column;gap:2px">
+      <a class="nav">Cuenta y plan</a><a class="nav">Escuelas y grupos</a><a class="nav">Ciclo escolar</a><a class="nav on">Impresora</a><a class="nav">Soporte</a>
+    </nav>
+    <div style="flex:1;max-width:660px;display:flex;flex-direction:column;gap:22px">
+      <div><h1>Impresora</h1><div class="muted" style="margin-top:8px;font-size:14.5px">Acenta manda tus documentos por correo a tu impresora Epson con Email Print.</div></div>
+      <div class="card" style="padding:20px 22px;display:flex;flex-direction:column;gap:18px">
+        <div><span class="label">Correo de tu impresora</span><div class="input" style="justify-content:space-between"><span>salon-4a<span class="faint">@print.epsonconnect.com</span></span><span class="badge ok"><i></i>Verificado</span></div><div class="hint">Lo encuentras en Epson Connect, en la sección Email Print. <span class="link">Cómo encontrarlo</span></div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+          <div><span class="label">Copias por defecto</span><div class="input" style="justify-content:space-between">1<svg class="i faint"><use href="#updown"/></svg></div></div>
+          <div><span class="label">Hora programada</span><div class="input" style="justify-content:space-between">6:30<svg class="i faint"><use href="#clock"/></svg></div></div>
+          <div><span class="label">Zona horaria</span><div class="input" style="justify-content:space-between">Cancún / Sureste<svg class="i faint"><use href="#down"/></svg></div></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;border-top:1px solid var(--stroke);padding-top:16px"><span style="width:44px;height:26px;border-radius:99px;background:var(--sage);position:relative;flex:none"><span style="position:absolute;right:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2)"></span></span><span style="color:var(--ink)">Imprimir también el cuerpo del correo</span><span class="btn plain sm" style="margin-left:auto">Enviar prueba</span></div>
+      </div>
+      <div><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:10px"><h2>Cola de impresión</h2><span class="muted" style="font-size:13px">3 de 5 este mes en el plan gratuito</span></div><div class="card" style="overflow:hidden" id="queue"></div></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- 10 · Acceso -->
+<section class="screen" id="s10">
+  <div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:44px 60px">
+    <div class="brand" style="padding:0"><img class="sym" src="brand-symbol.svg" alt="" style="height:26px"><img class="wm" src="brand-wordmark.svg" alt="Acenta" style="height:22px"></div>
+    <div style="display:flex;flex-direction:column;gap:26px;max-width:600px">
+      <div class="serif" style="font-size:76px;line-height:.98">Tu grupo al día,<br>sin llenar formatos.</div>
+      <div class="muted" style="font-size:17px;line-height:1.5;max-width:470px;letter-spacing:-.014em">Cuéntale a Luna qué pasó en clase. Ella lleva la bitácora, arma la entrega del mes y llena la ficha de grupo.</div>
+      <div style="display:flex;flex-direction:column;gap:10px;width:450px;margin-top:6px">
+        <div class="me">Faltaron Mateo y Ximena</div>
+        <div class="tool" style="margin:0;box-shadow:var(--sh-float)"><div class="tool-h"><span class="ic"><svg class="i"><use href="#check-square"/></svg></span><span><b>Asistencia · hoy</b><small>28 asistieron · 2 faltaron</small></span><span class="badge ok" style="margin-left:auto"><i></i>Guardado</span></div></div>
+      </div>
+    </div>
+    <div class="faint" style="font-size:12.5px">Datos de ejemplo. Tus alumnos solo los ves tú.</div>
+  </div>
+  <div style="width:540px;flex:none;margin:12px;border-radius:30px;background:var(--mat-pop);backdrop-filter:var(--blur);box-shadow:var(--sh-float);display:flex;align-items:center;justify-content:center">
+    <div style="width:360px;display:flex;flex-direction:column;gap:16px">
+      <div><h1>Entrar</h1><div class="muted" style="margin-top:8px;font-size:14.5px">Te mandamos un código de un uso a tu correo.</div></div>
+      <span class="btn plain lg" style="width:100%"><svg viewBox="0 0 24 24" style="width:17px;height:17px"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.5-2.7c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.6H2.1v2.8A11 11 0 0 0 12 23"/><path fill="#FBBC05" d="M5.7 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.2 1.6l3.1-3.1A11 11 0 0 0 2.1 7.1l3.6 2.8C6.6 7.4 9.1 5.4 12 5.4"/></svg>Continuar con Google</span>
+      <div style="display:flex;align-items:center;gap:10px" class="faint"><span style="flex:1;height:1px;background:var(--stroke-2)"></span><span style="font-size:12.5px">o con tu correo</span><span style="flex:1;height:1px;background:var(--stroke-2)"></span></div>
+      <div><span class="label">Correo electrónico</span><div class="input focus">docente@ejemplo.mx</div></div>
+      <span class="btn primary lg" style="width:100%">Enviar código</span>
+      <div class="muted" style="font-size:12.5px;line-height:1.5;text-align:center">Al entrar aceptas los términos y el aviso de privacidad.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 · Celular -->
+<section class="screen" id="s11" style="align-items:center;justify-content:center;gap:56px">
+  <div style="display:flex;flex-direction:column;gap:12px;max-width:300px">
+    <div class="cap">Celular · 390 × 844</div>
+    <div class="serif" style="font-size:40px;line-height:1.02">En el salón se usa con una mano.</div>
+    <div class="muted" style="line-height:1.5;font-size:14.5px">La hoja sigue al dedo, se lanza con impulso y se puede atrapar a medio camino. No oscurece la conversación porque es una tarea paralela.</div>
+  </div>
+  <div class="phone" id="ph1"></div>
+  <div class="phone" id="ph2"></div>
+</section>
+
+<!-- 12 · Oscuro -->
+<section class="screen dark" id="s12" data-on="h1"><div data-side></div>
+<div class="main" id="convo-dark"></div></section>
+
+<!-- 13 · Alumnos -->
+<section class="screen" id="s13" data-on="alumnos"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Mi grupo<span class="sep">›</span><b>Alumnos</b></div><div class="right"><span class="group" style="width:220px"><span class="gi faint" style="justify-content:flex-start;flex:1;font-weight:400"><svg class="i"><use href="#search"/></svg>Buscar alumno</span></span><span class="btn glass">Importar lista</span><span class="btn primary"><svg class="i"><use href="#plus"/></svg>Agregar</span></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:16px">
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:flex-end;gap:14px"><h1>Alumnos</h1><span class="muted" style="padding-bottom:4px">30 en lista · 16 niñas · 14 niños · 1 repetidor</span>
+        <span class="badge mute" style="margin-left:auto"><svg class="i" style="width:13px;height:13px"><use href="#lock"/></svg>Apoyos y diagnósticos solo los ves tú</span></div>
+      <div class="card" style="flex:1;overflow:hidden;padding:4px 6px;position:relative"><div class="fadeb"></div><table id="students" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
+    </div>
+    <aside style="width:340px;flex:none;border-radius:24px;background:var(--mat-bar);backdrop-filter:var(--blur);box-shadow:var(--sh-glass);padding:20px;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:50%;background:var(--clay-soft);color:var(--clay-ink);display:grid;place-items:center;font-weight:600">XG</span><div><div class="cap">N.º 7</div><div class="serif" style="font-size:26px;line-height:1.05">García Ortiz, Ximena</div></div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge mute">Niña</span><span class="badge clay">USAER</span><span class="badge wait"><i></i>En riesgo</span></div>
+      <div class="card" style="padding:14px 16px;border-radius:18px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div><div class="muted" style="font-size:12px">Asistencia</div><div class="num" style="font-size:20px">84<span class="faint" style="font-size:13px"> %</span></div></div>
+        <div><div class="muted" style="font-size:12px">Anexos</div><div class="num" style="font-size:20px">71<span class="faint" style="font-size:13px"> %</span></div></div>
+        <div><div class="muted" style="font-size:12px">Escritura</div><div style="font-size:14px;font-weight:600;color:var(--ink)">Silábico-alfabético</div></div>
+        <div><div class="muted" style="font-size:12px">Lectura SISAT</div><div style="font-size:14px;font-weight:600;color:var(--ink)">11–15</div><div class="muted" style="font-size:12px;margin-top:1px">En desarrollo</div></div>
+      </div>
+      <div><div class="label">Escritura en los 3 momentos</div><div id="writing" style="display:flex;flex-direction:column;gap:6px"></div></div>
+      <div style="border-radius:18px;padding:12px 14px;background:var(--clay-soft);font-size:13.5px;line-height:1.45;color:var(--ink)"><div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span class="luna" style="width:22px;height:22px"><img src="brand-symbol.svg" alt="" style="height:11px"></span><b style="font-weight:600">Luna nota</b></div>Faltó 3 de los últimos 8 días y no entregó 4 anexos. ¿Agendo una llamada con la familia?</div>
+      <div style="margin-top:auto;display:flex;gap:8px"><span class="btn plain" style="flex:1">Ver historial</span><span class="btn primary" style="flex:1">Anotar</span></div>
+    </aside>
+  </div>
+</div></section>
+
+<!-- 14 · Ficha de grupo con Luna -->
+<section class="screen" id="s14" data-on="h3"><div data-side></div>
+<div class="main">
+  <div class="edge"></div>
+  <div class="bar"><div class="crumb"><b>Luna</b></div><div class="right"><span class="badge wait" style="height:30px;padding:0 12px"><i></i>Se analiza en el CTE del 18 de dic</span></div></div>
+  <div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:72px">
+    <div style="width:820px;display:flex;flex-direction:column;gap:14px">
+      <div class="me">Arma la ficha de grupo del primer momento</div>
+      <div class="say"><span class="luna"><img src="brand-symbol.svg" alt=""></span><p>Llené 14 de 18 apartados con lo que ya está en la bitácora. Me faltan 4 datos que solo tú tienes.</p></div>
+      <div class="tool">
+        <div class="tool-h"><span class="ic"><svg class="i"><use href="#file"/></svg></span><span><b>Ficha de grupo · Zona escolar</b><small>4.º A · ciclo 2026–2027 · formato de la supervisión</small></span>
+          <span style="margin-left:auto;display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:13px">14 de 18</span><span class="progress" style="width:120px;display:block"><b style="width:78%;background:var(--sage)"></b></span></span></div>
+        <div id="ficha" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 16px 14px"></div>
+        <div style="margin:0 16px 14px;border-radius:18px;background:var(--ochre-bg);box-shadow:0 0 0 1px var(--ochre-line);padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;gap:8px"><b style="color:var(--ink);font-weight:600;font-size:14px">Producción de textos (SISAT)</b><span class="muted" style="font-size:12.5px">¿Cuántos alumnos en cada rango?</span></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;align-items:end">
+            <div><span class="label" style="font-size:12px">1 a 10 · Requiere apoyo</span><div class="input focus">4</div></div>
+            <div><span class="label" style="font-size:12px">11 a 15 · En desarrollo</span><div class="input ph">0</div></div>
+            <div><span class="label" style="font-size:12px">16 a 18 · Esperado</span><div class="input ph">0</div></div>
+            <span class="btn primary" style="height:42px">Siguiente dato</span>
+          </div>
+        </div>
+        <div class="tool-f"><span class="muted" style="font-size:13px">Cada número dice de dónde salió.</span><span style="margin-left:auto" class="btn ghost sm"><svg class="i"><use href="#expand"/></svg>Ver ficha completa</span><span class="btn plain sm">Descargar PDF</span></div>
+      </div>
+    </div>
+    <div style="position:absolute;bottom:22px;width:820px;z-index:3" class="composer"><div class="row" style="gap:8px"><span class="iconbtn"><svg class="i"><use href="#plus"/></svg></span><span style="font-size:15.5px;color:var(--ink-4);flex:1">O dímelo: «en producción 4 requieren apoyo, 19 en desarrollo…»</span><span class="iconbtn"><svg class="i"><use href="#mic"/></svg></span><span class="send off"><svg class="i"><use href="#send"/></svg></span></div></div>
+  </div>
+</div></section>
+
+<!-- 15 · Importar planeación -->
+<section class="screen" id="s15" data-on="luna"><div data-side></div><div class="main" id="imp-a"></div></section>
+
+<!-- 16 · Informe de rezago -->
+<section class="screen" id="s16" data-on="documentos"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Documentos<span class="sep">›</span><b>Informe de rezago · diciembre</b><span class="badge mute" style="margin-left:4px">Borrador</span></div><div class="right"><span class="btn glass">Copiar</span><span class="btn primary"><svg class="i"><use href="#printer"/></svg>Imprimir</span></div></div>
+  <div style="flex:1;display:flex;min-height:0;padding:78px 16px 16px 28px;gap:16px">
+    <div style="flex:1;border-radius:26px;background:var(--desk);box-shadow:inset 0 0 0 1px var(--stroke);display:flex;justify-content:center;padding:26px 0;overflow:hidden">
+      <div id="rezago" style="width:600px;background:#fff;border-radius:4px;box-shadow:0 18px 40px -14px rgba(0,0,0,.4);padding:44px 52px;font-size:12px;line-height:1.6;color:#3a3833;display:flex;flex-direction:column;gap:14px"></div>
+    </div>
+    <aside style="width:320px;flex:none;border-radius:24px;background:var(--mat-bar);backdrop-filter:var(--blur);box-shadow:var(--sh-glass);padding:20px;display:flex;flex-direction:column;gap:14px">
+      <div><div class="cap">De dónde salió cada dato</div><div class="muted" style="font-size:13px;margin-top:6px;line-height:1.45">Toca una marca del texto para ver su origen. Lo que Luna no sabe queda en blanco para que lo escribas.</div></div>
+      <div id="sources" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div style="margin-top:auto;border-radius:16px;padding:12px 14px;background:var(--ochre-bg);box-shadow:0 0 0 1px var(--ochre-line);font-size:13px;line-height:1.45;color:var(--ink-2)"><b style="color:var(--ochre-ink)">Ejemplo sin IA.</b> Luna arma el texto con plantillas y tus registros; revísalo antes de entregarlo.</div>
+    </aside>
+  </div>
+</div></section>
+
+<!-- 17 · Ciclo escolar -->
+<section class="screen" id="s17" data-on="ajustes"><div data-side></div>
+<div class="main">
+  <div class="bar"><div class="crumb">Ajustes<span class="sep">›</span><b>Ciclo escolar</b></div><div class="right"><span class="group"><span class="gi"><svg class="i"><use href="#left"/></svg></span><span class="gi" style="font-weight:600;color:var(--ink)">Diciembre 2026</span><span class="gi"><svg class="i"><use href="#right"/></svg></span></span></div></div>
+  <div style="flex:1;display:flex;flex-direction:column;min-height:0;padding:78px 28px 20px 28px;gap:16px">
+    <div style="display:flex;align-items:flex-end;gap:14px"><h1>Ciclo 2026–2027</h1><span class="muted" style="padding-bottom:4px">31 ago – 16 jul · 185 días de clase</span><span class="btn plain sm" style="margin-left:auto">Archivar ciclo</span></div>
+    <div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+      <div id="periods" style="display:flex;gap:4px;height:40px;position:relative"></div>
+      <div style="position:relative;height:16px" class="faint"><span style="position:absolute;left:0.0%;font-size:12px">ago</span><span style="position:absolute;left:9.7%;font-size:12px">oct</span><span style="position:absolute;left:28.8%;font-size:12px">dic</span><span style="position:absolute;left:48.3%;font-size:12px">feb</span><span style="position:absolute;left:66.8%;font-size:12px">abr</span><span style="position:absolute;left:85.9%;font-size:12px">jun</span><span style="position:absolute;left:95.3%;font-size:12px">jul</span></div>
+    </div>
+    <div style="display:flex;gap:16px;flex:1;min-height:0">
+      <div class="card" style="flex:1;padding:16px 18px;display:flex;flex-direction:column;gap:8px"><div id="month" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;flex:1"></div></div>
+      <div style="width:300px;display:flex;flex-direction:column;gap:10px">
+        <div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px"><div class="cap">Toca un día para cambiarlo</div><div id="legend" style="display:flex;flex-direction:column;gap:8px"></div></div>
+        <div class="card" style="padding:16px 18px"><div class="muted" style="font-size:13px">Diciembre</div><div class="num" style="font-size:28px">13 <span class="faint" style="font-size:14px;font-weight:500">días de clase</span></div><div class="muted" style="font-size:13px;margin-top:4px;line-height:1.45">Mover una fecha reacomoda los registros solos; no se pierde nada.</div></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<template id="side-lista">
+<aside class="side s-lista">
+  <div class="brand"><img class="sym" src="brand-symbol.svg" alt=""><img class="wm" src="brand-wordmark.svg" alt="Acenta"></div>
+  <div class="grp">4.º A<svg class="i"><use href="#down"/></svg></div>
+  <a class="nav" data-k="luna"><svg class="i"><use href="#sparkle"/></svg>Luna</a>
+  <a class="nav" data-k="bitacora"><svg class="i"><use href="#notebook"/></svg>Bitácora<span class="alert"></span></a>
+  <a class="nav" data-k="alumnos"><svg class="i"><use href="#users"/></svg>Alumnos</a>
+  <a class="nav" data-k="evaluar"><svg class="i"><use href="#check-square"/></svg>Evaluar</a>
+  <a class="nav" data-k="entrega"><svg class="i"><use href="#cal"/></svg>Entrega del mes</a>
+  <a class="nav" data-k="documentos"><svg class="i"><use href="#folder"/></svg>Documentos</a>
+  <div class="me-foot"><span class="pic">DE</span><span><b>Docente Ejemplo</b></span></div>
+</aside>
+</template>
+<template id="side-riel">
+<aside class="side s-riel">
+  <div class="brand"><img class="sym" src="brand-symbol.svg" alt="Acenta"></div>
+  <div class="grp">4A</div>
+  <a class="nav" data-k="luna"><svg class="i"><use href="#sparkle"/></svg>Luna</a>
+  <a class="nav" data-k="bitacora"><svg class="i"><use href="#notebook"/></svg>Bitácora<span class="alert"></span></a>
+  <a class="nav" data-k="alumnos"><svg class="i"><use href="#users"/></svg>Alumnos</a>
+  <a class="nav" data-k="evaluar"><svg class="i"><use href="#check-square"/></svg>Evaluar</a>
+  <a class="nav" data-k="entrega"><svg class="i"><use href="#cal"/></svg>Entrega</a>
+  <a class="nav" data-k="documentos"><svg class="i"><use href="#folder"/></svg>Docs</a>
+  <div class="me-foot"><span class="pic">DE</span></div>
+</aside>
+</template>
+
+<!-- 19 · Menú de cuenta -->
+<section class="screen" id="s19" data-on="luna"><div data-side></div>
+<div class="main"></div>
+<div class="acct">
+  <div class="who"><span class="pic" style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#e7c9b8,#c99a84);color:#5a2a1d;display:grid;place-items:center;font-size:12.5px;font-weight:600">DE</span><span><b>Docente Ejemplo</b><small>Plan gratuito</small></span></div>
+  <div class="it"><svg class="i"><use href="#layers"/></svg>Escuelas y grupos</div>
+  <div class="it"><svg class="i"><use href="#cal"/></svg>Ciclo escolar</div>
+  <div class="it on"><svg class="i"><use href="#printer"/></svg>Impresora<span class="r">Lista</span></div>
+  <div class="it"><svg class="i"><use href="#settings"/></svg>Cuenta y plan</div>
+  <hr>
+  <div class="it"><svg class="i"><use href="#moon"/></svg>Apariencia<span class="r">Oscuro</span></div>
+  <div class="it"><svg class="i"><use href="#help"/></svg>Soporte</div>
+  <div class="it"><svg class="i"><use href="#logout"/></svg>Cerrar sesión</div>
+</div>
+</section>
+
+<style>
+.phone{width:390px;height:780px;border-radius:52px;background:var(--ambient);box-shadow:0 0 0 10px #1b1a18,0 0 0 11px #3a3733,0 30px 60px -20px rgba(0,0,0,.45);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.phone .sb{height:50px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:6px 32px 0;font-size:15px;font-weight:600;color:var(--ink)}
+.phone .tb{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px}
+</style>
+
+<script>
+const DARK=location.search.includes("dark");
+if(DARK)document.querySelectorAll(".screen").forEach(sc=>{if(sc.id==="s12"){sc.classList.remove("dark");sc.classList.add("light")}else sc.classList.add("dark")});
+const NAMES=["Acosta Ruiz, Mateo","Beltrán Soto, Valeria","Cano Díaz, Ana Sofía","Domínguez Paz, Leonardo","Estrada Luna, Regina","Flores Mena, Santiago","García Ortiz, Ximena","Hernández Vega, Diego","Ibarra Cruz, Camila","Juárez Lima, Emiliano","Kuri Salas, Fernanda","López Rivas, Iker","Medina Toro, Paula","Núñez Gil, Sebastián","Ochoa Peña, Renata","Olvera Rey, Mía","Paredes Ríos, Tomás","Pineda León, Hugo","Quiroz Mar, Julieta","Ramos Gil, Andrés","Salazar Peña, Sofía","Sandoval Vela, Valentina","Torres Luna, Matías","Uribe Sol, Elena","Valdez Cruz, Gael","Vargas Mora, Daniela","Ximénez Ruiz, Pablo","Yáñez Lara, Lucía","Zamora Díaz, Bruno","Zavala Ortiz, Julia"];
+const ABS=[0,6,8];
+const ic=(id,s="")=>`<svg class="i" style="${s}"><use href="#${id}"/></svg>`;
+const luna=`<span class="luna"><img src="brand-symbol.svg" alt=""></span>`;
+
+// conversation (light + dark share markup)
+const convo=`<div class="edge"></div>
+<div class="bar"><div class="crumb"><b>Luna</b></div><div class="right"><span class="badge ok" style="height:30px;padding:0 12px"><i></i>4.º A · Hoy</span><span class="group"><span class="gi">${ic("more")}</span></span></div></div>
+<div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:72px">
+<div style="width:760px;display:flex;flex-direction:column;gap:14px">
+<div class="me">Hoy faltaron Mateo, Ximena y Camila</div>
+<div class="say">${luna}<p>Guardé 3 faltas. Los otros 27 quedan como presentes; toca un nombre si me equivoqué.</p></div>
+<div class="tool"><div class="tool-h"><span class="ic">${ic("check-square")}</span><span><b>Asistencia · jueves 3 de diciembre</b><small>4.º A · 30 alumnos</small></span><span class="badge ok" style="margin-left:auto"><i></i>Guardado · 8:14</span></div><div class="tool-b">${ABS.map(i=>`<div class="r"><span class="n">${i+1}</span><span class="nm">${NAMES[i]}</span>${i===6?`<span class="badge wait">3.ª falta en diciembre</span>`:""}<span class="seg sm"><span>Asistió</span><span class="no">Faltó</span><span>Retardo</span></span></div>`).join("")}<div class="r"><span class="avs">${[1,2,3,4,5].map(i=>{const [x,y]=NAMES[i].split(", ");return `<span>${y[0]}${x[0]}</span>`}).join("")}</span><span class="nm" style="color:var(--ink-2)">y 27 presentes</span><span class="btn ghost sm">Ver todos${ic("down")}</span></div></div><div class="tool-f"><span class="muted" style="font-size:13px">Cada cambio se guarda solo.</span><span style="margin-left:auto" class="btn ghost sm">${ic("expand")}Abrir en Bitácora</span></div></div>
+<div class="me" style="margin-top:6px">El anexo 10 no lo hicieron Diego y Paula</div>
+<div class="say">${luna}<p>Listo. Marqué a los demás como «cumplió» y dejé fuera a quienes faltaron.</p></div>
+<div class="tool" style="display:flex;align-items:center;gap:12px;padding:12px 12px 12px 18px"><span style="width:34px;height:34px;border-radius:11px;background:var(--clay-soft);color:var(--clay);display:grid;place-items:center">${ic("file")}</span><span><b style="font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-.014em">Anexo 10 · Partes de la planta</b><small class="muted" style="display:block;font-size:12.5px">Guardado hace un momento</small></span><span style="margin-left:auto;display:flex;gap:6px"><span class="badge ok">25 cumplieron</span><span class="badge no">2 no</span><span class="badge mute">3 faltaron</span></span><span class="btn plain sm">Ver</span></div>
+</div>
+<div style="position:absolute;bottom:22px;width:760px;z-index:3" class="composer"><div class="row" style="gap:8px"><span class="iconbtn">${ic("plus")}</span><span style="font-size:15.5px;color:var(--ink-4);flex:1;letter-spacing:-.012em">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span><span class="send off">${ic("send")}</span></div></div>
+<div style="position:absolute;left:0;right:0;bottom:0;height:130px;z-index:2;backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(transparent,#000 60%);mask-image:linear-gradient(transparent,#000 60%)"></div>
+</div>`;
+document.getElementById("convo").innerHTML=convo;
+document.getElementById("convo-dark").innerHTML=convo;
+
+// sidebar
+// menú elegido: lista corta (opción A). ?menu=riel o ?menu=original muestran las alternativas descartadas
+const MENU=(location.search.match(/menu=(\w+)/)||[])[1]||"lista";
+const SIMPLE=MENU!=="original";
+if(!SIMPLE)document.getElementById("s19").remove();
+document.querySelectorAll("[data-side]").forEach(el=>el.replaceWith(document.getElementById(SIMPLE?"side-"+MENU:"side").content.cloneNode(true)));
+if(SIMPLE){
+  // lo que salió del menú: Planeación vive en Documentos; Recientes, en Luna; Impresora, en el menú de cuenta
+  const remap={planeacion:"documentos",h1:"luna",h2:"luna",h3:"luna",impresora:""};
+  document.querySelectorAll(".screen[data-on]").forEach(sc=>{if(sc.dataset.on in remap)sc.dataset.on=remap[sc.dataset.on]});
+  // barra: solo el título, sin la ruta
+  document.querySelectorAll(".bar .crumb").forEach(c=>{[...c.childNodes].forEach(n=>{if(n.nodeType===3||(n.classList&&n.classList.contains("sep")))n.remove()});c.querySelectorAll("b").forEach(b=>{if(c.querySelector("b")!==b)return;b.style.fontSize="15px"})});
+  const a=document.querySelector("#s19 .acct");
+  if(MENU==="lista")Object.assign(a.style,{left:"18px",bottom:"64px"});else Object.assign(a.style,{left:"100px",bottom:"14px"});
+}
+document.querySelectorAll(".screen[data-on]").forEach(sc=>{const k=sc.dataset.on;sc.querySelectorAll(`[data-k="${k}"]`).forEach(n=>n.classList.add("on"))});
+
+// today
+const T=[["wait","Pendiente","Pasar lista","Aún no registras la asistencia de hoy.","Pasar lista"],["clay","3 anexos","Anexos 10, 11 y 12","Partes de la planta, Sumas con llevar y Mi comunidad.","Registrar anexos"],["ok","Lista","Entrega de noviembre","",""]];
+document.getElementById("today").innerHTML=T.map(([k,b,t,d,a])=>`<div style="padding:16px 18px;display:flex;flex-direction:column;gap:6px;border-radius:22px;background:var(--mat-bar);backdrop-filter:var(--blur);box-shadow:var(--sh-glass)"><span class="badge ${k}" style="align-self:flex-start">${k!=="clay"?"<i></i>":""}${b}</span><b style="font-size:15px;color:var(--ink);font-weight:600;margin-top:4px;letter-spacing:-.014em">${t}</b>${d?`<span class="muted" style="font-size:13px;line-height:1.45">${d}</span><span class="link" style="font-size:13.5px;margin-top:2px">${a}</span>`:`<div class="progress" style="margin:8px 0 2px"><b style="width:100%;background:var(--sage)"></b></div><span class="muted" style="font-size:13px">5 de 5 apartados listos</span>`}</div>`).join("");
+
+// swatches
+const SW=[["Papel","--canvas","Fondo cálido de siempre"],["Superficie","--surface","Lo que se lee"],["Tinta","--ink","Texto principal"],["Barro","--clay","Acción principal"],["Salvia","--sage","Asistió · cumplió"],["Carmín","--danger","Faltó · no cumplió"],["Ocre","--ochre","Por atender"]];
+const cs=getComputedStyle(document.getElementById("s00"));
+document.getElementById("swatches").innerHTML=SW.map(([n,v,d])=>`<div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:14px;background:var(${v});box-shadow:var(--sh-card)"></span><span><b style="color:var(--ink);font-weight:600;font-size:14px;letter-spacing:-.01em">${n}</b><div class="muted" style="font-size:12.5px">${d} · ${cs.getPropertyValue(v).trim()}</div></span></div>`).join("")+
+`<div style="display:flex;gap:8px;margin-top:10px"><div class="${DARK?"light":"dark"}" style="flex:1;border-radius:16px;padding:12px;background:var(--canvas);display:flex;gap:6px;align-items:center;box-shadow:var(--sh-card)"><span style="width:18px;height:18px;border-radius:50%;background:var(--clay)"></span><span style="width:18px;height:18px;border-radius:50%;background:var(--sage)"></span><span style="width:18px;height:18px;border-radius:50%;background:var(--danger)"></span><span style="font-size:12px;color:var(--ink-3);margin-left:4px">${DARK?"Modo claro":"Modo oscuro"}</span></div></div>`;
+const MO=[["Presionar","responde al tocar, escala 0.97","100 ms"],["Tarjeta de Luna","se materializa: desenfoque y escala","resorte 0.35 s"],["Tarjeta → vista","crece desde su lugar, sin rebote","resorte 0.4 s"],["Hoja en celular","sigue al dedo y hereda su velocidad","amort. 0.8 · 0.3 s"],["Menús","nacen de su botón","resorte 0.25 s"],["Pasar lista con teclado","sin animación","0"]];
+document.getElementById("motion").innerHTML=MO.map(([a,b,c])=>`<tr style="border-top:1px solid var(--stroke)"><td style="padding:7px 0;color:var(--ink);font-weight:500">${a}</td><td class="muted">${b}</td><td style="text-align:right;color:var(--ink-3)">${c}</td></tr>`).join("")+`<tr style="border-top:1px solid var(--stroke)"><td colspan="3" class="muted" style="padding:7px 0;line-height:1.45">Con «reducir movimiento» se usa un fundido; con «reducir transparencia» el cristal se vuelve sólido; con «más contraste» los bordes se marcan.</td></tr>`;
+
+// levels
+const LV=[["Muy bien",4],["Bien",3],["Regular",2],["Insuficiente",1]];
+const picker=(sel,h=42)=>`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:999px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--stroke)">${LV.map(([n,v])=>{const on=v===sel;return `<div style="height:${h-8}px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:${on?600:500};letter-spacing:-.01em;${on?"background:var(--clay);color:var(--on-solid);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 8px -2px rgba(150,78,59,.5)":"color:var(--ink-2)"}">${n}<span style="opacity:${on?.75:.45};font-size:12px">${v}</span></div>`}).join("")}</div>`;
+document.getElementById("levels-demo").innerHTML=picker(3,40);
+
+// attendance list
+document.getElementById("att-list").innerHTML=NAMES.map((n,i)=>{const a=ABS.includes(i);return `<div style="display:flex;align-items:center;gap:10px;height:38px;border-bottom:1px solid var(--stroke);font-size:14px;${i===9?"background:var(--select);margin:0 -10px;padding:0 10px;border-radius:12px;border-color:transparent":""}"><span class="faint" style="width:18px;text-align:right;font-size:12px;font-weight:500">${i+1}</span><span style="flex:1;color:${a?"var(--danger-ink)":"var(--ink)"};letter-spacing:-.008em">${n}</span><span class="seg" style="padding:2px"><span style="height:26px;font-size:12.5px;padding:0 11px;${a?"":"background:var(--sage);color:var(--on-solid);font-weight:600"}">Asistió</span><span style="height:26px;font-size:12.5px;padding:0 11px;${a?"background:var(--danger);color:var(--on-solid);font-weight:600":""}">Faltó</span><span style="height:26px;font-size:12.5px;padding:0 11px">Retardo</span></span></div>`}).join("");
+
+// annex table
+const days=[["Lun 30",[["7"]]],["Mar 1",[["8"],["9"]]],["Mié 2",[]],["Jue 3",[["10"],["11"],["12"]]],["Vie 4",[["13"]]]];
+let rnd=7;const r=()=>{rnd=(rnd*9301+49297)%233280;return rnd/233280};
+let th=`<thead><tr><th style="text-align:left;font-weight:500;padding:0 0 6px" class="muted">Alumno</th>`;
+days.forEach(([d,a])=>{th+=`<th colspan="${Math.max(a.length,1)}" style="padding:0 0 4px;font-size:12px;font-weight:600;color:var(--ink-3)">${d}</th>`});
+th+=`<th style="padding:0 0 4px;text-align:right;font-size:12px;font-weight:600;color:var(--ink-3)">Mes</th></tr><tr><th></th>`;
+days.forEach(([d,a])=>{if(!a.length){th+=`<th style="font-weight:400;padding-bottom:8px" class="faint">—</th>`}else a.forEach(([n])=>{const on=n==="10";th+=`<th style="padding:2px 3px 8px"><span style="display:inline-grid;place-items:center;min-width:28px;height:24px;border-radius:999px;font-size:12px;font-weight:600;${on?"background:var(--clay);color:var(--on-solid)":"color:var(--ink-2);background:var(--hover)"}">${n}</span></th>`})});
+th+=`<th></th></tr></thead><tbody>`;
+NAMES.forEach((n,i)=>{let hasNo=false;th+=`<tr><td style="padding:3px 12px 3px 0;white-space:nowrap;color:var(--ink);height:34px;border-top:1px solid var(--stroke)"><span class="faint" style="display:inline-block;width:22px;font-size:12px">${i+1}</span>${n}</td>`;
+  days.forEach(([d,a],di)=>{if(!a.length){th+=`<td style="border-top:1px solid var(--stroke)"></td>`;return}a.forEach(([num])=>{let m;const away=(di===3&&ABS.includes(i))||(di===1&&i===6);
+    if(num==="13")m="pend";else if(away)m="away";else if(num==="10")m=(i===7||i===12)?"no":"ok";else if(num==="12"&&i>13)m="pend";else m=r()<.08?"no":"ok";if(m==="no")hasNo=true;
+    th+=`<td style="text-align:center;padding:3px;border-top:1px solid var(--stroke);${num==="10"?"background:var(--clay-soft)":""}"><span class="mark ${m}" style="display:inline-grid">${m==="ok"?ic("check"):m==="no"?ic("x"):m==="away"?"F":""}</span></td>`})});
+  let pct=Math.round(88+r()*12);if(hasNo)pct=Math.min(pct,93);if(i===6)pct=71;if(i===0)pct=90;th+=`<td style="text-align:right;border-top:1px solid var(--stroke);font-weight:500;color:${pct<90?"var(--ochre-ink)":"var(--ink-3)"}">${pct} %</td></tr>`});
+document.getElementById("annex-table").innerHTML=th+"</tbody>";
+
+// grade list
+document.getElementById("grade-list").innerHTML=`<div class="input ph" style="height:36px;margin:2px 2px 8px;border-radius:999px;box-shadow:none;background:var(--hover)">${ic("search")}Buscar</div>`+NAMES.map((n,i)=>{const sc=[14,12,16,11,13,15,0,0,9,0,12][i];const done=sc>0;const cur=i===6;return `<div class="st" style="${cur?"background:var(--select);":""}height:33px"><span class="n">${i+1}</span><span class="nm" style="${cur?"font-weight:600;color:var(--clay-ink)":""}">${n}</span>${done?`<span style="color:var(--ink-3);font-size:13px;font-weight:500">${sc}</span>`:cur?`<span class="badge clay" style="height:22px">ahora</span>`:""}</div>`}).join("");
+const CR=[["Selecciona información de su comunidad",4,"Elige datos de 3 o más fuentes y explica por qué los escogió."],["Organiza la información en las secciones del periódico",3,"Ordena casi toda la información en secciones con título."],["Escribe con ortografía convencional",2,"Sus textos se entienden, con varios errores de ortografía."],["Participa en el montaje y la presentación",4,"Propone ideas y explica el periódico a sus compañeros."]];
+document.getElementById("criteria").innerHTML=CR.map(([t,v,d],i)=>`<div class="card" style="padding:14px 16px 12px 18px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:10px;align-items:baseline"><span class="faint" style="font-size:12.5px;font-weight:600">${i+1}</span><b style="color:var(--ink);font-weight:600;font-size:14.5px;letter-spacing:-.012em">${t}</b></div>${picker(v)}<div class="muted" style="font-size:13px;padding-left:4px">${d}</div></div>`).join("");
+
+// delivery
+const DV=[["Planeación","3 proyectos del mes"],["Asistencia","19 días · 94.6 %"],["Anexos","4 semanas · 31 anexos"],["Instrumentos","2 aplicados"],["Conducta y observaciones","6 registros"]];
+document.getElementById("deliv").innerHTML=DV.map(([t,d],i)=>`<div style="display:flex;align-items:center;gap:14px;padding:13px 16px;${i?"border-top:1px solid var(--stroke)":""}"><span class="mark ok" style="width:24px;height:24px">${ic("check")}</span><span><b style="color:var(--ink);font-weight:600;letter-spacing:-.012em">${t}</b><div class="muted" style="font-size:13px">${d}</div></span><span class="btn ghost sm" style="margin-left:auto">Ver</span></div>`).join("");
+let mini=`<tr style="color:#9e988d;font-size:8.5px;letter-spacing:.04em"><td style="padding:3px 0">SEMANA</td><td>ANEXOS</td><td>CUMPLIMIENTO</td><td></td></tr>`;
+[["2–6 nov",8,93],["9–13 nov",7,91],["16–20 nov",9,95],["23–27 nov",7,89]].forEach(([w,a,p])=>{mini+=`<tr style="border-top:1px solid #eee9e1"><td style="padding:4px 0">${w}</td><td>${a}</td><td style="width:50%"><div style="height:5px;border-radius:9px;background:#f0ece5"><div style="height:5px;border-radius:9px;width:${p}%;background:#964e3b"></div></div></td><td style="text-align:right">${p} %</td></tr>`});
+document.getElementById("paper").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.5px solid #1c1b19;padding-bottom:10px"><div><div style="font:400 24px/1 var(--serif);color:#1c1b19">Entrega mensual · Noviembre 2026</div><div style="margin-top:6px;color:#6f6a61">Primaria Ejemplo · 4.º A · Docente Ejemplo</div></div><div style="text-align:right;color:#9e988d;font-size:9px;line-height:1.5">1.er trimestre<br>19 días de clase</div></div>
+<div><div style="font-weight:650;color:#1c1b19;font-size:11.5px;margin-bottom:6px">1. Asistencia</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[["94.6 %","del grupo"],["539","asistencias"],["31","faltas"],["2","bajo 80 %"]].map(([a,b])=>`<div style="background:#f7f5f0;padding:8px 9px;border-radius:6px"><b style="font-size:15px;color:#1c1b19;letter-spacing:-.02em">${a}</b><div style="color:#6f6a61">${b}</div></div>`).join("")}</div></div>
+<div><div style="font-weight:650;color:#1c1b19;font-size:11.5px;margin-bottom:6px">2. Anexos por semana</div><table style="width:100%;border-collapse:collapse;font-size:9.5px">${mini}</table></div>
+<div><div style="font-weight:650;color:#1c1b19;font-size:11.5px;margin-bottom:6px">3. Instrumentos aplicados</div><div style="display:flex;justify-content:space-between;border-bottom:1px solid #eee9e1;padding:4px 0"><span>Rúbrica · Cartel de las festividades</span><span>3.1 / 4</span></div><div style="display:flex;justify-content:space-between;border-bottom:1px solid #eee9e1;padding:4px 0"><span>Lista de cotejo · Exposición oral</span><span>86 % sí</span></div></div>
+<div><div style="font-weight:650;color:#1c1b19;font-size:11.5px;margin-bottom:6px">4. Conducta y observaciones</div><div style="color:#6f6a61;line-height:1.5">6 registros: 4 positivos, 2 para atender. Se anexan con fecha.</div></div>
+<div style="margin-top:auto;display:flex;justify-content:space-between;color:#9e988d;font-size:9px"><span>Primaria Ejemplo · 4.º A</span><span>1 / 6</span></div>`;
+
+// docs
+const DOCS=[["Planeación de diciembre.pdf","Planeación","3 proyectos · 14 días de clase","hace 2 días","clay"],["Cronograma de diciembre.pdf","Cronograma","Anexos 7–24 por día","hace 2 días","clay"],["Instrumentos de evaluación.pdf","Instrumentos","8 instrumentos","hace 2 días","clay"],["Cuadernillo de anexos · parte 1.pdf","Anexos","32 páginas","hace 2 días","mute"],["Cuadernillo de anexos · parte 2.pdf","Anexos","28 páginas","hace 2 días","mute"],["Entrega de noviembre.pdf","Entrega","Lista para imprimir","1 dic","ok"],["Ficha de grupo · 1.er momento.pdf","Ficha de grupo","Faltan 4 datos","28 nov","wait"],["Horario 4.º A.pdf","Horario","—","4 sep","mute"]];
+document.getElementById("docs").innerHTML=`<tr class="muted" style="font-size:12.5px;font-weight:500"><td style="padding:10px 14px">Nombre</td><td>Tipo</td><td>Luna encontró</td><td style="text-align:right;padding-right:14px">Modificado</td></tr>`+DOCS.map(([n,t,f,d,k])=>`<tr style="border-top:1px solid var(--stroke);height:50px"><td style="padding:0 14px"><span style="display:inline-flex;align-items:center;gap:12px;color:var(--ink);font-weight:500;letter-spacing:-.01em"><span style="width:32px;height:32px;border-radius:10px;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--stroke);display:grid;place-items:center;color:var(--ink-3)">${ic("file")}</span>${n}</span></td><td><span class="badge ${k}">${t}</span></td><td class="muted">${f}</td><td class="muted" style="text-align:right;padding-right:14px">${d}</td></tr>`).join("");
+
+// moments
+const M=[["Inicio","10 min","Preguntamos cómo suben las cosas pesadas en casa y en la escuela."],["Desarrollo","30 min","En equipos prueban rampas con distinta inclinación y miden el esfuerzo."],["Cierre","10 min","Cada equipo explica qué rampa funcionó mejor y por qué."]];
+document.getElementById("moments").innerHTML=M.map(([a,b,c])=>`<div style="display:grid;grid-template-columns:100px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--stroke)"><div><b style="color:var(--ink);font-weight:600">${a}</b><div class="faint" style="font-size:12.5px">${b}</div></div><div style="line-height:1.5;font-size:14px">${c}</div></div>`).join("");
+
+// queue
+const Q=[["Anexo 10 · Partes de la planta","30 copias","Impreso","ok"],["Entrega de noviembre","1 copia","Impreso","ok"],["Rúbrica del periódico mural","30 copias","Mañana 6:30","wait"]];
+document.getElementById("queue").innerHTML=Q.map(([n,c,s,k],i)=>`<div style="display:flex;align-items:center;gap:12px;padding:13px 18px;${i?"border-top:1px solid var(--stroke)":""}"><span style="color:var(--ink-3);display:flex">${ic("file")}</span><span style="color:var(--ink);flex:1;font-weight:500">${n}</span><span class="muted">${c}</span><span class="badge ${k}" style="min-width:100px;justify-content:center">${s}</span></div>`).join("");
+
+// phones
+const sb=`<div class="sb"><span>8:14</span><span style="width:24px;height:12px;border-radius:4px;border:1.5px solid var(--ink)"></span></div>`;
+document.getElementById("ph1").innerHTML=sb+`<div class="tb"><span class="group"><span class="gi">${ic("sidebar")}</span></span><b style="color:var(--ink);font-size:16px;font-weight:600;flex:1;text-align:center;letter-spacing:-.015em">Luna</b><span class="group"><span class="gi">${ic("more")}</span></span></div>
+<div style="flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:10px;overflow:hidden">
+<div class="me" style="font-size:16px">Faltaron Mateo, Ximena y Camila</div>
+<div class="say" style="font-size:16px">${luna}<p>Marqué 3 faltas. Los demás quedan presentes.</p></div></div>
+<div style="position:absolute;left:8px;right:8px;bottom:8px;height:520px;background:var(--mat-pop);backdrop-filter:var(--blur);border-radius:40px;box-shadow:var(--sh-float);display:flex;flex-direction:column;overflow:hidden">
+<div style="width:38px;height:5px;border-radius:9px;background:var(--stroke-2);margin:9px auto 4px"></div>
+<div style="padding:8px 20px 10px;display:flex;align-items:center"><b style="color:var(--ink);font-size:17px;font-weight:600;letter-spacing:-.018em">Asistencia · hoy</b><span class="badge no" style="margin-left:auto">3 faltaron</span></div>
+<div style="flex:1;overflow:hidden;padding:0 12px">${NAMES.slice(0,9).map((n,i)=>{const a=ABS.includes(i);return `<div class="st ${a?"abs":""}" style="height:44px;font-size:15.5px;border-radius:14px"><span class="n">${i+1}</span><span class="nm">${n}</span><span class="mark ${a?"no":"ok"}" style="width:26px;height:26px">${ic(a?"x":"check")}</span></div>`}).join("")}</div>
+<div style="padding:10px 14px 16px"><span class="btn primary lg" style="width:100%;height:52px;font-size:16px">Guardar asistencia</span></div></div>`;
+document.getElementById("ph2").innerHTML=sb+`<div class="tb"><span class="group"><span class="gi">${ic("left")}</span></span><b style="color:var(--ink);font-size:16px;font-weight:600;flex:1;text-align:center;letter-spacing:-.015em">Bitácora · jue 3</b><span class="group"><span class="gi">${ic("cal")}</span></span></div>
+<div style="padding:6px 14px 10px"><span class="seg" style="width:100%;display:grid;grid-template-columns:repeat(4,1fr)"><span class="on" style="justify-content:center">Lista</span><span style="justify-content:center">Partic.</span><span style="justify-content:center">Conducta</span><span style="justify-content:center">Anexos</span></span></div>
+<div style="margin:0 12px;flex:1;overflow:hidden;border-radius:26px 26px 0 0;background:var(--surface);box-shadow:var(--sh-card);padding:4px 14px">${NAMES.slice(0,13).map((n,i)=>{const a=ABS.includes(i);return `<div style="display:flex;align-items:center;gap:10px;height:52px;border-bottom:1px solid var(--stroke);font-size:15.5px"><span class="faint" style="width:18px;text-align:right;font-size:12px">${i+1}</span><span style="flex:1;color:${a?"var(--danger-ink)":"var(--ink)"};letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="width:48px;height:32px;border-radius:999px;display:grid;place-items:center;${a?"background:var(--danger);color:var(--on-solid)":"background:var(--sage);color:var(--chk)"}">${ic(a?"x":"check","width:15px;height:15px;stroke-width:2.4")}</span></div>`}).join("")}</div>`;
+
+// 13 students
+const WR0=["Alfabético","Alfabético","Silábico-alf.","Alfabético","Alfabético","Alfabético","Silábico-alf.","Silábico","Alfabético","Alfabético","Alfabético","Silábico-alf.","Alfabético","Alfabético","Alfabético","Alfabético","Alfabético","Silábico-alf."];
+const WR=Array.from({length:30},(_,i)=>[2,6,11,17,24].includes(i)?"Silábico-alf.":i===7?"Silábico":"Alfabético");
+const SX="HNNHNHNHNHNHNHNNHHNHNNHNHNHNHN";
+const SIS0=["16–18","16–18","11–15","16–18","16–18","16–18","11–15","1–10","16–18","11–15","16–18","11–15","16–18","16–18","16–18","11–15","16–18","16–18"];
+const SIS=Array.from({length:30},(_,i)=>[2,6,8,9,11,15].includes(i)?"11–15":[7,24].includes(i)?"1–10":"16–18");
+const ATT=[78,98,95,97,93,99,84,88,79,97,96,94,90,98,95,93,99,96,94,97,92,98,95,91,96,99,93,97,95,98];
+const SUP={2:["clay","USAER"],6:["clay","USAER"],7:["mute","BAP"]};
+const RISK=new Set([0,6,8]);
+document.getElementById("students").innerHTML=`<tr class="muted" style="font-size:12.5px;font-weight:500"><td style="padding:10px 12px;width:36px">N.º</td><td>Nombre</td><td>Sexo</td><td>Escritura</td><td>Lectura SISAT</td><td style="text-align:right">Asistencia</td><td style="padding-left:18px">Apoyo</td><td></td></tr>`+NAMES.map((n,i)=>{const w=WR[i];const wk=w==="Alfabético"?"ok":w==="Silábico"?"no":"wait";const s=SIS[i];const sk=s==="16–18"?"ok":s==="1–10"?"no":"wait";const sel=i===6;return `<tr style="border-top:1px solid var(--stroke);height:43px;${sel?"background:var(--select)":""}"><td class="faint" style="padding:0 12px;font-size:12px">${i+1}</td><td style="color:var(--ink);font-weight:${sel?600:450};white-space:nowrap">${n}${i===11?' <span class="badge mute" style="height:20px;font-size:11.5px;margin-left:4px">Repetidor</span>':""}</td><td class="muted">${SX[i]==="N"?"Niña":"Niño"}</td><td><span class="badge ${wk}">${w}</span></td><td><span class="badge ${sk}">${s}</span></td><td style="text-align:right;font-weight:500;color:${ATT[i]<80?"var(--danger-ink)":ATT[i]<90?"var(--ochre-ink)":"var(--ink-2)"}">${ATT[i]} %</td><td style="padding-left:18px">${SUP[i]?`<span class="badge ${SUP[i][0]}">${SUP[i][1]}</span>`:'<span class="faint">—</span>'}</td><td style="text-align:right;padding-right:12px">${RISK.has(i)?'<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ochre)"></span>':""}</td></tr>`}).join("");
+document.getElementById("writing").innerHTML=[["Oct","Silábico-alfabético",70,"1.er momento"],["Feb","",0,"2.º momento"],["Jun","",0,"3.er momento"]].map(([m,l,w,pend])=>`<div style="display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center"><span class="faint" style="font-size:12px;font-weight:600">${m}</span>${w?`<div style="height:26px;border-radius:999px;background:var(--hover);overflow:hidden"><div style="height:100%;width:${w}%;border-radius:999px;background:var(--sage);display:flex;align-items:center;padding-left:10px;font-size:12px;font-weight:600;color:var(--on-solid);white-space:nowrap">${l}</div></div>`:`<div style="height:26px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--stroke-2);display:flex;align-items:center;padding-left:10px;font-size:12px" class="faint">${pend}</div>`}</div>`).join("");
+
+// 14 ficha
+const FI=[["Datos generales","16 niñas · 14 niños · 1 repetidor","ok"],["USAER y BAP","2 con USAER · 1 con BAP","ok"],["Escribe su nombre","28 de 30","ok"],["Lectura (SISAT)","22 · 6 · 2 por rango","ok"],["Producción de textos","Falta","wait"],["Cálculo mental","Falta","wait"],["Expresión oral","Falta","wait"],["Libretas","24 · 5 · 1 por rango","ok"],["Asistencia","28 arriba de 80 %","ok"],["Convivencia","6 registros","ok"],["Niveles de escritura","24 alfabéticos · 6 en proceso","ok"],["Alumnos en riesgo","3 con apoyo sugerido","ok"],["Calificaciones","Cerraron el 27 nov","ok"],["Fortalezas","Borrador de Luna","clay"],["Áreas de oportunidad","Borrador de Luna","clay"],["Acciones por dimensión","Falta","wait"],["Anexos entregados","92 % de cumplimiento","ok"],["Participación","12 registros","ok"]];
+document.getElementById("ficha").innerHTML=FI.map(([t,d,k])=>`<div style="border-radius:16px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start;${k==="wait"?"background:var(--ochre-bg);box-shadow:0 0 0 1px var(--ochre-line)":"background:var(--sunken);box-shadow:inset 0 0 0 1px var(--stroke)"}"><span class="mark ${k==="wait"?"pend":"ok"}" style="margin-top:1px;${k==="clay"?"background:var(--clay)":""}">${k==="wait"?"":ic(k==="clay"?"sparkle":"check")}</span><span style="min-width:0"><b style="display:block;font-size:13.5px;font-weight:600;color:var(--ink);letter-spacing:-.01em">${t}</b><span style="font-size:12.5px;color:${k==="wait"?"var(--ochre-ink)":"var(--ink-3)"}">${d}</span></span></div>`).join("");
+
+// 15 planeación: una fila por proyecto y la única duda debajo del suyo (escenarios en importar.html)
+{
+const files=`<div class="files"><span class="fi">${ic("file")}</span><span><b>Planeación de diciembre.pdf</b><small>y 2 archivos más: cronograma e instrumentos</small></span></div>`;
+const meMsg=`<div class="me" style="max-width:420px">${files}Esta es mi planeación de diciembre</div>`;
+const K={r:["check-square","Rúbrica"],l:["check","Lista de cotejo"]};
+const P=[["Así festejan las familias de mi comunidad","Lenguajes · Periódico mural","30 nov – 4 dic","r",3],["¿Cómo mover objetos a lugares altos?","Saberes y pensamiento científico · Rampa","7 – 11 dic","r",3],["Soy único y tú también","Ética, naturaleza y sociedades · Obra artística","14 – 17 dic","l",2]];
+const ask=`<div class="ask"><span class="dot"></span><span class="q">¿El anexo 13 va el viernes 4?<small>El cronograma no lo dice; por ahora lo puse ahí.</small></span><span class="btn plain sm">Sí</span><span class="btn ghost sm">Cambiar día</span></div>`;
+const pj=([t,s,d,k,n],i)=>`<div class="pj"><div><div class="t">${t}</div><div class="s">${s}</div></div><div class="d">${d}${i===0?`<em>Hoy: anexos 10–12</em>`:""}</div><span class="k">${ic(K[k][0])}${K[k][1]} <span class="faint">· ${n}</span></span>${i===0?ask:""}</div>`;
+document.getElementById("imp-a").innerHTML=`<div class="edge"></div><div class="bar"><div class="crumb"><b>Luna</b></div></div>
+<div class="content" style="display:flex;flex-direction:column;align-items:center;padding-top:74px"><div style="width:760px;display:flex;flex-direction:column;gap:14px">${meMsg}<div class="say">${luna}<p>Ya está en tu ciclo. Solo me falta confirmar una fecha.</p></div>
+<div class="tool"><div class="tool-h"><span class="ic">${ic("layers")}</span><span><b>Planeación de diciembre</b><small>30 nov – 17 dic · 14 días de clase · 8 instrumentos</small></span><span class="badge ok" style="margin-left:auto"><i></i>Guardado · 7:52</span></div><div class="pjs">${P.map(pj).join("")}</div><div class="tool-f"><span style="margin-left:auto" class="btn ghost sm">${ic("expand")}Abrir en Planeación</span><span class="btn plain sm">Deshacer</span></div></div></div></div>
+<div class="cfade"></div><div class="cbox composer" style="padding:12px 12px 12px 18px"><div class="row" style="gap:8px"><span class="iconbtn">${ic("plus")}</span><span style="font-size:15.5px;color:var(--ink-4);flex:1;letter-spacing:-.012em">Responde a Luna…</span><span class="iconbtn">${ic("mic")}</span><span class="send off">${ic("send")}</span></div></div>`;
+}
+
+// 16 rezago
+const src=(n)=>`<sup style="display:inline-grid;place-items:center;min-width:15px;height:15px;border-radius:999px;background:#f3e6e1;color:#6e3526;font-size:9px;font-weight:700;margin-left:2px;vertical-align:3px">${n}</sup>`;
+document.getElementById("rezago").innerHTML=`<div style="border-bottom:1.5px solid #1c1b19;padding-bottom:12px"><div style="font:400 28px/1.05 var(--serif);color:#1c1b19">Informe de rezago académico</div><div style="margin-top:6px;color:#6f6a61">Primaria Ejemplo · 4.º A · corte al 3 de diciembre de 2026</div></div>
+<div><b style="color:#1c1b19;font-size:13px">Lectura</b><p>Ocho alumnos leen por debajo de lo esperado para el grado: seis en el rango de 11 a 15 y dos en el de 1 a 10.${src(1)} Entre ellos, García Ortiz, Ximena e Ibarra Cruz, Camila se ubican en el rango de 11 a 15; Hernández Vega, Diego en el de 1 a 10.${src(1)}</p></div>
+<div><b style="color:#1c1b19;font-size:13px">Escritura</b><p>Cinco alumnos se encuentran en el nivel silábico-alfabético y uno en el silábico; los otros 24 son alfabéticos.${src(2)} Se observa omisión de letras en palabras con sílabas trabadas.</p></div>
+<div><b style="color:#1c1b19;font-size:13px">Matemáticas</b><p>En el anexo de «Sumas con llevar», 4 alumnos no completaron el ejercicio.${src(3)} <span style="background:#fbf3e2;border-radius:4px;padding:1px 4px;margin-left:-4px;display:inline-block;color:#734c0b">[Escribe aquí el resultado de cálculo mental]</span></p></div>
+<div><b style="color:#1c1b19;font-size:13px">Asistencia y factores familiares</b><p>García Ortiz, Ximena acumula 3 faltas en diciembre y 84 % de asistencia en el ciclo.${src(4)} <span style="background:#fbf3e2;border-radius:4px;padding:1px 4px;margin-left:-4px;display:inline-block;color:#734c0b">[Agrega lo que sepas de la familia]</span></p></div>
+<div><b style="color:#1c1b19;font-size:13px">Intervención propuesta</b><p>Lectura guiada de 10 minutos diarios en pareja, seguimiento semanal de anexos y reunión con la familia de Ximena.</p></div>`;
+document.getElementById("sources").innerHTML=[["1","SISAT · lectura","Captura del 15 oct"],["2","Niveles de escritura","1.er momento"],["3","Bitácora · anexo 11","Jue 3 dic"],["4","Bitácora · asistencia","31 ago – 3 dic"]].map(([n,a,b])=>`<div class="card" style="padding:10px 12px;border-radius:16px;display:flex;gap:10px;align-items:center"><span style="width:22px;height:22px;border-radius:50%;background:var(--clay-soft);color:var(--clay-ink);font-size:11.5px;font-weight:700;display:grid;place-items:center">${n}</span><span><b style="display:block;font-size:13.5px;font-weight:600;color:var(--ink)">${a}</b><span class="muted" style="font-size:12.5px">${b}</span></span></div>`).join("");
+
+// 17 ciclo
+document.getElementById("periods").innerHTML=[["1.er trimestre","31 ago – 27 nov",89,"var(--sage)"],["2.º trimestre","30 nov – 12 mar",103,"var(--clay)"],["3.er trimestre","15 mar – 16 jul",123,"var(--ink-4)"]].map(([a,b,w,c],i)=>`<div style="flex:${w};border-radius:${i===0?"14px 6px 6px 14px":i===2?"6px 14px 14px 6px":"6px"};background:${c};padding:0 12px 0 ${i===1?34:12}px;display:flex;align-items:center;gap:8px;color:var(--on-solid);white-space:nowrap;overflow:hidden"><b style="font-size:13px;font-weight:600">${a}</b><span style="font-size:12px;opacity:.8">${b}</span></div>`).join("")+'<span style="position:absolute;left:'+(94/319*100)+'%;top:-6px;bottom:-6px;width:2px;border-radius:2px;background:var(--ink)"></span>';
+const types={c:["Clase","var(--surface)","var(--ink)"],t:["CTE","var(--ochre-bg)","var(--ochre-ink)"],v:["Vacaciones","var(--sage-bg)","var(--sage-ink)"],f:["Festivo","var(--danger-bg)","var(--danger-ink)"],w:["","transparent","var(--ink-4)"]};
+let cells=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(d=>`<div class="faint" style="font-size:12px;font-weight:600;padding:0 10px">${d}</div>`).join("");
+for(let d=0;d<=31;d++){if(d<1){cells+="<div></div>";continue}const dow=d%7;let k=dow>=5?"w":"c";if(d===18)k="t";if(d>=21)k=dow>=5?"w":"v";if(d===12&&false)k="f";const [,bg,fg]=types[k];const today=d===3;cells+=`<div style="border-radius:14px;background:${bg};${k==="c"?"box-shadow:inset 0 0 0 1px var(--stroke)":""};padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;min-height:58px"><span style="font-size:14px;font-weight:${today?700:500};color:${today?"var(--clay)":fg}">${d}</span>${k==="t"?'<span style="font-size:11px;font-weight:600;color:var(--ochre-ink)">CTE</span>':k==="v"&&d===21?'<span style="font-size:11px;font-weight:600;color:var(--sage-ink)">Vacaciones</span>':today?'<span style="width:6px;height:6px;border-radius:50%;background:var(--clay)"></span>':""}</div>`}
+document.getElementById("month").innerHTML=cells;
+document.getElementById("legend").innerHTML=["c","t","v","f"].map(k=>`<div style="display:flex;align-items:center;gap:10px"><span style="width:22px;height:22px;border-radius:8px;background:${types[k][1]};box-shadow:inset 0 0 0 1px var(--stroke-2)"></span><span style="color:var(--ink);font-size:13.5px">${types[k][0]}</span></div>`).join("");
+
+if(SIMPLE)document.querySelector("#s19 .main").innerHTML=document.querySelector("#s01 .main").innerHTML;
+</script>
+</body></html>
