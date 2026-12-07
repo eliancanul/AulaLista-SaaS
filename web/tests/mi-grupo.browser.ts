@@ -95,7 +95,7 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   await nav.getByRole("button", { name: "Entrega del mes", exact: true }).click();
   await expect(page.getByRole("region", { name: "Entrega del mes" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Entrega de/i, level: 1 })).toBeVisible();
-  const deliveryText = await page.locator(".gp-preview").textContent();
+  const deliveryText = await page.locator(".en-preview").textContent();
   expect(deliveryText).toContain("Primaria Ejemplo");
   expect(deliveryText).toContain("Lista de asistencia");
   expect(deliveryText).not.toMatch(/acenta|aulalista/i);
