@@ -52,7 +52,9 @@ def main():
             text = (web.WEB_ROOT / path).read_text(encoding="utf-8")
             assert_no_demo_markers(text, path)
             checked_text_assets += 1
-    assert checked_text_assets >= 2, "Expected HTML + hashed JS bundle in production wheel"
+    assert checked_text_assets >= 2, (
+        "Expected HTML + hashed JS bundle in production wheel"
+    )
 
     with TestClient(create_app(), base_url="https://testserver") as client:
         response = client.get("/")

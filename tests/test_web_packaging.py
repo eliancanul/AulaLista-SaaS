@@ -57,7 +57,9 @@ def test_check_web_artifact_rejects_every_demo_fixture_marker():
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.assert_no_demo_markers("console.log('clean production bundle');", "assets/index.js")
+    module.assert_no_demo_markers(
+        "console.log('clean production bundle');", "assets/index.js"
+    )
     for marker in module.FORBIDDEN_DEMO_MARKERS:
         with pytest.raises(AssertionError, match="forbidden demo/fixture markers"):
             module.assert_no_demo_markers(f"const x = {marker!r};", "assets/index.js")
