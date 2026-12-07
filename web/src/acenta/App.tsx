@@ -45,9 +45,12 @@ import {
 } from "./BarroSidebar";
 import {
   GroupWorkspaceView,
-  MemoryGroupRepository,
-  buildGroupState,
+  HttpGroupRepository,
+  attachBeforeUnloadGuard,
+  type GroupRepository,
 } from "./grupo";
+
+const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 import {
   collectDebugBundle,
   installDebugTelemetry,
@@ -504,8 +507,32 @@ function Workspace({
     "context" | "attachment" | "tools" | null
   >(null);
   const [category, setCategory] = useState("Planear");
-  const [groupRepo] = useState(() => new MemoryGroupRepository(buildGroupState()));
+  const [groupRepo, setGroupRepo] = useState<GroupRepository | null>(null);
   const groupMemory = useRef<Map<string, unknown>>(new Map());
+  useEffect(() => {
+    if (IS_DEMO) {
+      let cancelled = false;
+      void import("./grupo/demo").then(({ createDemoGroupRepository }) => {
+        if (!cancelled) setGroupRepo(createDemoGroupRepository());
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    const activeGroupId = schoolState.activeSchoolId;
+    if (!schoolState.schools.length || !activeGroupId) {
+      setGroupRepo(null);
+      return;
+    }
+    const repo = new HttpGroupRepository(controller.api, activeGroupId);
+    setGroupRepo(repo);
+    const detachBeforeUnload = attachBeforeUnloadGuard(repo);
+    void repo.load();
+    return () => {
+      detachBeforeUnload();
+      repo.close();
+    };
+  }, [controller.api, schoolState.activeSchoolId, schoolState.schools.length]);
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
     () => onLogout ? onLogout() : controller.closeSession()));
@@ -957,6 +984,11 @@ function Workspace({
                 : "content-main"
         }
       >
+        {IS_DEMO && (
+          <div className="barro-demo-banner" role="status">
+            Datos de ejemplo · no se guardan
+          </div>
+        )}
         {isBarroShell && (
           <BarroTopBar
             view={s.view}
@@ -970,7 +1002,7 @@ function Workspace({
             <Chat
               controller={controller}
               panelView={panelView}
-              groupRepo={groupRepo}
+              groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onContext={() => openPanel("chat-context")}
               onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
@@ -1043,12 +1075,25 @@ function Workspace({
           </div>
         )}
         {conversational ? null : s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo" ? (
-          <GroupWorkspaceView
-            view={s.view}
-            repo={groupRepo}
-            memory={groupMemory.current}
-            navigate={(v) => controller.navigate(v)}
-          />
+          groupRepo ? (
+            <GroupWorkspaceView
+              view={s.view}
+              repo={groupRepo}
+              memory={groupMemory.current}
+              navigate={(v) => controller.navigate(v)}
+            />
+          ) : (
+            <div className="barro-view-host">
+              <section className="barro-section-card">
+                <h1>Mi grupo</h1>
+                <p>
+                  {IS_DEMO
+                    ? "Cargando datos de ejemplo…"
+                    : "Crea una escuela y un grupo para comenzar a registrar asistencia, alumnos y evaluaciones."}
+                </p>
+              </section>
+            </div>
+          )
         ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">

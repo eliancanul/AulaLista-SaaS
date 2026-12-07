@@ -11,9 +11,13 @@ async function mountApp(page: Page) {
   };
   const server = new GuidedServer();
   await page.route("**/auth/session", (route) => route.fulfill({ json: identity }));
+  const groupApiCalls: string[] = [];
   await page.route("**/scopes/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
+    if (url.pathname.includes("/groups/")) {
+      groupApiCalls.push(`${req.method()} ${url.pathname}`);
+    }
     const res = await server.transport(url.pathname + url.search, {
       method: req.method(),
       headers: req.headers(),
@@ -27,13 +31,15 @@ async function mountApp(page: Page) {
   });
   await page.goto("/");
   await expect(page.locator(".barro-topbar")).toBeVisible();
+  await expect(page.getByText("Datos de ejemplo · no se guardan")).toBeVisible();
+  return groupApiCalls;
 }
 
 test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Ciclo escolar", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await mountApp(page);
+  const groupApiCalls = await mountApp(page);
 
   const nav = page.getByRole("navigation", { name: "Secciones" });
 
@@ -136,4 +142,6 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
     });
     expect(mobileMetrics.overflow, `${label}: ${JSON.stringify(mobileMetrics)}`).toBe(false);
   }
+  // En el build de demostración (VITE_ACENTA_DEMO=true) nunca se llama a la API de /groups/{id}
+  expect(groupApiCalls.filter((c) => /\/groups\/[^/]+(\/operations|$)/.test(c))).toEqual([]);
 });

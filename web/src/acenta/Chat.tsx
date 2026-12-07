@@ -11,10 +11,8 @@ import {
   DEFAULT_PRINTER_PREFS,
   HighlightedUserText,
   LunaCard,
-  buildImportPlanningTurn,
   displayFirstName,
   extractAutocompleteWord,
-  inferImportScenario,
   matchesLunaRule,
   runLunaCommand,
   runQuickTool,
@@ -26,6 +24,16 @@ import {
 } from "./luna";
 import "./chat.css";
 import "./luna/luna.css";
+
+const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
+type DemoImportModule = typeof import("./luna/demo-import");
+let demoImportCache: DemoImportModule | null = null;
+const demoImportPromise: Promise<DemoImportModule> | null = IS_DEMO
+  ? import("./luna/demo-import").then((mod) => {
+      demoImportCache = mod;
+      return mod;
+    })
+  : null;
 
 const STANDARD_SUBJECT_SLUGS: Record<string, string> = {
   mat: "Matemáticas",
@@ -437,7 +445,10 @@ export function Chat({
     ? !busy
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
-  const isLocalRule = Boolean(groupRepo) && matchesLunaRule(activeDraft.trim());
+  const isDemoImportMatch = (text: string) =>
+    IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
+  const isLocalRule =
+    Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()));
   const backendUnavailable =
     !useAgentChat &&
     state.availability === "unavailable" &&
@@ -471,6 +482,14 @@ export function Chat({
 
   const runLocalPrompt = (promptText: string) => {
     if (!groupRepo) return;
+    if (IS_DEMO && groupState) {
+      if (demoImportCache?.isImportPlanningPrompt(promptText)) {
+        const turn = demoImportCache.runImportPlanningPrompt(promptText, groupState);
+        setLunaTurns((prev) => [...prev, turn]);
+        setLunaAnnouncement(turn.assistantText);
+        return;
+      }
+    }
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     const res = runLunaCommand(promptText, groupRepo, printerPrefs, { offline });
     appendLunaResult(res);
@@ -484,17 +503,19 @@ export function Chat({
   };
 
   const handleImportFile = (fileName: string) => {
-    if (!groupRepo || !groupState) return;
-    const scenario = inferImportScenario(fileName);
-    const turn = buildImportPlanningTurn(groupState, scenario, fileName, `Adjunté ${fileName}`, groupState);
-    setLunaTurns((prev) => [...prev, turn]);
-    setLunaAnnouncement(turn.assistantText);
+    if (!IS_DEMO || !groupRepo || !groupState || !demoImportPromise) return;
+    void demoImportPromise.then((mod) => {
+      const scenario = mod.inferImportScenario(fileName);
+      const turn = mod.buildImportPlanningTurn(groupState, scenario, fileName, `Adjunté ${fileName}`, groupState);
+      setLunaTurns((prev) => [...prev, turn]);
+      setLunaAnnouncement(turn.assistantText);
+    });
   };
 
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
-    if (groupRepo && (matchesLunaRule(trimmed) || localFallbackAllowed)) {
+    if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
       runLocalPrompt(trimmed);
       setDraftValue("");
       return;
@@ -924,7 +945,7 @@ export function Chat({
     {panel}
     {!archive && <div className="chat-compose-area">
       <div className="chat-composer-shell" ref={plusRef}>
-        {groupRepo && (
+        {IS_DEMO && groupRepo && (
           <input
             ref={fileInputRef}
             type="file"
@@ -1023,19 +1044,21 @@ export function Chat({
                   <span className="chat-popover-hint">4 grados</span>
                 </button>
                 <div className="luna-popover-group">Documentos</div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => {
-                    setPlusOpen(false);
-                    fileInputRef.current?.click();
-                  }}
-                >
-                  <UiIcon name="document" size={16} />
-                  <span>Importar planeación</span>
-                  <span className="chat-popover-hint">PDF</span>
-                </button>
+                {IS_DEMO && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="chat-popover-item"
+                    onClick={() => {
+                      setPlusOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    <UiIcon name="document" size={16} />
+                    <span>Importar planeación</span>
+                    <span className="chat-popover-hint">PDF</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
