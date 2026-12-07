@@ -10,6 +10,7 @@ import {
   enrolledOn,
   fieldAverages,
   fieldLabel,
+  formatGroupLabel,
   formatShort,
   gradeOf,
   instrumentDates,
@@ -406,7 +407,7 @@ function InstrumentGrader({ id, go }: { id: string; go: (s: Screen) => void }) {
         crumbs={[
           { label: "Evaluar", onClick: () => go({ kind: "list" }) },
           { label: instrument.title, onClick: () => go({ kind: "edit", id }) },
-          state.group.name,
+          ...(formatGroupLabel(state.group) ? [formatGroupLabel(state.group)] : []),
         ]}
         title={
           <>

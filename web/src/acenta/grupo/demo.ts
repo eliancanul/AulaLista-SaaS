@@ -25,6 +25,8 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++cou
 export class MemoryGroupRepository implements GroupRepository {
   private state: GroupState;
   private listeners = new Set<() => void>();
+  private undoHistory = new Map<string, GroupState>();
+  private batchDepth = 0;
   constructor(initial: GroupState) {
     this.state = structuredClone(initial);
   }
@@ -108,6 +110,25 @@ export class MemoryGroupRepository implements GroupRepository {
     });
   }
 
+  async deleteStudent(studentId: string, confirmName: string): Promise<void> {
+    const target = this.state.students.find((x) => x.id === studentId);
+    if (!target) throw new Error("El alumno no existe.");
+    if (confirmName.trim() !== target.name) {
+      throw new Error(`Escribe exactamente «${target.name}» para confirmar.`);
+    }
+    this.write((s) => {
+      s.students = s.students.filter((x) => x.id !== studentId);
+      s.attendance = s.attendance.filter((r) => r.studentId !== studentId);
+      s.participation = s.participation.filter((r) => r.studentId !== studentId);
+      s.behavior = s.behavior.filter((r) => r.studentId !== studentId);
+      s.annexMarks = s.annexMarks.filter((r) => r.studentId !== studentId);
+      s.grades = s.grades.filter((r) => r.studentId !== studentId);
+      for (const k of Object.keys(s.savedComments)) {
+        if (k.endsWith(`:${studentId}`)) delete s.savedComments[k];
+      }
+    });
+  }
+
   completeAttendance(date: ISODate) {
     this.write((s) => {
       const taken = s.attendanceTaken ?? [];
@@ -146,8 +167,30 @@ export class MemoryGroupRepository implements GroupRepository {
   saveState = (): GroupSaveState => this.staticSaveState;
 
   runBatch(fn: () => void): string | null {
-    fn();
-    return null;
+    if (this.readOnly()) return null;
+    if (this.batchDepth > 0) {
+      fn();
+      return null;
+    }
+    const before = structuredClone(this.state);
+    this.batchDepth += 1;
+    try {
+      fn();
+    } finally {
+      this.batchDepth -= 1;
+    }
+    if (JSON.stringify(before) === JSON.stringify(this.state)) return null;
+    const opId = newId("op");
+    this.undoHistory.set(opId, before);
+    return opId;
+  }
+
+  async undo(operationId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const before = this.undoHistory.get(operationId);
+    if (!before) return { ok: false, reason: "Un cambio posterior impide deshacer esta acción." };
+    this.undoHistory.delete(operationId);
+    this.restore(before);
+    return { ok: true };
   }
 
   setAttendanceStatus(studentId: string, date: ISODate, status: AttendanceStatus) {
@@ -233,6 +276,8 @@ export class MemoryGroupRepository implements GroupRepository {
     this.write((s) => {
       const period = s.schoolYear.periods.find((p) => p.n === n);
       if (period) Object.assign(period, { start, end });
+      else s.schoolYear.periods.push({ n, start, end });
+      s.schoolYear.periods.sort((a, b) => a.n - b.n);
     });
   }
 

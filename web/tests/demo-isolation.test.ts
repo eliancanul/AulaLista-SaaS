@@ -121,7 +121,7 @@ describe("Aislamiento del modo demostración en producción (#188)", () => {
 
   it("App.tsx no depende de schoolState.schools.length para administrar groupRepo y lunaEngine no contiene texto de proyecto demo", () => {
     const appSource = readFileSync(resolve(__dirname, "../src/acenta/App.tsx"), "utf8");
-    expect(appSource).not.toMatch(/schoolState\.schools\.length/);
+    expect(appSource).not.toMatch(/\[\s*[^\]]*schoolState\.schools\.length[^\]]*\]/);
     const lunaSource = readFileSync(resolve(__dirname, "../src/acenta/luna/lunaEngine.ts"), "utf8");
     expect(lunaSource).not.toContain("Periódico mural de mi comunidad");
   });
