@@ -122,13 +122,13 @@ grupo, un alumno o todo el ámbito pasa por `purge_group`, `purge_student` y
 la extensión confiable `btree_gist`, que la migración crea.
 
 ```sql
-GRANT SELECT, INSERT ON group_school_year, group_period, student,
-    participation, behavior_note, group_annex, custom_content, instrument,
-    student_period_comment, ficha_moment, rezago_report,
+GRANT SELECT, INSERT ON group_school_year, student,
     group_operation, group_change, maintenance_run TO aulalista_runtime;
-GRANT SELECT, INSERT, DELETE ON group_non_class_day, student_sensitive,
-    attendance_mark, attendance_day_closed, annex_mark, instrument_item,
-    grade, planning_attachment TO aulalista_runtime;
+GRANT SELECT, INSERT, DELETE ON group_period, group_non_class_day,
+    student_sensitive, attendance_mark, attendance_day_closed, participation,
+    behavior_note, group_annex, annex_mark, custom_content, instrument,
+    instrument_item, grade, planning_attachment, student_period_comment,
+    ficha_moment, rezago_report TO aulalista_runtime;
 GRANT UPDATE (start_on, end_on, status, archived_at, revision)
     ON group_school_year TO aulalista_runtime;
 GRANT UPDATE (start_on, end_on, revision) ON group_period TO aulalista_runtime;

@@ -132,6 +132,10 @@ def test_health_and_fail_closed_material_routes_are_registered(client):
         ("/scopes/{scope_id}/groups/{group_id}", {"GET"}),
         ("/scopes/{scope_id}/groups/{group_id}/operations", {"POST"}),
         ("/scopes/{scope_id}/groups/{group_id}/operations/{operation_id}", {"GET"}),
+        (
+            "/scopes/{scope_id}/groups/{group_id}/operations/{operation_id}/undo",
+            {"POST"},
+        ),
         ("/scopes/{scope_id}/groups/{group_id}/students/{student_id}", {"DELETE"}),
         ("/scopes/{scope_id}/agent-chat/capability", {"GET"}),
         ("/scopes/{scope_id}/agent-chat/channels", {"GET"}),
