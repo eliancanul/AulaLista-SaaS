@@ -31,6 +31,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public readonly data?: unknown,
   ) {
     super(code);
   }
@@ -372,6 +373,7 @@ export class AcentaApi {
         object(value) && typeof value.detail === "string"
           ? value.detail
           : "unavailable",
+        value,
       );
     return value;
   }
@@ -803,6 +805,7 @@ export class AcentaApi {
         object(value) && typeof value.detail === "string"
           ? value.detail
           : "unavailable",
+        value,
       );
     return value;
   }

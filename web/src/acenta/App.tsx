@@ -43,11 +43,14 @@ import {
   resolveMenuMode,
   type MenuMode,
 } from "./BarroSidebar";
+import { OnboardingCard } from "./OnboardingCard";
+import { SchoolsGroupsDialog } from "./SchoolsGroupsDialog";
 import {
+  GroupRepoManager,
   GroupWorkspaceView,
-  MemoryGroupRepository,
-  buildGroupState,
 } from "./grupo";
+
+const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 import {
   collectDebugBundle,
   installDebugTelemetry,
@@ -455,9 +458,6 @@ function Workspace({
   useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
   const [schoolMenuOpen, setSchoolMenuOpen] = useState(false);
   const [schoolModal, setSchoolModal] = useState<"school" | null>(null);
-  const [newSchoolName, setNewSchoolName] = useState("");
-  const [newSchoolGrade, setNewSchoolGrade] = useState("4.º A");
-  const [newSchoolShift, setNewSchoolShift] = useState("Matutino");
   const schoolMenuRef = useRef<HTMLDivElement>(null);
   const [chatExit, setChatExit] = useState(false);
   const [derivedExit, setDerivedExit] = useState(false);
@@ -504,8 +504,24 @@ function Workspace({
     "context" | "attachment" | "tools" | null
   >(null);
   const [category, setCategory] = useState("Planear");
-  const [groupRepo] = useState(() => new MemoryGroupRepository(buildGroupState()));
+  const [groupRepoManager] = useState(
+    () =>
+      new GroupRepoManager(
+        IS_DEMO,
+        IS_DEMO
+          ? () => import("./grupo/demo").then(({ createDemoGroupRepository }) => createDemoGroupRepository())
+          : undefined,
+      ),
+  );
+  const groupRepo = useSyncExternalStore(
+    groupRepoManager.subscribe,
+    groupRepoManager.snapshot,
+  );
   const groupMemory = useRef<Map<string, unknown>>(new Map());
+  useEffect(() => {
+    groupRepoManager.sync(controller.api, schoolState.activeSchoolId);
+  }, [groupRepoManager, controller.api, schoolState.activeSchoolId]);
+  useEffect(() => () => groupRepoManager.dispose(), [groupRepoManager]);
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
     () => onLogout ? onLogout() : controller.closeSession()));
@@ -707,9 +723,6 @@ function Workspace({
             controller.schools.switchSchool(schoolId);
           }}
           onAddSchool={() => {
-            setNewSchoolName("");
-            setNewSchoolGrade("4.º A");
-            setNewSchoolShift("Matutino");
             setSchoolModal("school");
           }}
           onOpenSupport={openSupport}
@@ -805,9 +818,6 @@ function Workspace({
                     className="school-menu-action"
                     onClick={() => {
                       setSchoolMenuOpen(false);
-                      setNewSchoolName("");
-                      setNewSchoolGrade("4.º A");
-                      setNewSchoolShift("Matutino");
                       setSchoolModal("school");
                     }}
                   >
@@ -957,6 +967,11 @@ function Workspace({
                 : "content-main"
         }
       >
+        {IS_DEMO && (
+          <div className="barro-demo-banner" role="note" aria-label="Modo demostración">
+            Datos de ejemplo · no se guardan
+          </div>
+        )}
         {isBarroShell && (
           <BarroTopBar
             view={s.view}
@@ -970,10 +985,11 @@ function Workspace({
             <Chat
               controller={controller}
               panelView={panelView}
-              groupRepo={groupRepo}
+              groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onContext={() => openPanel("chat-context")}
               onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
+              onOpenSchools={() => setSchoolModal("school")}
               panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
                 {panelView === "resources" ? <ResourceLibrary controller={controller} onEditor={() => setShowEditor(true)} /> :
                   panelView === "chat-context" ? <ChatContextEditor controller={controller} /> :
@@ -1043,12 +1059,29 @@ function Workspace({
           </div>
         )}
         {conversational ? null : s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo" ? (
-          <GroupWorkspaceView
-            view={s.view}
-            repo={groupRepo}
-            memory={groupMemory.current}
-            navigate={(v) => controller.navigate(v)}
-          />
+          groupRepo ? (
+            <GroupWorkspaceView
+              view={s.view}
+              repo={groupRepo}
+              memory={groupMemory.current}
+              navigate={(v) => controller.navigate(v)}
+            />
+          ) : IS_DEMO ? (
+            <div className="barro-view-host">
+              <section className="barro-section-card">
+                <h1>Mi grupo</h1>
+                <p role="status">Cargando datos de ejemplo…</p>
+              </section>
+            </div>
+          ) : (
+            <div className="barro-view-host">
+              <OnboardingCard
+                hasGroup={schoolState.schools.length > 0}
+                onOpenSchools={() => setSchoolModal("school")}
+                onNavigate={(v) => controller.navigate(v)}
+              />
+            </div>
+          )
         ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
@@ -1443,85 +1476,12 @@ function Workspace({
         />
       )}
       {schoolModal === "school" && (
-        <Dialog
-          title="Agregar escuela"
-          className="school-modal-dialog"
+        <SchoolsGroupsDialog
+          store={controller.schools}
+          schools={schoolState.schools}
+          activeSchoolId={schoolState.activeSchoolId}
           onClose={() => setSchoolModal(null)}
-        >
-          <form
-            className="school-modal-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (
-                controller.schools.addSchool({
-                  shortName: newSchoolName,
-                  grade: newSchoolGrade,
-                  shift: newSchoolShift,
-                })
-              ) {
-                setSchoolModal(null);
-                if (s.view !== "home" && s.view !== "chat") {
-                  controller.navigate("home");
-                }
-              }
-            }}
-          >
-            <h2>Nueva escuela</h2>
-            <div className="school-modal-field">
-              <label htmlFor="new-school-name">Nombre de la escuela</label>
-              <input
-                id="new-school-name"
-                autoFocus
-                required
-                maxLength={60}
-                placeholder="Ej. Vicente Guerrero"
-                value={newSchoolName}
-                onChange={(e) => setNewSchoolName(e.target.value)}
-              />
-            </div>
-            <div className="school-modal-row">
-              <div className="school-modal-field">
-                <label htmlFor="new-school-grade">Grado y grupo</label>
-                <input
-                  id="new-school-grade"
-                  required
-                  maxLength={24}
-                  placeholder="Ej. 5.º A"
-                  value={newSchoolGrade}
-                  onChange={(e) => setNewSchoolGrade(e.target.value)}
-                />
-              </div>
-              <div className="school-modal-field">
-                <label htmlFor="new-school-shift">Turno</label>
-                <select
-                  id="new-school-shift"
-                  value={newSchoolShift}
-                  onChange={(e) => setNewSchoolShift(e.target.value)}
-                >
-                  <option value="Matutino">Matutino</option>
-                  <option value="Vespertino">Vespertino</option>
-                  <option value="Tiempo completo">Tiempo completo</option>
-                </select>
-              </div>
-            </div>
-            <div className="school-modal-actions">
-              <button
-                type="button"
-                className="btn-sm btn-ghost"
-                onClick={() => setSchoolModal(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="primary btn-sm"
-                disabled={!newSchoolName.trim()}
-              >
-                Agregar escuela
-              </button>
-            </div>
-          </form>
-        </Dialog>
+        />
       )}
       {supportOpen && (
         <Dialog
