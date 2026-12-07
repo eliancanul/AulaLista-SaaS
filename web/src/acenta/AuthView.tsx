@@ -5,6 +5,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { AuthController } from "./auth";
+import "./auth.css";
 interface GoogleIdentity {
   initialize(options: {
     client_id: string;
@@ -104,11 +105,15 @@ function GoogleButton({
     };
   }, [auth, clientId, nonce]);
   return error ? (
-    <p role="status">
+    <p className="barro-access-status" role="status">
       Google no está disponible ahora. Inténtalo de nuevo más tarde.
     </p>
   ) : (
-    <div ref={ref} aria-label="Continuar con Google" />
+    <div
+      className="barro-access-google-slot"
+      ref={ref}
+      aria-label="Continuar con Google"
+    />
   );
 }
 export function AuthAccessView({ auth }: { auth: AuthController }) {
@@ -126,52 +131,131 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
     }
   };
   return (
-    <main className="access">
-      <div className="access-left">
-        <div className="access-brand">
+    <main className="barro-access">
+      <div className="barro-access-hero">
+        <div className="barro-access-brand">
           <img
-            className="logo large"
-            src="/acenta/acenta-logo-reconstruido-tinta.svg"
+            className="barro-access-sym"
+            src="/acenta/brand-symbol.svg"
+            alt=""
+          />
+          <img
+            className="barro-access-wm"
+            src="/acenta/brand-wordmark.svg"
             alt="Acenta"
           />
         </div>
+        <div className="barro-access-pitch">
+          <p className="barro-access-tagline">
+            Tu grupo al día,
+            <br />
+            sin llenar formatos.
+          </p>
+          <p className="barro-access-lead">
+            Cuéntale a Luna qué pasó en clase. Ella lleva la bitácora, arma la
+            entrega del mes y llena la ficha de grupo.
+          </p>
+          <div className="barro-access-preview" aria-hidden="true">
+            <div className="barro-access-bubble">Faltaron Mateo y Ximena</div>
+            <div className="barro-access-tool">
+              <span className="barro-access-tool-ic">
+                <svg viewBox="0 0 24 24">
+                  <rect x="3" y="3" width="18" height="18" rx="4" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </span>
+              <span className="barro-access-tool-copy">
+                <strong>Asistencia · hoy</strong>
+                <small>28 asistieron · 2 faltaron</small>
+              </span>
+              <span className="barro-access-badge">
+                <i />
+                Guardado
+              </span>
+            </div>
+          </div>
+        </div>
+        <p className="barro-access-footnote">
+          Datos de ejemplo. Tus alumnos solo los ves tú.
+        </p>
+      </div>
+      <div className="barro-access-panel">
         {view === "legal" ? (
-          <section className="access-form">
-            <h1>Documentos en preparación</h1>
-            <p>
+          <section className="barro-access-card">
+            <div className="barro-access-header">
+              <h1>Documentos en preparación</h1>
+            </div>
+            <p className="barro-access-sub">
               Los Términos y condiciones y el Aviso de privacidad de Acenta
               están pendientes de redacción y revisión.
             </p>
-            <p>Esta vista no registra aceptación.</p>
-            <button onClick={() => change("select")}>Volver</button>
+            <p className="barro-access-hint">
+              Esta vista no registra aceptación.
+            </p>
+            <button
+              type="button"
+              className="barro-access-btn barro-access-btn-plain"
+              onClick={() => change("select")}
+            >
+              Volver
+            </button>
           </section>
         ) : (
-          <section
-            className={view === "select" ? "access-selector" : "access-form"}
-          >
-            <h1>
-              {view === "select"
-                ? "Bienvenido"
-                : state.challenge
-                  ? "Revisa tu correo"
-                  : "Continúa con tu correo"}
-            </h1>
+          <section className="barro-access-card">
+            <div className="barro-access-header">
+              <h1>
+                {view === "select"
+                  ? "Bienvenido"
+                  : state.challenge
+                    ? "Revisa tu correo"
+                    : "Continúa con tu correo"}
+              </h1>
+              {view === "select" && (
+                <p className="barro-access-sub">
+                  Te mandamos un código de un uso a tu correo o entra con
+                  Google.
+                </p>
+              )}
+            </div>
             {state.phase === "loading" && (
-              <p role="status">Comprobando sesión…</p>
+              <p className="barro-access-status" role="status">
+                Comprobando sesión…
+              </p>
             )}
-            {state.error && <p role="alert">{state.error}</p>}
-            {state.recoveryWarning && <p role="alert">{state.recoveryWarning}</p>}
+            {state.error && (
+              <p className="barro-access-alert" role="alert">
+                {state.error}
+              </p>
+            )}
+            {state.recoveryWarning && (
+              <p className="barro-access-alert" role="alert">
+                {state.recoveryWarning}
+              </p>
+            )}
             {state.phase === "suspended" ? (
               <>
-                <button onClick={() => void auth.revalidate()}>
+                <button
+                  type="button"
+                  className="barro-access-btn barro-access-btn-primary"
+                  onClick={() => void auth.revalidate()}
+                >
                   Reintentar sesión
                 </button>
-                <button onClick={() => void auth.logout()}>
+                <button
+                  type="button"
+                  className="barro-access-btn barro-access-btn-plain"
+                  onClick={() => void auth.logout()}
+                >
                   Cerrar sesión
                 </button>
               </>
             ) : state.phase === "logout-error" ? (
-              <button onClick={() => void auth.logout()} disabled={state.busy}>
+              <button
+                type="button"
+                className="barro-access-btn barro-access-btn-primary"
+                onClick={() => void auth.logout()}
+                disabled={state.busy}
+              >
                 Reintentar cierre de sesión
               </button>
             ) : (
@@ -187,22 +271,30 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                         />
                       ) : (
                         <>
-                          <button className="google" disabled>
+                          <button
+                            type="button"
+                            className="barro-access-btn barro-access-btn-plain"
+                            disabled
+                          >
                             <img
                               src="/acenta/google-g-oficial.svg"
                               alt=""
-                              width="20"
-                              height="20"
+                              width="18"
+                              height="18"
                             />
                             Continuar con Google
                           </button>
-                          <p className="field-hint">
+                          <p className="barro-access-hint">
                             Google no está configurado en este entorno.
                           </p>
                         </>
                       )}
+                      <div className="barro-access-divider">
+                        <span>o con tu correo</span>
+                      </div>
                       <button
-                        className="text-action"
+                        type="button"
+                        className="barro-access-btn barro-access-btn-primary"
                         disabled={
                           state.busy || !state.bootstrap?.email_available
                         }
@@ -211,13 +303,15 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                         Continuar con correo
                       </button>
                       {!state.bootstrap?.email_available && (
-                        <p className="field-hint">
+                        <p className="barro-access-hint">
                           El acceso por correo no está disponible en este
                           entorno.
                         </p>
                       )}
                       {!state.bootstrap && (
                         <button
+                          type="button"
+                          className="barro-access-btn barro-access-btn-plain"
                           disabled={state.busy}
                           onClick={() => void auth.start()}
                         >
@@ -228,7 +322,8 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                   ) : (
                     <>
                       <button
-                        className="text-action small-text"
+                        type="button"
+                        className="barro-access-link"
                         disabled={state.busy}
                         onClick={() => change("select")}
                       >
@@ -236,6 +331,7 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                       </button>
                       {state.challenge ? (
                         <form
+                          className="barro-access-form"
                           onSubmit={(event) => {
                             event.preventDefault();
                             if (!/^\d{8}$/.test(code)) {
@@ -246,58 +342,71 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                             void auth.login("code", code);
                           }}
                         >
-                          <p role="status">{state.challenge.message}</p>
-                          <label htmlFor="auth-code">Código de un uso</label>
-                          <input
-                            id="auth-code"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            maxLength={8}
-                            value={code}
-                            onChange={(event) => {
-                              setCode(event.target.value);
-                              setInvalid("");
-                            }}
-                            aria-invalid={!!invalid}
-                            aria-describedby="auth-help"
-                            disabled={state.busy}
-                          />
-                          <p className="field-hint">
-                            El código caduca en 10 minutos.
+                          <p className="barro-access-status" role="status">
+                            {state.challenge.message}
                           </p>
+                          <div className="barro-access-field">
+                            <label
+                              className="barro-access-label"
+                              htmlFor="auth-code"
+                            >
+                              Código de un uso
+                            </label>
+                            <input
+                              className="barro-access-input"
+                              id="auth-code"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              maxLength={8}
+                              value={code}
+                              onChange={(event) => {
+                                setCode(event.target.value);
+                                setInvalid("");
+                              }}
+                              aria-invalid={!!invalid}
+                              aria-describedby="auth-help"
+                              disabled={state.busy}
+                            />
+                            <p className="barro-access-hint">
+                              El código caduca en 10 minutos.
+                            </p>
+                          </div>
                           <button
-                            className="primary wide"
+                            className="barro-access-btn barro-access-btn-primary"
                             disabled={state.busy}
                             type="submit"
                           >
                             {state.busy ? "Comprobando…" : "Verificar código"}
                           </button>
-                          <button
-                            className="text-action"
-                            disabled={state.busy}
-                            type="button"
-                            onClick={() => {
-                              setCode("");
-                              setInvalid("");
-                              void auth.requestCode(email);
-                            }}
-                          >
-                            Solicitar otro código
-                          </button>
-                          <button
-                            className="text-action"
-                            disabled={state.busy}
-                            type="button"
-                            onClick={() => {
-                              setCode("");
-                              auth.resetChallenge();
-                            }}
-                          >
-                            Cambiar correo
-                          </button>
+                          <div className="barro-access-actions-row">
+                            <button
+                              className="barro-access-link"
+                              disabled={state.busy}
+                              type="button"
+                              onClick={() => {
+                                setCode("");
+                                setInvalid("");
+                                void auth.requestCode(email);
+                              }}
+                            >
+                              Solicitar otro código
+                            </button>
+                            <button
+                              className="barro-access-link"
+                              disabled={state.busy}
+                              type="button"
+                              onClick={() => {
+                                setCode("");
+                                auth.resetChallenge();
+                              }}
+                            >
+                              Cambiar correo
+                            </button>
+                          </div>
                         </form>
                       ) : (
                         <form
+                          className="barro-access-form"
                           noValidate
                           onSubmit={(event) => {
                             event.preventDefault();
@@ -311,26 +420,34 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                             void auth.requestCode(email);
                           }}
                         >
-                          <p className="secondary">
+                          <p className="barro-access-sub">
                             Entra o crea tu cuenta con un código de un uso.
                           </p>
-                          <label htmlFor="auth-email">Correo electrónico</label>
-                          <input
-                            id="auth-email"
-                            type="email"
-                            autoComplete="email"
-                            value={email}
-                            placeholder="nombre@ejemplo.com"
-                            onChange={(event) => {
-                              setEmail(event.target.value);
-                              setInvalid("");
-                            }}
-                            aria-invalid={!!invalid}
-                            aria-describedby="auth-help"
-                            disabled={state.busy}
-                          />
+                          <div className="barro-access-field">
+                            <label
+                              className="barro-access-label"
+                              htmlFor="auth-email"
+                            >
+                              Correo electrónico
+                            </label>
+                            <input
+                              className="barro-access-input"
+                              id="auth-email"
+                              type="email"
+                              autoComplete="email"
+                              value={email}
+                              placeholder="nombre@ejemplo.com"
+                              onChange={(event) => {
+                                setEmail(event.target.value);
+                                setInvalid("");
+                              }}
+                              aria-invalid={!!invalid}
+                              aria-describedby="auth-help"
+                              disabled={state.busy}
+                            />
+                          </div>
                           <button
-                            className="primary wide"
+                            className="barro-access-btn barro-access-btn-primary"
                             type="submit"
                             disabled={
                               state.busy || !state.bootstrap?.email_available
@@ -342,12 +459,12 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
                       )}
                       <p
                         id="auth-help"
-                        className="validation"
+                        className="barro-access-validation"
                         role={invalid ? "alert" : undefined}
                       >
                         {invalid}
                       </p>
-                      <p className="field-hint">
+                      <p className="barro-access-hint">
                         Google y correo pueden crear cuentas separadas. Usa
                         siempre el mismo método para recuperar tus recursos.
                       </p>
@@ -359,21 +476,23 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
           </section>
         )}
         {view !== "legal" && (
-          <footer className="access-legal">
-            <button disabled={state.busy} onClick={() => change("legal")}>
+          <footer className="barro-access-legal">
+            <button
+              type="button"
+              disabled={state.busy}
+              onClick={() => change("legal")}
+            >
               Términos y condiciones
             </button>
-            <button disabled={state.busy} onClick={() => change("legal")}>
+            <button
+              type="button"
+              disabled={state.busy}
+              onClick={() => change("legal")}
+            >
               Aviso de privacidad
             </button>
           </footer>
         )}
-      </div>
-      <div className="access-photo">
-        <img
-          src="/acenta/foto-aprobada-recorte.png"
-          alt="Docente preparando su clase junto a una computadora y un cuaderno"
-        />
       </div>
     </main>
   );
