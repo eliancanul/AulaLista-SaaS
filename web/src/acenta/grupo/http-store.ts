@@ -278,6 +278,46 @@ function revKeyFromReceiptChange(entity: string, key: Record<string, unknown>): 
   }
 }
 
+function inferConflictEntityKey(current: unknown, fallbackKeys: string[]): string | undefined {
+  if (current && typeof current === "object") {
+    const v = current as Record<string, unknown>;
+    if (typeof v.moment === "string") return `ficha:${v.moment}`;
+    if (typeof v.period_key === "string") return `rezago:${v.period_key}`;
+    if (
+      typeof v.instrument_id === "string" &&
+      typeof v.student_id === "string" &&
+      typeof v.content_key === "string"
+    ) {
+      return `grade:${v.instrument_id}:${v.student_id}:${v.content_key}`;
+    }
+    if (typeof v.annex_id === "string" && typeof v.student_id === "string") {
+      return `annex_mark:${v.annex_id}:${v.student_id}`;
+    }
+    if (typeof v.student_id === "string" && typeof v.period_n === "number") {
+      return `comment:${v.student_id}:${v.period_n}`;
+    }
+    if (typeof v.student_id === "string" && typeof v.date === "string" && typeof v.status === "string") {
+      return `attendance:${v.student_id}:${v.date}`;
+    }
+    if (typeof v.n === "number" && typeof v.start_on === "string") {
+      return `period:${v.n}`;
+    }
+    if (typeof v.date === "string" && typeof v.reason === "string") {
+      return `non_class_day:${v.date}`;
+    }
+    if (typeof v.group_id === "string" && "status" in v && ("start_on" in v || "end_on" in v)) {
+      return "school_year";
+    }
+    if (typeof v.id === "string" && typeof v.kind === "string" && typeof v.title === "string") {
+      return `instrument:${v.id}`;
+    }
+    if (typeof v.id === "string" && ("list_number" in v || "joined_on" in v || "name" in v)) {
+      return `student:${v.id}`;
+    }
+  }
+  return fallbackKeys[0];
+}
+
 export class HttpGroupRepository implements GroupRepository {
   private readonly api: AcentaApi;
   private readonly groupId: string;
@@ -288,11 +328,13 @@ export class HttpGroupRepository implements GroupRepository {
   private state: GroupState;
   private readonly listeners = new Set<() => void>();
   private readonly revisions = new Map<string, number>();
+  private readonly closedAttendanceDates = new Set<string>();
   private readonly queue: PendingGroupOperation[] = [];
   private readonly conflicts = new Map<string, GroupConflictEntry>();
   private readonly validationErrors = new Map<string, GroupValidationEntry>();
   private phase: GroupSaveState["phase"] = "idle";
   private lastOperationId: string | null = null;
+  private saveStateCache: GroupSaveState | null = null;
   private flushing = false;
   private flushPromise: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -320,11 +362,12 @@ export class HttpGroupRepository implements GroupRepository {
   readOnly = (): boolean => this.state.schoolYear.status === "archived";
 
   saveState = (): GroupSaveState => {
+    if (this.saveStateCache) return this.saveStateCache;
     const activePending = this.queue.filter((op) => op.status !== "rejected");
     const rejected = this.queue.filter((op) => op.status === "rejected");
     const hasUnsavedChanges =
       activePending.length > 0 || rejected.length > 0 || this.conflicts.size > 0;
-    return {
+    this.saveStateCache = {
       phase: this.phase,
       pendingCount: activePending.length,
       hasUnsavedChanges,
@@ -333,9 +376,11 @@ export class HttpGroupRepository implements GroupRepository {
       validationErrors: Object.fromEntries(this.validationErrors.entries()),
       lastOperationId: this.lastOperationId,
     };
+    return this.saveStateCache;
   };
 
   private emit() {
+    this.saveStateCache = null;
     for (const listener of this.listeners) listener();
   }
 
@@ -364,6 +409,8 @@ export class HttpGroupRepository implements GroupRepository {
 
   private hydrateFromDocument(doc: HttpGroupDocument) {
     this.revisions.clear();
+    this.closedAttendanceDates.clear();
+    for (const date of doc.attendance_taken) this.closedAttendanceDates.add(date);
     this.revisions.set("school_year", doc.school_year.revision);
     for (const p of doc.school_year.periods) this.revisions.set(`period:${p.n}`, p.revision);
     for (const d of doc.school_year.non_class_days) this.revisions.set(`non_class_day:${d.date}`, d.revision);
@@ -514,10 +561,6 @@ export class HttpGroupRepository implements GroupRepository {
     }
   }
 
-  private rev(key: string): number {
-    return this.revisions.get(key) ?? 0;
-  }
-
   private mutate(
     change: (draft: GroupState) => void,
     step: Record<string, unknown> | null,
@@ -580,10 +623,124 @@ export class HttpGroupRepository implements GroupRepository {
     return operationId;
   }
 
-  private applyReceiptRevisions(receipt: OperationReceipt) {
+  private prepareStepsForSend(steps: Record<string, unknown>[]): Record<string, unknown>[] {
+    const tempRevs = new Map(this.revisions);
+    const tempClosed = new Set(this.closedAttendanceDates);
+    return steps.map((raw) => {
+      const step = { ...raw };
+      const type = String(step.type);
+      switch (type) {
+        case "student.add":
+          if (typeof step.id === "string") tempRevs.set(`student:${step.id}`, 1);
+          return step;
+        case "instrument.create":
+          if (typeof step.id === "string") tempRevs.set(`instrument:${step.id}`, 1);
+          return step;
+        case "attendance.close":
+          if (typeof step.date === "string") tempClosed.add(step.date);
+          return step;
+        case "student.profile":
+        case "student.rename":
+        case "student.void":
+        case "student.withdraw": {
+          const key = `student:${step.student_id}`;
+          const expected = Math.max(1, tempRevs.get(key) ?? 0);
+          step.expected_revision = expected;
+          tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "school_year.bounds":
+        case "school_year.archive": {
+          const expected = Math.max(1, tempRevs.get("school_year") ?? 0);
+          step.expected_revision = expected;
+          tempRevs.set("school_year", expected + 1);
+          return step;
+        }
+        case "instrument.update": {
+          const key = `instrument:${step.instrument_id}`;
+          const expected = Math.max(1, tempRevs.get(key) ?? 0);
+          step.expected_revision = expected;
+          tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "attendance.set": {
+          const key = `attendance:${step.student_id}:${step.date}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          if (tempClosed.has(String(step.date)) && step.status === "present") {
+            tempRevs.delete(key);
+          } else {
+            tempRevs.set(key, expected + 1);
+          }
+          return step;
+        }
+        case "annex.mark": {
+          const key = `annex_mark:${step.annex_id}:${step.student_id}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          if (step.done === null) tempRevs.delete(key);
+          else tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "period.set": {
+          const key = `period:${step.n}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "non_class_day.set": {
+          const key = `non_class_day:${step.date}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          if (step.reason === null) tempRevs.delete(key);
+          else tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "grade.set": {
+          const key = `grade:${step.instrument_id}:${step.student_id}:${step.content_key}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          if (step.score === null) tempRevs.delete(key);
+          else tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "comment.save": {
+          const key = `comment:${step.student_id}:${step.period_n}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "ficha.set": {
+          const key = `ficha:${step.moment}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          tempRevs.set(key, expected + 1);
+          return step;
+        }
+        case "rezago.set": {
+          const key = `rezago:${step.period_key}`;
+          const expected = tempRevs.get(key) ?? 0;
+          step.expected_revision = expected;
+          tempRevs.set(key, expected + 1);
+          return step;
+        }
+        default:
+          return step;
+      }
+    });
+  }
+
+  private applyReceiptRevisions(receipt: OperationReceipt, opSteps: Record<string, unknown>[] = []) {
     let changedState = false;
     const next = structuredClone(this.state);
+    let confirmedArchived = opSteps.some((s) => s.type === "school_year.archive");
     for (const ch of receipt.changes) {
+      if (ch.entity === "attendance_day_closed" && typeof ch.key.date === "string") {
+        if (ch.value === null) this.closedAttendanceDates.delete(ch.key.date);
+        else this.closedAttendanceDates.add(ch.key.date);
+      }
       const rKey = revKeyFromReceiptChange(ch.entity, ch.key);
       if (rKey) {
         if (ch.value === null) this.revisions.delete(rKey);
@@ -596,16 +753,23 @@ export class HttpGroupRepository implements GroupRepository {
           changedState = true;
         }
       }
+      if (ch.entity === "group_school_year" && ch.value && ch.value.status === "archived") {
+        confirmedArchived = true;
+      }
+    }
+    if (confirmedArchived) {
+      next.schoolYear.status = "archived";
+      for (const student of next.students) delete student.usaerBap;
+      changedState = true;
     }
     if (changedState) this.state = next;
   }
 
   private scheduleFlush(): Promise<void> {
-    if (this.flushPromise) return this.flushPromise;
-    this.flushPromise = this.flushLoop().finally(() => {
-      this.flushPromise = null;
-    });
-    return this.flushPromise;
+    if (this.flushing && this.flushPromise) return this.flushPromise;
+    const p = this.flushLoop();
+    this.flushPromise = this.flushing ? p : null;
+    return p;
   }
 
   private async flushLoop(): Promise<void> {
@@ -619,6 +783,9 @@ export class HttpGroupRepository implements GroupRepository {
         if (!nextOp) break;
         if (this.queue.some((op) => op.status === "paused_auth" || op.status === "conflict")) {
           break;
+        }
+        if (nextOp.attempts === 0) {
+          nextOp.steps = this.prepareStepsForSend(nextOp.steps);
         }
         nextOp.status = "sending";
         nextOp.attempts += 1;
@@ -634,7 +801,7 @@ export class HttpGroupRepository implements GroupRepository {
             nextOp.operationId,
           )) as OperationReceipt;
           if (this.closed) return;
-          this.applyReceiptRevisions(receipt);
+          this.applyReceiptRevisions(receipt, nextOp.steps);
           this.lastOperationId = receipt.operation_id;
           const idx = this.queue.indexOf(nextOp);
           if (idx >= 0) this.queue.splice(idx, 1);
@@ -676,8 +843,15 @@ export class HttpGroupRepository implements GroupRepository {
               apiErr.data && typeof apiErr.data === "object" && "current" in apiErr.data
                 ? (apiErr.data as { current: unknown }).current
                 : undefined;
-            const entityKey = nextOp.entityKeys[0] ?? nextOp.operationId;
-            if (current && typeof current === "object" && "revision" in current && typeof (current as { revision: unknown }).revision === "number") {
+            const entityKey = inferConflictEntityKey(current, nextOp.entityKeys) ?? nextOp.operationId;
+            if (current === null) {
+              this.revisions.delete(entityKey);
+            } else if (
+              current &&
+              typeof current === "object" &&
+              "revision" in current &&
+              typeof (current as { revision: unknown }).revision === "number"
+            ) {
               this.revisions.set(entityKey, (current as { revision: number }).revision);
             }
             nextOp.status = "conflict";
@@ -725,6 +899,7 @@ export class HttpGroupRepository implements GroupRepository {
       }
     } finally {
       this.flushing = false;
+      this.flushPromise = null;
     }
   }
 
@@ -760,15 +935,11 @@ export class HttpGroupRepository implements GroupRepository {
       return;
     }
     const op = this.queue[opIdx];
-    const latestRev = this.rev(entityKey);
-    const updatedSteps = op.steps.map((step) =>
-      "expected_revision" in step ? { ...step, expected_revision: latestRev } : step,
-    );
-    // Nueva Idempotency-Key porque cambió `expected_revision` en el cuerpo.
+    // Nueva Idempotency-Key porque cambia `expected_revision` al reenviar (`attempts: 0` recalcula dinámicamente).
     this.queue[opIdx] = {
       ...op,
       operationId: this.uuid(),
-      steps: updatedSteps,
+      steps: this.prepareStepsForSend(op.steps),
       attempts: 0,
       status: "queued",
       errorCode: undefined,
@@ -785,25 +956,154 @@ export class HttpGroupRepository implements GroupRepository {
     const conflict = this.conflicts.get(entityKey);
     if (!conflict) return;
     const opIdx = this.queue.findIndex((op) => op.operationId === conflict.operationId);
-    if (opIdx >= 0) this.queue.splice(opIdx, 1);
+    const removedOp = opIdx >= 0 ? this.queue.splice(opIdx, 1)[0] : undefined;
     this.conflicts.delete(entityKey);
-    this.applyServerValue(entityKey, conflict.serverValue);
+    const applied = this.applyServerValue(entityKey, conflict.serverValue);
     this.recomputePhase();
     this.emit();
-    void this.scheduleFlush();
+    if (!applied || (removedOp && new Set(removedOp.entityKeys).size > 1)) {
+      void this.load();
+    } else {
+      void this.scheduleFlush();
+    }
   }
 
-  private applyServerValue(entityKey: string, value: unknown) {
-    if (!value || typeof value !== "object") return;
-    const v = value as Record<string, unknown>;
+  private applyServerValue(entityKey: string, value: unknown): boolean {
+    if (value === undefined) return false;
     const next = structuredClone(this.state);
-    if (entityKey.startsWith("student:") && typeof v.id === "string") {
-      const idx = next.students.findIndex((s) => s.id === v.id);
-      if (idx >= 0) {
-        if (typeof v.name === "string") next.students[idx].name = v.name;
-        if (typeof v.left_on === "string") next.students[idx].leftOn = v.left_on;
-        else if (v.left_on === null) delete next.students[idx].leftOn;
+    if (value === null) {
+      if (entityKey.startsWith("attendance:")) {
+        const rest = entityKey.slice("attendance:".length);
+        const sep = rest.indexOf(":");
+        if (sep > 0) {
+          const studentId = rest.slice(0, sep);
+          const date = rest.slice(sep + 1);
+          next.attendance = next.attendance.filter((a) => !(a.studentId === studentId && a.date === date));
+        }
+      } else if (entityKey.startsWith("annex_mark:")) {
+        const rest = entityKey.slice("annex_mark:".length);
+        const sep = rest.indexOf(":");
+        if (sep > 0) {
+          const annexId = rest.slice(0, sep);
+          const studentId = rest.slice(sep + 1);
+          next.annexMarks = next.annexMarks.filter((m) => !(m.annexId === annexId && m.studentId === studentId));
+        }
+      } else if (entityKey.startsWith("grade:")) {
+        const rest = entityKey.slice("grade:".length);
+        const sep1 = rest.indexOf(":");
+        const sep2 = sep1 > 0 ? rest.indexOf(":", sep1 + 1) : -1;
+        if (sep1 > 0 && sep2 > sep1) {
+          const instrumentId = rest.slice(0, sep1);
+          const studentId = rest.slice(sep1 + 1, sep2);
+          const contentId = contentIdFromKey(rest.slice(sep2 + 1));
+          next.grades = next.grades.filter(
+            (g) => !(g.instrumentId === instrumentId && g.studentId === studentId && g.contentId === contentId),
+          );
+        }
+      } else if (entityKey.startsWith("period:")) {
+        const n = Number(entityKey.slice("period:".length));
+        next.schoolYear.periods = next.schoolYear.periods.filter((p) => p.n !== n);
+      } else if (entityKey.startsWith("non_class_day:")) {
+        const date = entityKey.slice("non_class_day:".length);
+        next.schoolYear.nonClassDays = next.schoolYear.nonClassDays.filter((d) => d.date !== date);
+      } else if (entityKey.startsWith("comment:")) {
+        const rest = entityKey.slice("comment:".length);
+        const sep = rest.indexOf(":");
+        if (sep > 0) {
+          const studentId = rest.slice(0, sep);
+          const periodN = rest.slice(sep + 1);
+          delete next.savedComments[`${studentId}:p${periodN}`];
+        }
+      } else if (entityKey.startsWith("ficha:")) {
+        const moment = entityKey.slice("ficha:".length);
+        if (next.fichaMoments) delete next.fichaMoments[moment];
+      } else if (entityKey.startsWith("rezago:")) {
+        const periodKey = entityKey.slice("rezago:".length);
+        if (next.rezagoReports) delete next.rezagoReports[periodKey];
+      } else if (entityKey.startsWith("student:")) {
+        const id = entityKey.slice("student:".length);
+        next.students = next.students.filter((s) => s.id !== id);
+      } else if (entityKey.startsWith("instrument:")) {
+        const id = entityKey.slice("instrument:".length);
+        next.instruments = next.instruments.filter((i) => i.id !== id);
+      } else {
+        return false;
       }
+      this.state = next;
+      return true;
+    }
+    if (typeof value !== "object") return false;
+    const v = value as Record<string, unknown>;
+    if (entityKey.startsWith("student:") && typeof v.id === "string") {
+      if (typeof v.voided_at === "string") {
+        next.students = next.students.filter((s) => s.id !== v.id);
+      } else {
+        const idx = next.students.findIndex((s) => s.id === v.id);
+        if (idx >= 0) {
+          const st = next.students[idx];
+          if (typeof v.name === "string") st.name = v.name;
+          if (typeof v.list_number === "number") st.listNumber = v.list_number;
+          if (typeof v.joined_on === "string") st.joinedOn = v.joined_on;
+          if (typeof v.left_on === "string") st.leftOn = v.left_on;
+          else if (v.left_on === null) delete st.leftOn;
+          if (v.sex === "F" || v.sex === "M") st.sex = v.sex;
+          else if (v.sex === null) delete st.sex;
+          if (typeof v.repeater === "boolean") st.repeater = v.repeater;
+          else if (v.repeater === null) delete st.repeater;
+          if (v.own_name === "si" || v.own_name === "en_proceso" || v.own_name === "no") st.ownName = v.own_name;
+          else if (v.own_name === null) delete st.ownName;
+          if (v.writing_level && typeof v.writing_level === "object") {
+            const wlRaw = v.writing_level as Record<string, unknown>;
+            const wl: NonNullable<StudentProfile["writingLevel"]> = {};
+            if (typeof wlRaw.m1 === "string") wl.m1 = wlRaw.m1 as NonNullable<StudentProfile["writingLevel"]>["m1"];
+            if (typeof wlRaw.m2 === "string") wl.m2 = wlRaw.m2 as NonNullable<StudentProfile["writingLevel"]>["m2"];
+            if (typeof wlRaw.m3 === "string") wl.m3 = wlRaw.m3 as NonNullable<StudentProfile["writingLevel"]>["m3"];
+            if (Object.keys(wl).length > 0) st.writingLevel = wl;
+            else delete st.writingLevel;
+          }
+          if (v.sisat && typeof v.sisat === "object") {
+            const sisatRaw = v.sisat as Record<string, unknown>;
+            const sisat: NonNullable<StudentProfile["sisat"]> = {};
+            if (typeof sisatRaw.lectura === "string") sisat.lectura = sisatRaw.lectura as NonNullable<StudentProfile["sisat"]>["lectura"];
+            if (typeof sisatRaw.escritura === "string") sisat.escritura = sisatRaw.escritura as NonNullable<StudentProfile["sisat"]>["escritura"];
+            if (typeof sisatRaw.calculo === "string") sisat.calculo = sisatRaw.calculo as NonNullable<StudentProfile["sisat"]>["calculo"];
+            if (Object.keys(sisat).length > 0) st.sisat = sisat;
+            else delete st.sisat;
+          }
+          if (v.notebooks === "al_dia" || v.notebooks === "incompletas" || v.notebooks === "sin_trabajo") {
+            st.notebooks = v.notebooks;
+          } else if (v.notebooks === null) {
+            delete st.notebooks;
+          }
+          if (typeof v.usaer_bap === "string") st.usaerBap = v.usaer_bap;
+          else if (v.usaer_bap === null) delete st.usaerBap;
+        }
+      }
+    } else if (entityKey === "school_year") {
+      if (typeof v.start_on === "string") next.schoolYear.start = v.start_on;
+      else if (v.start_on === null) next.schoolYear.start = "";
+      if (typeof v.end_on === "string") next.schoolYear.end = v.end_on;
+      else if (v.end_on === null) next.schoolYear.end = "";
+      next.schoolYear.label = cycleLabel(next.schoolYear.start || null, next.schoolYear.end || null);
+      if (v.status === "active" || v.status === "archived") {
+        next.schoolYear.status = v.status;
+        if (v.status === "archived") {
+          for (const st of next.students) delete st.usaerBap;
+        }
+      }
+    } else if (entityKey.startsWith("period:") && typeof v.n === "number" && typeof v.start_on === "string" && typeof v.end_on === "string") {
+      const n = v.n as 1 | 2 | 3;
+      const existing = next.schoolYear.periods.find((p) => p.n === n);
+      if (existing) Object.assign(existing, { start: v.start_on, end: v.end_on });
+      else next.schoolYear.periods.push({ n, start: v.start_on, end: v.end_on });
+      next.schoolYear.periods.sort((a, b) => a.n - b.n);
+    } else if (entityKey.startsWith("non_class_day:") && typeof v.date === "string" && typeof v.reason === "string") {
+      next.schoolYear.nonClassDays = next.schoolYear.nonClassDays.filter((d) => d.date !== v.date);
+      next.schoolYear.nonClassDays.push({
+        date: v.date,
+        reason: v.reason as NonClassReason,
+        ...(typeof v.label === "string" && v.label ? { label: v.label } : {}),
+      });
     } else if (entityKey.startsWith("attendance:") && typeof v.student_id === "string" && typeof v.date === "string" && typeof v.status === "string") {
       next.attendance = next.attendance.filter((a) => !(a.studentId === v.student_id && a.date === v.date));
       next.attendance.push({
@@ -812,14 +1112,51 @@ export class HttpGroupRepository implements GroupRepository {
         status: v.status as AttendanceStatus,
         present: v.status !== "absent",
       });
+    } else if (entityKey.startsWith("annex_mark:") && typeof v.annex_id === "string" && typeof v.student_id === "string" && typeof v.done === "boolean") {
+      next.annexMarks = next.annexMarks.filter((m) => !(m.annexId === v.annex_id && m.studentId === v.student_id));
+      next.annexMarks.push({
+        annexId: v.annex_id,
+        studentId: v.student_id,
+        done: v.done,
+        ...(typeof v.note === "string" && v.note ? { note: v.note } : {}),
+      });
+    } else if (entityKey.startsWith("instrument:") && typeof v.id === "string") {
+      const inst = next.instruments.find((i) => i.id === v.id);
+      if (inst) {
+        if (typeof v.title === "string") inst.title = v.title;
+        if (typeof v.kind === "string") inst.kind = v.kind as InstrumentKind;
+        if (typeof v.project === "string" && v.project) inst.project = v.project;
+        else if (v.project === "" || v.project === null) delete inst.project;
+      }
+    } else if (
+      entityKey.startsWith("grade:") &&
+      typeof v.instrument_id === "string" &&
+      typeof v.student_id === "string" &&
+      typeof v.content_key === "string" &&
+      typeof v.score === "number"
+    ) {
+      const contentId = contentIdFromKey(v.content_key);
+      next.grades = next.grades.filter(
+        (g) => !(g.instrumentId === v.instrument_id && g.studentId === v.student_id && g.contentId === contentId),
+      );
+      next.grades.push({
+        instrumentId: v.instrument_id,
+        studentId: v.student_id,
+        contentId,
+        score: v.score as Score,
+        date: typeof v.date === "string" ? v.date : next.today,
+      });
     } else if (entityKey.startsWith("comment:") && typeof v.student_id === "string" && typeof v.period_n === "number" && typeof v.body === "string") {
       next.savedComments[`${v.student_id}:p${v.period_n}`] = v.body;
     } else if (entityKey.startsWith("ficha:") && typeof v.moment === "string" && v.payload && typeof v.payload === "object") {
       next.fichaMoments = { ...(next.fichaMoments ?? {}), [v.moment]: v.payload as Record<string, unknown> };
     } else if (entityKey.startsWith("rezago:") && typeof v.period_key === "string" && v.payload && typeof v.payload === "object") {
       next.rezagoReports = { ...(next.rezagoReports ?? {}), [v.period_key]: v.payload as Record<string, unknown> };
+    } else {
+      return false;
     }
     this.state = next;
+    return true;
   }
 
   async undo(operationId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -858,6 +1195,7 @@ export class HttpGroupRepository implements GroupRepository {
     this.conflicts.clear();
     this.validationErrors.clear();
     this.revisions.clear();
+    this.closedAttendanceDates.clear();
     this.state = emptyGroupState(this.groupId, this.todayFn());
     this.emit();
     this.listeners.clear();
@@ -910,7 +1248,6 @@ export class HttpGroupRepository implements GroupRepository {
     const step: Record<string, unknown> = {
       type: "student.profile",
       student_id: studentId,
-      expected_revision: Math.max(1, this.rev(key)),
     };
     if (patch.sex !== undefined) step.sex = patch.sex;
     if (patch.repeater !== undefined) step.repeater = patch.repeater;
@@ -956,7 +1293,6 @@ export class HttpGroupRepository implements GroupRepository {
         type: "student.rename",
         student_id: studentId,
         name: cleaned,
-        expected_revision: Math.max(1, this.rev(key)),
       },
       key,
       { name: cleaned },
@@ -972,7 +1308,6 @@ export class HttpGroupRepository implements GroupRepository {
       {
         type: "student.void",
         student_id: studentId,
-        expected_revision: Math.max(1, this.rev(key)),
       },
       key,
     );
@@ -991,7 +1326,6 @@ export class HttpGroupRepository implements GroupRepository {
         type: "student.withdraw",
         student_id: studentId,
         left_on: leftOn,
-        expected_revision: Math.max(1, this.rev(key)),
       },
       key,
       { left_on: leftOn },
@@ -1033,7 +1367,6 @@ export class HttpGroupRepository implements GroupRepository {
         student_id: studentId,
         date,
         status,
-        expected_revision: this.rev(key),
       },
       key,
       { student_id: studentId, date, status },
@@ -1114,7 +1447,6 @@ export class HttpGroupRepository implements GroupRepository {
       annex_id: annexId,
       student_id: studentId,
       done,
-      expected_revision: this.rev(key),
     };
     if (note !== undefined) step.note = note.trim();
     this.mutate(
@@ -1167,7 +1499,6 @@ export class HttpGroupRepository implements GroupRepository {
         type: "school_year.bounds",
         start_on: start || null,
         end_on: end || null,
-        expected_revision: Math.max(1, this.rev("school_year")),
       },
       "school_year",
       { start_on: start || null, end_on: end || null },
@@ -1189,7 +1520,6 @@ export class HttpGroupRepository implements GroupRepository {
         n,
         start_on: start,
         end_on: end,
-        expected_revision: this.rev(key),
       },
       key,
       { n, start_on: start, end_on: end },
@@ -1208,7 +1538,6 @@ export class HttpGroupRepository implements GroupRepository {
         date,
         reason,
         label: label?.trim() ?? "",
-        expected_revision: this.rev(key),
       },
       key,
       { date, reason, label },
@@ -1216,17 +1545,15 @@ export class HttpGroupRepository implements GroupRepository {
   }
 
   archiveSchoolYear(): void {
+    // No bloquea ni borra USAER/BAP optimísticamente; espera confirmación 201 del servidor.
     this.mutate(
-      (s) => {
-        s.schoolYear.status = "archived";
-        for (const student of s.students) delete student.usaerBap;
-      },
+      () => {},
       {
         type: "school_year.archive",
         confirm: true,
-        expected_revision: Math.max(1, this.rev("school_year")),
       },
       "school_year",
+      { status: "archived" },
     );
   }
 
@@ -1264,7 +1591,6 @@ export class HttpGroupRepository implements GroupRepository {
     const step: Record<string, unknown> = {
       type: "instrument.update",
       instrument_id: id,
-      expected_revision: Math.max(1, this.rev(key)),
     };
     if (patch.title !== undefined) step.title = patch.title.trim();
     if (patch.kind !== undefined) step.kind = patch.kind;
@@ -1337,7 +1663,6 @@ export class HttpGroupRepository implements GroupRepository {
         content_key: contentKey,
         score,
         ...(score !== null ? { date: onDate } : {}),
-        expected_revision: this.rev(key),
       },
       key,
       { score, date: onDate },
@@ -1404,7 +1729,6 @@ export class HttpGroupRepository implements GroupRepository {
             student_id: parsed.studentId,
             period_n: parsed.periodN,
             body: text,
-            expected_revision: this.rev(revKey!),
           }
         : null,
       revKey,
@@ -1426,7 +1750,6 @@ export class HttpGroupRepository implements GroupRepository {
         moment,
         field,
         value,
-        expected_revision: this.rev(key),
       },
       key,
       { [field]: value },
@@ -1447,7 +1770,6 @@ export class HttpGroupRepository implements GroupRepository {
         period_key: periodKey,
         field,
         value,
-        expected_revision: this.rev(key),
       },
       key,
       { [field]: value },

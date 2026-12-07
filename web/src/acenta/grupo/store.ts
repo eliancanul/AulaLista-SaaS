@@ -230,17 +230,17 @@ export class MemoryGroupRepository implements GroupRepository {
     });
   }
 
-  saveState(): GroupSaveState {
-    return {
-      phase: "synced",
-      pendingCount: 0,
-      hasUnsavedChanges: false,
-      pending: [],
-      conflicts: {},
-      validationErrors: {},
-      lastOperationId: null,
-    };
-  }
+  private readonly staticSaveState: GroupSaveState = {
+    phase: "synced",
+    pendingCount: 0,
+    hasUnsavedChanges: false,
+    pending: [],
+    conflicts: {},
+    validationErrors: {},
+    lastOperationId: null,
+  };
+
+  saveState = (): GroupSaveState => this.staticSaveState;
 
   runBatch(fn: () => void): string | null {
     fn();
