@@ -3,12 +3,12 @@ import { AcentaApi } from "../src/acenta/api";
 import {
   BASE_CONTENTS,
   HttpGroupRepository,
-  MemoryGroupRepository,
   attachBeforeUnloadGuard,
   type GroupRepository,
   type GroupState,
   type HttpGroupDocument,
 } from "../src/acenta/grupo";
+import { MemoryGroupRepository } from "../src/acenta/grupo/demo";
 
 const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
 const SCOPE_ID = "22222222-2222-4222-8222-222222222222";
