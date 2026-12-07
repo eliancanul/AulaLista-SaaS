@@ -15,7 +15,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StrictBool,
     StrictInt,
     ValidationError,
     field_validator,
@@ -248,7 +247,7 @@ def rezago_document(row: RezagoReport) -> dict[str, Any]:
 
 
 def _check_payload_size(payload: dict[str, Any]) -> None:
-    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(", ", ": ")).encode(
         "utf-8"
     )
     if len(encoded) > MAX_PAYLOAD_BYTES:
@@ -358,9 +357,6 @@ def _apply_rezago_set(ctx, step: RezagoSetStep) -> None:
         after=rezago_document(row),
     )
 
-
-# Evita warning de ruff si StrictBool se importa para futuros campos booleanos.
-_STRICT_BOOL = StrictBool
 
 DOCUMENTOS_HANDLERS = {
     "ficha.set": _apply_ficha_set,
