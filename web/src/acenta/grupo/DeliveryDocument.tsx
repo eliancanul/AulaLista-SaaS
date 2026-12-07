@@ -8,6 +8,7 @@ import {
   annexStatus,
   fieldLabel,
   formatDayShort,
+  formatGroupLabel,
   formatShort,
   instrumentKindLabel,
   monthLabel,
@@ -118,7 +119,7 @@ function Header({ input, section }: { input: DeliveryInput; section: DeliverySec
   return (
     <header className="gp-doc-head">
       <p>
-        {input.group.school} · {input.group.name} · {monthLabel(input.delivery.month)}
+        {[input.group.school, formatGroupLabel(input.group), monthLabel(input.delivery.month)].filter(Boolean).join(" · ")}
       </p>
       <h2>{SECTION_TITLES[section]}</h2>
     </header>
@@ -294,7 +295,7 @@ export function DeliveryDocument({ input }: { input: DeliveryInput }) {
     <article className="gp-doc" lang="es">
       <header className="gp-doc-cover">
         <p>
-          {input.group.school} · {input.group.name}
+          {[input.group.school, formatGroupLabel(input.group)].filter(Boolean).join(" · ")}
         </p>
         <h1>Entrega de {monthLabel(input.delivery.month).toLowerCase()}</h1>
         <p>
@@ -327,7 +328,9 @@ export async function printDelivery(input: DeliveryInput) {
     target.documentElement.lang = "es";
     target.documentElement.setAttribute("data-theme", "light");
     target.documentElement.classList.add("light");
-    target.title = `Entrega ${monthLabel(input.delivery.month)} · ${input.group.name}`;
+    target.title = [`Entrega ${monthLabel(input.delivery.month)}`, formatGroupLabel(input.group)]
+      .filter(Boolean)
+      .join(" · ");
     const style = target.createElement("style");
     style.textContent = `${tokens}\n${printCss}`;
     target.head.append(style);

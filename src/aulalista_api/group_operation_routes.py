@@ -91,6 +91,27 @@ def install_group_operation_routes(
         )
         return _json(receipt, 200)
 
+    @app.post(
+        "/scopes/{scope_id}/groups/{group_id}/operations/{operation_id}/undo",
+        status_code=201,
+    )
+    async def undo_group_operation(
+        scope_id: UUID,
+        group_id: UUID,
+        operation_id: UUID,
+        actor: Actor,
+        operation: Operation,
+    ):
+        receipt = await run_in_threadpool(
+            service.undo_operation,
+            actor,
+            scope_id,
+            group_id,
+            operation_id,
+            operation,
+        )
+        return _json(receipt, 201)
+
     @app.delete(
         "/scopes/{scope_id}/groups/{group_id}/students/{student_id}", status_code=204
     )
