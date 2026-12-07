@@ -74,7 +74,7 @@ test("discarding the editor backup leaves generation recovery intact across navi
   expect(await page.evaluate(key => sessionStorage.getItem(key), GENERATION_RECOVERY_KEY)).toBe(generationRaw);
   await expect(discard).toHaveCount(0);
   h.state = "not_found";
-  await page.getByRole("button", { name: "Volver al inicio", exact: true }).click();
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Luna", exact: true }).click();
   await page.getByRole("button", { name: "Consultar estado de generación", exact: true }).click();
   await page.getByRole("button", { name: "Documentos", exact: true }).click();
   await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
@@ -91,7 +91,7 @@ test("discarding the editor backup leaves generation recovery intact across navi
 
 test("panels preserve the exact pending generation and only consult it after an explicit click", async ({page}) => {
   const h = await mount(page, false, true);
-  await page.getByRole("button", {name: "Volver al inicio", exact: true}).click();
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Luna", exact: true }).click();
   await expect(page.getByRole("region", {name: "Planeación pendiente", exact: true})).toBeVisible();
   await expect(page.getByRole("button", {name: "Consultar estado de generación", exact: true})).toBeVisible();
   const retained = await page.evaluate(key => sessionStorage.getItem(key), GENERATION_RECOVERY_KEY);

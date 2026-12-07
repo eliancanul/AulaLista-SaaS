@@ -12,25 +12,28 @@ export function GroupWorkspaceView({
   repo,
   memory,
   navigate,
+  topbarSlot,
 }: {
   view: GroupNavTarget;
   repo: GroupRepository;
   memory: Map<string, unknown>;
   navigate: (view: GroupNavTarget) => void;
+  /** Hueco de la barra superior de Barro. `undefined`: sin barra (panel lateral), los controles van en la vista; `null`: hueco aún sin montar. */
+  topbarSlot?: HTMLElement | null;
 }) {
   return (
     <GroupContext.Provider value={{ repo, navigate, memory }}>
       <div className="gp-root">
         {view === "bitacora" ? (
-          <BitacoraView />
+          <BitacoraView topbarSlot={topbarSlot} />
         ) : view === "alumnos" ? (
           <StudentsView />
         ) : view === "ciclo" ? (
           <SchoolYearView />
         ) : view === "evaluar" ? (
-          <EvaluarView />
+          <EvaluarView topbarSlot={topbarSlot} />
         ) : (
-          <DeliveryView />
+          <DeliveryView topbarSlot={topbarSlot} />
         )}
       </div>
     </GroupContext.Provider>

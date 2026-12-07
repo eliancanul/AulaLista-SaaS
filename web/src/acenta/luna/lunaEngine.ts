@@ -792,6 +792,8 @@ export function runLunaCommand(
     if (resolved.length > 0) {
       if (!offline) {
         for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "absent");
+        // «Faltaron X»: el resto del grupo queda en «Asistió», así que la lista del día queda cerrada.
+        repo.completeAttendance(date);
       }
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)

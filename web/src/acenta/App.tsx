@@ -26,6 +26,7 @@ import { AcentaNavigation, type NavigationPosition } from "./navigation";
 import { EditorExitGuard } from "./editor-exit";
 import { Dialog, Icon, Logo, LogoMark, UiIcon } from "./ui";
 import { GuidedForm, GuidedReader } from "./GuidedPlanning";
+import { Capsule } from "./documents-ui";
 import { AnalyticForm } from "./AnalyticForm";
 import { AnalyticDerivedForm, AnalyticExplorer } from "./AnalyticPlanning";
 import { fieldLabel, guidedResources, isGuided, planningReference } from "./guided-planning";
@@ -505,6 +506,8 @@ function Workspace({
   >(null);
   const [category, setCategory] = useState("Planear");
   const [groupRepo] = useState(() => new MemoryGroupRepository(buildGroupState()));
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+  const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const groupMemory = useRef<Map<string, unknown>>(new Map());
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
@@ -962,6 +965,8 @@ function Workspace({
             view={s.view}
             conversational={conversational}
             onOpenMobileMenu={() => setMobileMenuOpen((v) => !v)}
+            slotRef={setTopbarSlot}
+            viewSlotRef={setViewSlot}
           />
         )}
         {!isBarroShell && !conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
@@ -972,6 +977,7 @@ function Workspace({
               panelView={panelView}
               groupRepo={groupRepo}
               groupMemory={groupMemory.current}
+              topbarSlot={isBarroShell && conversational ? topbarSlot : null}
               onContext={() => openPanel("chat-context")}
               onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
               panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
@@ -1004,42 +1010,19 @@ function Workspace({
           </div>
         )}
         {!conversational && isBarroShell && (s.view === "documents" || s.view === "annexes" || s.view === "planning" || s.view === "analytic") && (
-          <div className="barro-docs-subnav" style={{ padding: "8px 28px 0" }}>
-            <button
-              type="button"
-              className={`barro-pill-btn${s.view === "documents" ? " active" : ""}`}
-              onClick={() => controller.navigate("documents")}
-            >
-              Documentos
-            </button>
-            <button
-              type="button"
-              className={`barro-pill-btn${s.view === "planning" || s.view === "analytic" ? " active" : ""}`}
-              onClick={() => controller.navigate("planning")}
-            >
-              Planeación
-            </button>
-            <button
-              type="button"
-              className={`barro-pill-btn${s.view === "annexes" ? " active" : ""}`}
-              onClick={() => controller.navigate("annexes")}
-            >
-              Anexos
-            </button>
-            <button
-              type="button"
-              className="barro-pill-btn"
-              onClick={() => openPanel("tools")}
-            >
-              Herramientas
-            </button>
-            <button
-              type="button"
-              className="barro-pill-btn"
-              onClick={() => openPanel("resources")}
-            >
-              Mis recursos
-            </button>
+          <div className="dc-switch dc-scope">
+            <Capsule
+              label="Secciones de documentos"
+              value={s.view === "documents" ? "documents" : s.view === "annexes" ? "annexes" : "planning"}
+              options={[
+                { id: "documents", label: "Documentos" },
+                { id: "planning", label: "Planeación" },
+                { id: "annexes", label: "Anexos" },
+              ]}
+              onChange={(v) => controller.navigate(v)}
+            />
+            <button type="button" className="dc-quiet" onClick={() => openPanel("tools")}>Herramientas</button>
+            <button type="button" className="dc-quiet" onClick={() => openPanel("resources")}>Mis recursos</button>
           </div>
         )}
         {conversational ? null : s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo" ? (
@@ -1048,8 +1031,9 @@ function Workspace({
             repo={groupRepo}
             memory={groupMemory.current}
             navigate={(v) => controller.navigate(v)}
+            topbarSlot={isBarroShell ? viewSlot : undefined}
           />
-        ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} /> : <GuidedForm controller={controller} />) : s.view === "example" ? (
+        ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : <GuidedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
               <Logo />

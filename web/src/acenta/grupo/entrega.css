@@ -1,0 +1,110 @@
+/* Entrega del mes «Barro» (spec 0017, pantalla 06). Solo tokens: sirve en oscuro y en claro.
+   El papel usa los tokens claros (clase .light) porque la hoja es blanca en ambos temas, igual que la impresión. */
+.en-page {
+  container: en / inline-size;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 8px 24px 20px;
+  min-width: 0;
+}
+.en-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) { .en-page { padding: 0 14px 20px; } }
+.en-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.en-bar-inline { padding: 0 0 12px; }
+
+/* ---------- selector de mes: cápsula de cristal ---------- */
+:is(.gp-root, .barro-topbar) .en-scope .en-month {
+  position: relative; display: inline-flex; align-items: center; height: 38px; border-radius: 999px;
+  background: var(--mat-bar); box-shadow: var(--sh-glass); color: var(--ink-3);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-month select {
+  -webkit-appearance: none; appearance: none; height: 38px; padding: 0 38px 0 18px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--ink); font: 600 13.5px var(--sans); cursor: pointer; max-width: 100%;
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-month select option { background: var(--surface); color: var(--ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-month > svg { position: absolute; right: 14px; pointer-events: none; }
+.en-scope :is(button, a, select):focus-visible { outline: none; box-shadow: var(--ac-focus-ring) !important; }
+
+/* ---------- rejilla: lista a la izquierda, escritorio con la hoja a la derecha ---------- */
+:is(.gp-root, .barro-topbar) .en-scope .en-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+:is(.gp-root, .barro-topbar) .en-scope .en-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@container en (min-width: 900px) {
+  :is(.gp-root, .barro-topbar) .en-scope .en-grid { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 24px; height: calc(100dvh - 90px); min-height: 520px; }
+  :is(.gp-root, .barro-topbar) .en-scope .en-side { min-height: 0; }
+  :is(.gp-root, .barro-topbar) .en-scope .en-list { overflow: auto; min-height: 0; flex: 0 1 auto; }
+  :is(.gp-root, .barro-topbar) .en-scope .en-print { margin-top: auto; }
+}
+
+:is(.gp-root, .barro-topbar) .en-scope .en-head h1 { margin: 0; font: 400 34px/1.08 var(--serif); letter-spacing: -0.012em; color: var(--ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-head h1:focus { outline: none; }
+:is(.gp-root, .barro-topbar) .en-scope .en-head p { margin: 8px 0 0; font-size: 14.5px; letter-spacing: -0.01em; color: var(--ink-3); }
+
+/* ---------- lista sólida de secciones ---------- */
+:is(.gp-root, .barro-topbar) .en-scope .en-card { background: var(--surface); border-radius: 22px; box-shadow: var(--sh-card); min-width: 0; }
+:is(.gp-root, .barro-topbar) .en-scope .en-list { list-style: none; margin: 0; padding: 4px 0; }
+:is(.gp-root, .barro-topbar) .en-scope .en-list > li {
+  display: flex; align-items: flex-start; gap: 14px; padding: 13px 16px; border-top: 1px solid var(--stroke); flex-wrap: wrap;
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-list > li:first-child { border-top: 0; }
+:is(.gp-root, .barro-topbar) .en-scope .en-list > li.is-on { background: var(--select); }
+:is(.gp-root, .barro-topbar) .en-scope .en-mark {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; border-radius: 999px;
+  background: var(--hover); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--stroke);
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-mark.is-complete { background: var(--sage); color: var(--on-solid); box-shadow: none; }
+:is(.gp-root, .barro-topbar) .en-scope .en-mark.is-partial { background: var(--ochre); color: var(--on-solid); box-shadow: none; }
+:is(.gp-root, .barro-topbar) .en-scope .en-text { flex: 1 1 180px; min-width: 0; }
+:is(.gp-root, .barro-topbar) .en-scope .en-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+:is(.gp-root, .barro-topbar) .en-scope .en-text h2 { margin: 0; font: 600 15px/1.3 var(--sans); letter-spacing: -0.012em; color: var(--ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-text p { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-3); }
+:is(.gp-root, .barro-topbar) .en-scope .en-tag {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 999px;
+  font: 600 12px var(--sans); background: var(--hover); color: var(--ink-3);
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-tag.is-complete { background: var(--sage-bg); color: var(--sage-ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-tag.is-partial { background: var(--ochre-bg); color: var(--ochre-ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-attach { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+:is(.gp-root, .barro-topbar) .en-scope .en-attach li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+:is(.gp-root, .barro-topbar) .en-scope .en-attach a { color: var(--clay-ink); overflow-wrap: anywhere; }
+:is(.gp-root, .barro-topbar) .en-scope .en-x {
+  flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; box-shadow: none; color: var(--ink-3); font: 500 16px var(--sans); cursor: pointer;
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-x:hover { background: var(--hover); color: var(--danger-ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-actions { flex: none; margin-left: auto; align-self: center; display: flex; align-items: center; gap: 6px; }
+:is(.gp-root, .barro-topbar) .en-scope .en-btn {
+  height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; box-shadow: none;
+  font: 500 13.5px var(--sans); color: var(--ink-2); cursor: pointer; white-space: nowrap;
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-btn:hover { background: var(--hover); color: var(--ink); }
+:is(.gp-root, .barro-topbar) .en-scope .en-btn[aria-pressed="true"] { color: var(--clay-ink); font-weight: 600; }
+:is(.gp-root, .barro-topbar) .en-scope .en-btn.is-soft { margin-top: 8px; background: var(--clay-soft); color: var(--clay-ink); font-weight: 600; }
+
+/* ---------- imprimir ---------- */
+:is(.gp-root, .barro-topbar) .en-scope .en-print { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+:is(.gp-root, .barro-topbar) .en-scope .en-print p { margin: 0; text-align: center; font-size: 12.5px; color: var(--ink-3); }
+:is(.gp-root, .barro-topbar) .en-scope .en-print-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 0; border-radius: 999px;
+  background: var(--clay); color: var(--on-solid); font: 600 15.5px var(--sans); letter-spacing: -0.01em; cursor: pointer;
+  box-shadow: 0 10px 24px -10px var(--clay-line);
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-print-btn:hover:not(:disabled) { background: var(--clay-hover); }
+:is(.gp-root, .barro-topbar) .en-scope .en-print-btn:disabled { opacity: 0.55; cursor: progress; }
+
+/* ---------- mesa y hoja Carta ---------- */
+:is(.gp-root, .barro-topbar) .en-scope .en-desk {
+  min-width: 0; min-height: 0; display: flex; justify-content: center; padding: 22px 12px; overflow: hidden;
+  border-radius: 26px; background: var(--desk); box-shadow: inset 0 0 0 1px var(--stroke);
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-paper {
+  width: min(560px, 100%); max-height: 70dvh; overflow: auto; padding: 32px 34px; border-radius: 4px;
+  background: #fff; color: var(--ink-2); font-size: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 18px 40px -14px rgba(52, 36, 24, 0.28);
+}
+@container en (min-width: 900px) {
+  :is(.gp-root, .barro-topbar) .en-scope .en-paper { max-height: none; height: 100%; }
+}
+:is(.gp-root, .barro-topbar) .en-scope .en-paper .gp-table { font-size: 12px; }
+:is(.gp-root, .barro-topbar) .en-scope .en-paper .gp-table td,
+:is(.gp-root, .barro-topbar) .en-scope .en-paper .gp-table th { padding: 4px 7px; }
