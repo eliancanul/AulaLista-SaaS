@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { PlanningDocument } from "../src/acenta/contracts";
+import { chatMenu } from "./chat-menu";
 
 async function login(page: Page, width: number) {
   await page.goto("/");
@@ -92,8 +93,9 @@ for (const width of [320, 390, 700, 701, 1440]) {
         submissions++;
     });
     const scope = await login(page, width);
-    const planningShortcut = page.getByRole("button", { name: "Planear", exact: true });
-    await tabTo(page, planningShortcut); await page.keyboard.press("Enter");
+    await tabTo(page, chatMenu(page)); await page.keyboard.press("Enter");
+    const planningShortcut = page.getByRole("menuitem", { name: "Planear", exact: true });
+    await planningShortcut.focus(); await page.keyboard.press("Enter");
     const openPlanning = page.getByRole("button", { name: "Planeación de clase", exact: true });
     await tabTo(page, openPlanning);
     await page.keyboard.press("Enter");

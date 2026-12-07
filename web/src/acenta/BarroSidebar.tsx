@@ -87,7 +87,7 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   entrega: "Entrega del mes",
   documents: "Documentos",
   annexes: "Anexos",
-  planning: "Planeación",
+  planning: "Nueva planeación de clase",
   analytic: "Programa analítico",
   result: "Documentos",
   ciclo: "Ciclo escolar",
@@ -95,15 +95,6 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   account: "Cuenta y plan",
   billing: "Cuenta y plan",
 };
-
-export function formatShortToday(now: Date = new Date()): string {
-  const raw = new Intl.DateTimeFormat("es-MX", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  }).format(now);
-  return raw.charAt(0).toUpperCase() + raw.slice(1).replace(/\.$/, "");
-}
 
 export function BarroSidebar({
   mode,
@@ -198,7 +189,7 @@ export function BarroSidebar({
 
   return (
     <aside
-      className="sidebar barro-sidebar"
+      className="barro-sidebar"
       aria-label="Navegación principal"
     >
       <button
@@ -495,13 +486,18 @@ export function BarroTopBar({
   conversational,
   onOpenMobileMenu,
   right,
+  slotRef,
+  viewSlotRef,
 }: {
   view: View;
   conversational: boolean;
   onOpenMobileMenu: () => void;
   right?: React.ReactNode;
+  /** En el chat, el encabezado (fecha o «Luna», chip y «···») se proyecta en este hueco. */
+  slotRef?: (node: HTMLDivElement | null) => void;
+  /** En las vistas de «Mi grupo», sus controles (secciones, fecha) se proyectan en este hueco, a la derecha del título. */
+  viewSlotRef?: (node: HTMLDivElement | null) => void;
 }) {
-  const title = conversational ? "Luna" : BARRO_VIEW_TITLES[view] ?? "Luna";
   return (
     <header className="barro-topbar">
       <button
@@ -512,9 +508,13 @@ export function BarroTopBar({
       >
         <UiIcon name="menu" size={18} />
       </button>
-      <span className="barro-topbar-title">{title}</span>
-      {conversational && (
-        <span className="barro-topbar-date">{formatShortToday()}</span>
+      {conversational ? (
+        <div className="barro-topbar-slot" ref={slotRef} />
+      ) : (
+        <>
+          <span className="barro-topbar-title">{BARRO_VIEW_TITLES[view] ?? "Luna"}</span>
+          <div className="barro-topbar-slot is-view" ref={viewSlotRef} />
+        </>
       )}
       {right && <div className="barro-topbar-right">{right}</div>}
     </header>

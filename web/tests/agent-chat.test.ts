@@ -239,7 +239,7 @@ it("renders unified school chat without 'Orquestador' labels and displays auto-d
 
   html = renderChat(c);
   expect(html).toContain("Benito Juárez · 4.º A");
-  expect(html).toContain("<span>Luna</span>");
+  expect(html).toContain('<span class="sr-only">Luna</span>');
   expect(html).toContain("chat-subject-pill");
   expect(html).toContain("Matemáticas");
   expect(html.toLowerCase()).not.toContain("orquestador");

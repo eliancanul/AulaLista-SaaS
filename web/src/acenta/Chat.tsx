@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { AcentaController, PanelView } from "./controller";
 import type { ChatUsage } from "./chat-contracts";
 import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
+import { HomeSuggestions, LunaAvatar, TodayCards, buildTodayCards, greetingFor, homeDateLine } from "./ChatHome";
 import { GroupWorkspaceView, type GroupRepository, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
 import {
@@ -233,6 +235,7 @@ export function Chat({
   panelView = null,
   groupRepo,
   groupMemory,
+  topbarSlot = null,
 }: {
   controller: AcentaController;
   onPlan: () => void;
@@ -241,6 +244,8 @@ export function Chat({
   panelView?: PanelView | null;
   groupRepo?: GroupRepository;
   groupMemory?: Map<string, unknown>;
+  /** Barra superior del shell Barro: el encabezado del chat se proyecta ahí en lugar de abrir otra barra. */
+  topbarSlot?: HTMLElement | null;
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
@@ -662,111 +667,166 @@ export function Chat({
     },
   };
 
+  const isHome = !archive && !hasMessages;
   const placeholderText = groupRepo
-    ? `Escribe o dicta a Luna para ${activeSchool.grade}… (Tab completa nombres)`
+    ? isHome
+      ? "Escribe o dicta, por ejemplo «faltaron Mateo y Ximena» o «califica el periódico mural»"
+      : "Responde a Luna…"
     : `Pide una planeación, actividad o material para ${activeSchool.grade}…`;
+  const contextChipLabel = groupRepo ? `${activeSchool.grade} · Hoy` : `${activeSchool.shortName} · ${activeSchool.grade}`;
+  const goToday = (target: "bitacora" | "entrega") => controller.navigate(target);
+
+  const overflowItem = (props: { label: string; icon: "trash" | "refresh" | "document" | "users" | "chat"; onSelect: () => void; disabled?: boolean; focusKey?: string; expanded?: boolean; controls?: string }) => (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={props.disabled}
+      data-navigation-focus={props.focusKey}
+      aria-controls={props.controls}
+      aria-expanded={props.expanded}
+      onClick={() => {
+        setOverflowOpen(false);
+        props.onSelect();
+      }}
+    >
+      <UiIcon name={props.icon} size={15} />
+      <span>{props.label}</span>
+    </button>
+  );
+
+  const topbar = (
+    <>
+      <div className="chat-heading">
+        {archive ? (
+          <>
+            <h1 id="chat-title" className="chat-archive-title">
+              {thread.document?.conversation.title || "Historial anterior"}
+            </h1>
+            <p className="chat-archive-subtitle">
+              Archivo de sólo lectura. Sus mensajes no se incorporan al chat activo.
+            </p>
+          </>
+        ) : hasMessages ? (
+          <h1 id="chat-title" className="chat-bar-title">Luna</h1>
+        ) : groupRepo && groupState ? (
+          <p className="chat-bar-date">{homeDateLine(groupState)}</p>
+        ) : (
+          <span className="chat-topbar-spacer" aria-hidden="true" />
+        )}
+      </div>
+      <div className="chat-toolbar">
+        {archive ? (
+          <button type="button" className="chat-ghost-btn" onClick={() => controller.navigate("home")}>
+            Volver al chat activo
+          </button>
+        ) : (
+          <>
+            {hasMessages && (
+              <span className="chat-context-chip">
+                <i aria-hidden="true" />
+                {contextChipLabel}
+              </span>
+            )}
+            <div className="chat-overflow" ref={overflowRef}>
+              <button
+                ref={overflowTriggerRef}
+                type="button"
+                className={`chat-overflow-trigger${overflowOpen ? " open" : ""}`}
+                aria-label="Opciones del chat"
+                aria-haspopup="menu"
+                aria-expanded={overflowOpen}
+                data-navigation-focus="chat-overflow"
+                onClick={() => setOverflowOpen((prev) => !prev)}
+              >
+                <UiIcon name="more-horizontal" size={17} />
+              </button>
+              {overflowOpen && (
+                <div className="chat-overflow-menu" role="menu" aria-label="Opciones del chat">
+                  {overflowItem({
+                    label: "Revisar contexto",
+                    icon: "users",
+                    focusKey: "chat-overflow",
+                    controls: "workspace-panel",
+                    expanded: panelView === "chat-context",
+                    onSelect: onContext,
+                  })}
+                  {overflowItem({
+                    label: "Planear",
+                    icon: "document",
+                    focusKey: "chat-overflow",
+                    controls: "workspace-panel",
+                    expanded: panelView === "tools",
+                    onSelect: onPlan,
+                  })}
+                  {!useAgentChat && overflowItem({
+                    label: "Consultar archivo anterior",
+                    icon: "chat",
+                    onSelect: () => controller.navigate("conversations"),
+                  })}
+                  <hr className="chat-overflow-sep" />
+                  {overflowItem({
+                    label: "Limpiar chat",
+                    icon: "trash",
+                    disabled: !canClearContext,
+                    onSelect: () => {
+                      if (useAgentChat) {
+                        void controller.agentChat.updateContext(activeTarget, true);
+                      } else {
+                        void controller.chat.updateContext(true);
+                      }
+                    },
+                  })}
+                  {(useAgentChat || state.activeId) && overflowItem({
+                    label: "Actualizar historial",
+                    icon: "refresh",
+                    disabled: busy,
+                    onSelect: () => {
+                      if (useAgentChat) {
+                        void controller.agentChat.openChannel(activeTarget.channelKey, true);
+                      } else {
+                        void controller.chat.refresh();
+                      }
+                    },
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
 
   const chatSection = <section
     className={`chat-panel conversation-panel${panel ? " with-panel" : ""}${hasMessages ? " has-messages" : " is-empty"}${archive ? " is-archive" : ""}`}
     aria-labelledby="chat-title"
   >
     <div className="chat-history-area">
-      <header className="chat-topbar">
-        <div className="chat-heading">
-          {archive ? (
-            <>
-              <h1 id="chat-title" className="chat-archive-title">
-                {thread.document?.conversation.title || "Historial anterior"}
-              </h1>
-              <p className="chat-archive-subtitle">
-                Archivo de sólo lectura. Sus mensajes no se incorporan al chat activo.
-              </p>
-            </>
-          ) : hasMessages ? (
-            <h1 id="chat-title" className="chat-context-label">
-              <span className="chat-school-dot" style={{ background: activeSchool.color }} aria-hidden="true" />
-              <span>{activeSchool.shortName} · {activeSchool.grade}</span>
-            </h1>
-          ) : (
-            <span className="chat-topbar-spacer" aria-hidden="true" />
-          )}
-        </div>
-        <div className="chat-toolbar">
-          {archive ? (
-            <button type="button" className="chat-ghost-btn" onClick={() => controller.navigate("home")}>
-              Volver al chat activo
-            </button>
-          ) : (
-            <>
-              {!useAgentChat && (
-                <button type="button" className="chat-ghost-btn" onClick={() => controller.navigate("conversations")}>
-                  Consultar archivo anterior
-                </button>
-              )}
-              <div className="chat-overflow" ref={overflowRef}>
-                <button
-                  ref={overflowTriggerRef}
-                  type="button"
-                  className={`chat-overflow-trigger${overflowOpen ? " open" : ""}`}
-                  aria-label="Opciones del chat"
-                  aria-haspopup="menu"
-                  aria-expanded={overflowOpen}
-                  onClick={() => setOverflowOpen((prev) => !prev)}
-                >
-                  <UiIcon name="more-horizontal" size={17} />
-                </button>
-                {overflowOpen && (
-                  <div className="chat-overflow-menu" role="menu" aria-label="Opciones del chat">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={!canClearContext}
-                      onClick={() => {
-                        setOverflowOpen(false);
-                        if (useAgentChat) {
-                          void controller.agentChat.updateContext(activeTarget, true);
-                        } else {
-                          void controller.chat.updateContext(true);
-                        }
-                      }}
-                    >
-                      <UiIcon name="trash" size={15} />
-                      <span>Limpiar chat</span>
-                    </button>
-                    {(useAgentChat || state.activeId) && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={busy}
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          if (useAgentChat) {
-                            void controller.agentChat.openChannel(activeTarget.channelKey, true);
-                          } else {
-                            void controller.chat.refresh();
-                          }
-                        }}
-                      >
-                        <UiIcon name="refresh" size={15} />
-                        <span>Actualizar historial</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </header>
+      {topbarSlot
+        ? createPortal(<div className={`chat-bar${isHome ? " is-home" : ""}`}>{topbar}</div>, topbarSlot)
+        : <header className="chat-topbar">{topbar}</header>}
 
-      {!archive && !hasMessages && (
+      {isHome && (
         <div className="chat-greeting-block">
-          <p className="chat-greeting-context">
-            {activeSchool.shortName} · {activeSchool.grade}
-          </p>
-          <h1 id="chat-title" className="chat-greeting-title">
-            ¿Qué preparamos hoy?
-          </h1>
+          {groupRepo ? (
+            <>
+              <LunaAvatar size="lg" />
+              <h1 id="chat-title" className="chat-greeting-title">
+                {greetingFor(new Date().getHours())}
+                <br />
+                ¿Qué pasó hoy en {activeSchool.grade}?
+              </h1>
+            </>
+          ) : (
+            <>
+              <p className="chat-greeting-context">
+                {activeSchool.shortName} · {activeSchool.grade}
+              </p>
+              <h1 id="chat-title" className="chat-greeting-title">
+                ¿Qué preparamos hoy?
+              </h1>
+            </>
+          )}
         </div>
       )}
 
@@ -805,16 +865,16 @@ export function Chat({
                   </article>
                   <article className="chat-message chat-assistant" aria-label={`Respuesta ${turn.number}`}>
                     <h2 className="chat-assistant-head">
-                      <span className="luna-dot" aria-hidden="true" />
-                      <span>Luna</span>
-                      {detectedSubjectLabel && (
-                        <span className="chat-subject-pill">{detectedSubjectLabel}</span>
-                      )}
+                      <LunaAvatar />
+                      <span className="sr-only">Luna</span>
                     </h2>
                     {turn.state === "succeeded" ? (
                       <p>{turn.assistant_text}</p>
                     ) : (
                       <p>Este intento no pudo completarse. Puedes volver a intentarlo.</p>
+                    )}
+                    {detectedSubjectLabel && (
+                      <span className="chat-subject-pill">{detectedSubjectLabel}</span>
                     )}
                     <div className="chat-turn-meta">
                       <p className="chat-note">Contexto · revisión {turn.context_revision}</p>
@@ -839,8 +899,8 @@ export function Chat({
                   </article>
                   <article className="chat-message chat-assistant" aria-label={`Respuesta ${turn.number}`}>
                     <h2 className="chat-assistant-head">
-                      <span className="luna-dot" aria-hidden="true" />
-                      <span>Luna</span>
+                      <LunaAvatar />
+                      <span className="sr-only">Luna</span>
                     </h2>
                     {turn.state === "succeeded" ? <p>{turn.assistant_text}</p> :
                       <p>{turn.state === "failed" ? "Este intento falló. No hay respuesta confirmada." : turn.state === "generating" ? "Respuesta en proceso; consulta su estado." : "Resultado incierto; consulta su estado antes de enviar otro mensaje."}</p>}
@@ -867,8 +927,8 @@ export function Chat({
             )}
             <article className="chat-message chat-assistant" aria-label="Respuesta de Luna">
               <h2 className="chat-assistant-head">
-                <span className="luna-dot" aria-hidden="true" />
-                <span>Luna</span>
+                <LunaAvatar />
+                <span className="sr-only">Luna</span>
               </h2>
               <p>{lt.assistantText}</p>
               <LunaCard
@@ -883,7 +943,7 @@ export function Chat({
         ))}
       </ol>
 
-      <div role="status" aria-live="polite" className="chat-status">
+      <div role="status" aria-live="polite" className={`chat-status${lunaAnnouncement ? " sr-only" : ""}`}>
         {lunaAnnouncement
           ? lunaAnnouncement
           : activeStatus === "sending"
@@ -1078,7 +1138,7 @@ export function Chat({
           </div>
         )}
         <form
-          className={`chat-composer${isMultiline ? " is-multiline" : ""}`}
+          className={`chat-composer${isHome ? " is-home" : ""}${isMultiline && !isHome ? " is-multiline" : ""}`}
           onSubmit={event => { event.preventDefault(); submitMessage(); }}
         >
           <label className="sr-only" htmlFor="chat-message">Mensaje para Luna</label>
@@ -1137,6 +1197,12 @@ export function Chat({
             >
               <UiIcon name="plus" size={17} />
             </button>
+            {isHome && groupRepo && (
+              <span className="chat-context-chip">
+                <i aria-hidden="true" />
+                {contextChipLabel}
+              </span>
+            )}
           </div>
           <div className="chat-composer-right">
             <button
@@ -1152,34 +1218,23 @@ export function Chat({
           </div>
         </form>
       </div>
+      {isHome && groupRepo && (
+        <HomeSuggestions
+          onSend={runLocalPrompt}
+          onUpload={() => fileInputRef.current?.click()}
+        />
+      )}
       {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>
       </div>}
       {!groupRepo && !useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
-      <nav className="chat-shortcuts" aria-label="Accesos del chat">
-        <button
-          type="button"
-          className="chat-shortcut-pill"
-          data-navigation-focus="shortcut-context"
-          aria-controls="workspace-panel"
-          aria-expanded={panelView === "chat-context"}
-          onClick={onContext}
-        >
-          Revisar contexto
-        </button>
-        <button
-          type="button"
-          className="chat-shortcut-pill"
-          data-navigation-focus="shortcut-planning"
-          aria-controls="workspace-panel"
-          aria-expanded={panelView === "tools"}
-          onClick={onPlan}
-        >
-          <UiIcon name="document" size={14} />
-          <span>Planear</span>
-        </button>
-      </nav>
+      {isHome && groupRepo && groupState && (
+        <>
+          <TodayCards cards={buildTodayCards(groupState)} onNavigate={goToday} />
+          <p className="chat-home-note">Luna en modo de ejemplo: entiende frases cortas y no usa IA.</p>
+        </>
+      )}
     </div>}
   </section>;
 
