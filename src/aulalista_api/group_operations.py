@@ -1260,6 +1260,8 @@ class GroupOperationsService:
             )
             try:
                 for step in body.steps:
+                    if ctx.school_year.status == "archived":
+                        raise MaterialError(409, "archived")
                     _STEP_HANDLERS[step.type](ctx, step)
                 group.revision += 1
                 op = GroupOperation(

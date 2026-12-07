@@ -918,3 +918,48 @@ def test_concurrency_races_and_limits(runtime_database, actors, monkeypatch):
     with pytest.raises(MaterialError) as too_big:
         svc.get_group_document_bytes(actor, scope, group["id"])
     assert (too_big.value.status, too_big.value.detail) == (413, "group_too_large")
+
+
+def test_batch_rejects_steps_after_school_year_archive(runtime_database, actors):
+    """Un lote no puede escribir después de `school_year.archive` (spec 0018)."""
+    (actor, scope), _ = actors
+    group = _make_group_with_year(
+        runtime_database,
+        actor,
+        scope,
+        start_on=date(2026, 8, 31),
+        end_on=date(2027, 7, 16),
+    )
+    app = create_app(print_poller_seconds=0)
+    app.dependency_overrides[require_actor] = lambda: actor
+    app.state.group_operations._clock = lambda: datetime(
+        2027, 7, 20, 12, 0, tzinfo=MEXICO_TZ
+    )
+
+    with TestClient(app) as client:
+        base = f"/scopes/{scope}/groups/{group['id']}"
+        res = client.post(
+            f"{base}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "school_year.archive",
+                        "confirm": True,
+                        "expected_revision": 1,
+                    },
+                    {
+                        "type": "student.add",
+                        "id": str(uuid4()),
+                        "name": "Alumno Post Archivo",
+                        "joined_on": "2027-07-19",
+                    },
+                ]
+            },
+            headers=_key(),
+        )
+        assert res.status_code == 409
+        assert res.json() == {"detail": "archived"}
+
+        doc = client.get(base).json()
+        assert doc["school_year"]["status"] == "active"
+        assert doc["students"] == []
