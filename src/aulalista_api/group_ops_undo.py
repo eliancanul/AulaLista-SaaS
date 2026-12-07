@@ -8,6 +8,8 @@ archivado o USAER/BAP, responde `409 undo_conflict` sin efectos parciales.
 
 from __future__ import annotations
 
+import json
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
@@ -910,12 +912,50 @@ _UNDO_HANDLERS = {
 }
 
 
+@dataclass
+class _CoalescedChange:
+    entity: str
+    student_id: UUID | None
+    key: dict[str, Any]
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+
+
 def apply_reverse_changes(ctx, changes: list[GroupChange]) -> None:
-    """Invierte los cambios en orden descendente de `seq`."""
-    for change in reversed(changes):
+    """Invierte los cambios del lote en orden inverso, coalesciendo múltiples pasos sobre la misma fila."""
+    ordered_keys: list[tuple[str, str]] = []
+    merged: dict[tuple[str, str], _CoalescedChange] = {}
+
+    for change in changes:
         if change.entity == "student_sensitive":
             raise _conflict()
-        handler = _UNDO_HANDLERS.get(change.entity)
-        if handler is None:
+        if change.entity not in _UNDO_HANDLERS:
             raise _conflict()
-        handler(ctx, change)
+        if (
+            change.entity == "group_school_year"
+            and change.after is not None
+            and change.after.get("status") == "archived"
+        ):
+            raise _conflict()
+        canon = (
+            change.entity,
+            json.dumps(change.key, sort_keys=True, separators=(",", ":")),
+        )
+        existing = merged.get(canon)
+        if existing is None:
+            ordered_keys.append(canon)
+            merged[canon] = _CoalescedChange(
+                entity=change.entity,
+                student_id=change.student_id,
+                key=change.key,
+                before=change.before,
+                after=change.after,
+            )
+        else:
+            existing.after = change.after
+
+    for canon in reversed(ordered_keys):
+        item = merged[canon]
+        if item.before is None and item.after is None:
+            continue
+        _UNDO_HANDLERS[item.entity](ctx, item)

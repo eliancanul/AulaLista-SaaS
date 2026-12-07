@@ -415,3 +415,187 @@ def test_undo_race_against_subsequent_edit(runtime_database, actors):
         {"undo_ok", "edit_conflict"},
         {"edit_ok", "undo_undo_conflict"},
     ), outcomes
+
+
+def test_undo_detects_aba_conflict_after_delete_and_recreate(runtime_database, actors):
+    """Una fila borrada y vuelta a crear (ABA con revision=1) debe responder 409 undo_conflict."""
+    (actor, scope), _ = actors
+    group_id, s1, _ = _setup_group(runtime_database, actor, scope)
+    app = create_app(print_poller_seconds=0)
+    app.dependency_overrides[require_actor] = lambda: actor
+    app.state.group_operations._clock = lambda: datetime(
+        2026, 12, 6, 12, 0, tzinfo=MEXICO_TZ
+    )
+
+    with TestClient(app) as client:
+        base = f"/scopes/{scope}/groups/{group_id}"
+        # op1: falta (revision=1).
+        op1 = _key()
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "attendance.set",
+                            "student_id": s1,
+                            "date": "2026-09-01",
+                            "status": "absent",
+                            "expected_revision": 0,
+                        }
+                    ]
+                },
+                headers=op1,
+            ).status_code
+            == 201
+        )
+        # op2: cerrar lista y marcar «Asistió» (elimina la fila de excepción).
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {"type": "attendance.close", "date": "2026-09-01"},
+                        {
+                            "type": "attendance.set",
+                            "student_id": s1,
+                            "date": "2026-09-01",
+                            "status": "present",
+                            "expected_revision": 1,
+                        },
+                    ]
+                },
+                headers=_key(),
+            ).status_code
+            == 201
+        )
+        # op3: retardo (vuelve a crear la fila con revision=1).
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "attendance.set",
+                            "student_id": s1,
+                            "date": "2026-09-01",
+                            "status": "late",
+                            "expected_revision": 0,
+                        }
+                    ]
+                },
+                headers=_key(),
+            ).status_code
+            == 201
+        )
+        # Deshacer op1 debe dar 409 undo_conflict y preservar el retardo de op3.
+        conflict = client.post(
+            f"{base}/operations/{op1['Idempotency-Key']}/undo", headers=_key()
+        )
+        assert conflict.status_code == 409
+        assert conflict.json() == {"detail": "undo_conflict"}
+        doc = client.get(base).json()
+        assert doc["attendance"] == [
+            {
+                "student_id": s1,
+                "date": "2026-09-01",
+                "status": "late",
+                "revision": 1,
+            }
+        ]
+
+
+def test_undo_reverses_batch_touching_same_row_multiple_times(runtime_database, actors):
+    """Un lote con múltiples pasos sobre la misma fila (ficha.set o participation.bump) se deshace."""
+    (actor, scope), _ = actors
+    group_id, s1, _ = _setup_group(runtime_database, actor, scope)
+    app = create_app(print_poller_seconds=0)
+    app.dependency_overrides[require_actor] = lambda: actor
+    app.state.group_operations._clock = lambda: datetime(
+        2026, 12, 6, 12, 0, tzinfo=MEXICO_TZ
+    )
+
+    with TestClient(app) as client:
+        base = f"/scopes/{scope}/groups/{group_id}"
+        # 1. Dos ficha.set sobre el mismo momento (alta + actualización en un mismo lote).
+        ficha_op = _key()
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "ficha.set",
+                            "moment": "m1",
+                            "field": "strengths",
+                            "value": "Buena participación.",
+                            "expected_revision": 0,
+                        },
+                        {
+                            "type": "ficha.set",
+                            "moment": "m1",
+                            "field": "opportunities",
+                            "value": "Reforzar lectura.",
+                            "expected_revision": 1,
+                        },
+                    ]
+                },
+                headers=ficha_op,
+            ).status_code
+            == 201
+        )
+        undo_ficha = client.post(
+            f"{base}/operations/{ficha_op['Idempotency-Key']}/undo", headers=_key()
+        )
+        assert undo_ficha.status_code == 201
+        assert client.get(base).json()["ficha_moments"] == []
+
+        # 2. Dos participation.bump sobre el mismo alumno y fecha en un mismo lote.
+        part_seed = _key()
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "participation.bump",
+                            "student_id": s1,
+                            "date": "2026-09-03",
+                            "delta": 1,
+                        }
+                    ]
+                },
+                headers=part_seed,
+            ).status_code
+            == 201
+        )
+        double_bump = _key()
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "participation.bump",
+                            "student_id": s1,
+                            "date": "2026-09-03",
+                            "delta": 1,
+                        },
+                        {
+                            "type": "participation.bump",
+                            "student_id": s1,
+                            "date": "2026-09-03",
+                            "delta": 1,
+                        },
+                    ]
+                },
+                headers=double_bump,
+            ).status_code
+            == 201
+        )
+        assert client.get(base).json()["participations"][0]["count"] == 3
+        undo_part = client.post(
+            f"{base}/operations/{double_bump['Idempotency-Key']}/undo", headers=_key()
+        )
+        assert undo_part.status_code == 201
+        assert client.get(base).json()["participations"][0]["count"] == 1

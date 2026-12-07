@@ -1410,6 +1410,35 @@ class GroupOperationsService:
                     .order_by(GroupChange.seq)
                 ).all()
             )
+            if target_changes:
+                affected_keys = {
+                    (
+                        c.entity,
+                        json.dumps(c.key, sort_keys=True, separators=(",", ":")),
+                    )
+                    for c in target_changes
+                }
+                affected_entities = {c.entity for c in target_changes}
+                later_rows = session.execute(
+                    select(GroupChange.entity, GroupChange.key)
+                    .join(
+                        GroupOperation,
+                        (GroupOperation.id == GroupChange.operation_id)
+                        & (GroupOperation.scope_id == GroupChange.scope_id),
+                    )
+                    .where(
+                        GroupChange.scope_id == scope_id,
+                        GroupChange.group_id == group_id,
+                        GroupChange.entity.in_(affected_entities),
+                        GroupOperation.group_revision > target.group_revision,
+                    )
+                ).all()
+                for ent, key_val in later_rows:
+                    if (
+                        ent,
+                        json.dumps(key_val, sort_keys=True, separators=(",", ":")),
+                    ) in affected_keys:
+                        raise MaterialError(409, "undo_conflict")
             ctx = _OpContext(
                 session=session,
                 scope_id=scope_id,
