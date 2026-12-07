@@ -985,7 +985,7 @@ function Workspace({
         }
       >
         {IS_DEMO && (
-          <div className="barro-demo-banner" role="status">
+          <div className="barro-demo-banner" role="note" aria-label="Modo demostración">
             Datos de ejemplo · no se guardan
           </div>
         )}
