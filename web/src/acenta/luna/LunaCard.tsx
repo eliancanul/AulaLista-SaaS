@@ -22,6 +22,7 @@ import {
   REZAGO_GAP_LABELS,
   computeFichaSnapshot,
   computeRezagoSnapshot,
+  createInitialFichaPayload,
   fichaToPlainText,
   fichaToPrintHtml,
   printUnbrandedDocument,
@@ -77,6 +78,7 @@ export interface LunaCardHandlers {
   onSelectInstrumentContent: (turnId: string, contentId: string) => void;
   onUpdateFicha?: (turnId: string, updater: (prev: FichaCardPayload) => FichaCardPayload) => void;
   onUpdateRezago?: (turnId: string, updater: (prev: RezagoCardPayload) => RezagoCardPayload) => void;
+  onFlushDocumentFields?: () => void;
 }
 
 /** Renderiza el texto del mensaje de la docente subrayando nombres reconocidos (y en ocre los ambiguos). */
@@ -940,7 +942,10 @@ function FichaCardBody({
   };
 
   return (
-    <div className="luna-body luna-ficha">
+    <div
+      className="luna-body luna-ficha"
+      onBlurCapture={() => handlers.onFlushDocumentFields?.()}
+    >
       <div className="luna-ficha-top">
         <div className="luna-tab-strip" role="tablist" aria-label="Momento CTE de la ficha">
           {(["m1", "m2", "m3"] as FichaMomentId[]).map((mId) => {
@@ -952,7 +957,22 @@ function FichaCardBody({
                 role="tab"
                 aria-selected={payload.moment === mId}
                 className={`luna-tab${payload.moment === mId ? " is-on" : ""}`}
-                onClick={() => patch((p) => ({ ...p, moment: mId }))}
+                onClick={() => {
+                  handlers.onFlushDocumentFields?.();
+                  patch((p) => {
+                    const hydrated = createInitialFichaPayload(state, mId);
+                    return {
+                      ...hydrated,
+                      moment: mId,
+                      writingManual: {
+                        ...(p.writingManual ?? hydrated.writingManual),
+                        ...(state.fichaMoments?.[mId]?.writingManual
+                          ? { [mId]: hydrated.writingManual?.[mId] }
+                          : {}),
+                      } as FichaCardPayload["writingManual"],
+                    };
+                  });
+                }}
               >
                 {m.shortLabel}
               </button>
@@ -1415,7 +1435,10 @@ function RezagoCardBody({
   );
 
   return (
-    <div className="luna-body luna-rezago">
+    <div
+      className="luna-body luna-rezago"
+      onBlurCapture={() => handlers.onFlushDocumentFields?.()}
+    >
       <div className="luna-rezago-layout">
         {/* White-paper Letter preview sheet (oscuro/16) */}
         <article className="luna-paper-sheet" aria-label="Borrador del informe de rezago">
@@ -1698,7 +1721,7 @@ export function LunaCard({
   const showUndo =
     !turn.hasDirectControls &&
     !turn.undone &&
-    Boolean(turn.undoSnapshot) &&
+    Boolean(turn.undoOperationId || turn.undoSnapshot) &&
     secondsLeft > 0 &&
     turn.status !== "replaced" &&
     turn.status !== "pending";
@@ -1808,6 +1831,12 @@ export function LunaCard({
             </div>
           )}
         </>
+      )}
+
+      {turn.undoError && (
+        <div className="luna-pending-banner" role="alert">
+          <span>{turn.undoError}</span>
+        </div>
       )}
 
       {(turn.openTarget || showUndo) && !isReplaced && (

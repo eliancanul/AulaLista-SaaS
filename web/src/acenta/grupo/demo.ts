@@ -25,6 +25,8 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++cou
 export class MemoryGroupRepository implements GroupRepository {
   private state: GroupState;
   private listeners = new Set<() => void>();
+  private undoHistory = new Map<string, GroupState>();
+  private batchDepth = 0;
   constructor(initial: GroupState) {
     this.state = structuredClone(initial);
   }
@@ -165,8 +167,30 @@ export class MemoryGroupRepository implements GroupRepository {
   saveState = (): GroupSaveState => this.staticSaveState;
 
   runBatch(fn: () => void): string | null {
-    fn();
-    return null;
+    if (this.readOnly()) return null;
+    if (this.batchDepth > 0) {
+      fn();
+      return null;
+    }
+    const before = structuredClone(this.state);
+    this.batchDepth += 1;
+    try {
+      fn();
+    } finally {
+      this.batchDepth -= 1;
+    }
+    if (JSON.stringify(before) === JSON.stringify(this.state)) return null;
+    const opId = newId("op");
+    this.undoHistory.set(opId, before);
+    return opId;
+  }
+
+  async undo(operationId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const before = this.undoHistory.get(operationId);
+    if (!before) return { ok: false, reason: "Un cambio posterior impide deshacer esta acción." };
+    this.undoHistory.delete(operationId);
+    this.restore(before);
+    return { ok: true };
   }
 
   setAttendanceStatus(studentId: string, date: ISODate, status: AttendanceStatus) {

@@ -24,6 +24,7 @@ export {
   fichaToPlainText,
   fichaToPrintHtml,
   printUnbrandedDocument,
+  rezagoPeriodKey,
   rezagoToPlainText,
   rezagoToPrintHtml,
 } from "./documents";

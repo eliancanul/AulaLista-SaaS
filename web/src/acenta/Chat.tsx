@@ -8,6 +8,7 @@ import { CurricularContextPanel } from "./CurricularContextPanel";
 import { OnboardingCard } from "./OnboardingCard";
 import { GroupWorkspaceView, type GroupRepository, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
+import { DocumentFieldDebouncer } from "./luna/document-persistence";
 import {
   DEFAULT_PRINTER_PREFS,
   HighlightedUserText,
@@ -288,6 +289,13 @@ export function Chat({
   const [splitPane, setSplitPane] = useState<{ view: GroupNavTarget; label: string; turnId: string } | null>(null);
   const [lunaAnnouncement, setLunaAnnouncement] = useState("");
   const [acIndex, setAcIndex] = useState(0);
+  const docDebouncerRef = useRef<DocumentFieldDebouncer | null>(null);
+  if (!docDebouncerRef.current) docDebouncerRef.current = new DocumentFieldDebouncer();
+  useEffect(() => {
+    const debouncer = docDebouncerRef.current;
+    return () => debouncer?.flushAll();
+  }, [groupRepo]);
+  const groupSaveState = groupRepo?.saveState?.() ?? null;
 
   const setDraftValue = (value: string) => {
     if (useAgentChat) {
@@ -546,13 +554,32 @@ export function Chat({
   const lunaHandlers: LunaCardHandlers = {
     onUndo: (turnId) => {
       if (!groupRepo) return;
+      const target = lunaTurns.find((t) => t.id === turnId);
+      if (!target || target.hasDirectControls || target.undone) return;
+      if (target.undoOperationId && groupRepo.undo) {
+        void groupRepo.undo(target.undoOperationId).then((res) => {
+          if (res.ok) {
+            if (target.undoPrinterSnapshot) setPrinterPrefs(target.undoPrinterSnapshot);
+            setLunaTurns((prev) =>
+              prev.map((t) => (t.id === turnId ? { ...t, undone: true, undoError: null } : t)),
+            );
+            setLunaAnnouncement("Cambio deshecho.");
+          } else {
+            setLunaTurns((prev) =>
+              prev.map((t) => (t.id === turnId ? { ...t, undoError: res.reason } : t)),
+            );
+            setLunaAnnouncement(res.reason);
+          }
+        });
+        return;
+      }
       setLunaTurns((prev) =>
         prev.map((t) => {
           if (t.id !== turnId || t.hasDirectControls || t.undone) return t;
           if (t.undoSnapshot) groupRepo.restore(t.undoSnapshot);
           if (t.undoPrinterSnapshot) setPrinterPrefs(t.undoPrinterSnapshot);
           setLunaAnnouncement("Cambio deshecho.");
-          return { ...t, undone: true };
+          return { ...t, undone: true, undoError: null };
         }),
       );
     },
@@ -571,9 +598,12 @@ export function Chat({
           if (t.payload.kind === "attendance") {
             const choice = t.payload.disambiguations[choiceIndex];
             if (!choice || choice.target.kind !== "attendance") return t;
-            // Revert old chosen student to present and apply to newStudentId
-            groupRepo.setAttendanceStatus(choice.chosenId, choice.target.date, "present");
-            groupRepo.setAttendanceStatus(newStudentId, choice.target.date, choice.target.status);
+            const target = choice.target;
+            const applySwap = () => {
+              groupRepo.setAttendanceStatus(choice.chosenId, target.date, "present");
+              groupRepo.setAttendanceStatus(newStudentId, target.date, target.status);
+            };
+            const opId = groupRepo.runBatch ? groupRepo.runBatch(applySwap) : (applySwap(), null);
             const nextDisambig = t.payload.disambiguations.map((d, i) =>
               i === choiceIndex ? { ...d, chosenId: newStudentId, reason: "Cambiado por la docente" } : d,
             );
@@ -584,14 +614,19 @@ export function Chat({
             return {
               ...t,
               status: "corrected",
+              undoOperationId: opId ?? t.undoOperationId,
               payload: { ...t.payload, affectedIds: nextAffected, disambiguations: nextDisambig },
             };
           }
           if (t.payload.kind === "annex") {
             const choice = t.payload.disambiguations[choiceIndex];
             if (!choice || choice.target.kind !== "annex") return t;
-            groupRepo.setAnnexMark(choice.target.annexId, choice.chosenId, !choice.target.done);
-            groupRepo.setAnnexMark(choice.target.annexId, newStudentId, choice.target.done);
+            const target = choice.target;
+            const applySwap = () => {
+              groupRepo.setAnnexMark(target.annexId, choice.chosenId, !target.done);
+              groupRepo.setAnnexMark(target.annexId, newStudentId, target.done);
+            };
+            const opId = groupRepo.runBatch ? groupRepo.runBatch(applySwap) : (applySwap(), null);
             const nextDisambig = t.payload.disambiguations.map((d, i) =>
               i === choiceIndex ? { ...d, chosenId: newStudentId, reason: "Cambiado por la docente" } : d,
             );
@@ -602,6 +637,7 @@ export function Chat({
             return {
               ...t,
               status: "corrected",
+              undoOperationId: opId ?? t.undoOperationId,
               payload: { ...t.payload, affectedIds: nextAffected, disambiguations: nextDisambig },
             };
           }
@@ -682,21 +718,30 @@ export function Chat({
     },
     onUpdateFicha: (turnId, updater) => {
       setLunaTurns((prev) =>
-        prev.map((t) =>
-          t.id === turnId && t.payload.kind === "ficha"
-            ? { ...t, status: "saved", payload: updater(t.payload) }
-            : t,
-        ),
+        prev.map((t) => {
+          if (t.id !== turnId || t.payload.kind !== "ficha") return t;
+          const nextPayload = updater(t.payload);
+          if (groupRepo) {
+            docDebouncerRef.current?.persistFichaDiff(groupRepo, t.payload, nextPayload);
+          }
+          return { ...t, status: "saved", payload: nextPayload };
+        }),
       );
     },
     onUpdateRezago: (turnId, updater) => {
       setLunaTurns((prev) =>
-        prev.map((t) =>
-          t.id === turnId && t.payload.kind === "rezago"
-            ? { ...t, payload: updater(t.payload) }
-            : t,
-        ),
+        prev.map((t) => {
+          if (t.id !== turnId || t.payload.kind !== "rezago") return t;
+          const nextPayload = updater(t.payload);
+          if (groupRepo) {
+            docDebouncerRef.current?.persistRezagoDiff(groupRepo, t.payload, nextPayload);
+          }
+          return { ...t, payload: nextPayload };
+        }),
       );
+    },
+    onFlushDocumentFields: () => {
+      docDebouncerRef.current?.flushAll();
     },
   };
 
@@ -950,6 +995,72 @@ export function Chat({
       </div>
       {(useAgentChat ? agentThread.error : thread.error) && (
         <p role="alert" className="chat-error">{useAgentChat ? agentThread.error : thread.error}</p>
+      )}
+      {groupRepo && groupSaveState && (
+        groupSaveState.phase === "pending" ||
+        groupSaveState.phase === "paused_auth" ||
+        Object.keys(groupSaveState.conflicts).length > 0 ||
+        Object.keys(groupSaveState.validationErrors).length > 0
+      ) && (
+        <div className="luna-sync-stack" aria-label="Estado de guardado de Mi grupo">
+          {groupSaveState.phase === "pending" && (
+            <div className="luna-pending-banner" role="status">
+              <span>
+                Pendiente de enviar ({groupSaveState.pendingCount}{" "}
+                {groupSaveState.pendingCount === 1 ? "cambio" : "cambios"}). No cierres esta pestaña.
+              </span>
+              <button
+                type="button"
+                className="luna-btn is-plain is-sm"
+                onClick={() => void groupRepo.retryPending?.()}
+              >
+                Reintentar ahora
+              </button>
+            </div>
+          )}
+          {groupSaveState.phase === "paused_auth" && (
+            <div className="luna-pending-banner" role="alert">
+              <span>Tu sesión venció. Inicia sesión para enviar los cambios pendientes.</span>
+              <button
+                type="button"
+                className="luna-btn is-plain is-sm"
+                onClick={() => void groupRepo.resumeAfterAuth?.()}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+          {Object.values(groupSaveState.conflicts).map((c) => (
+            <div key={c.entityKey} className="luna-conflict-banner" role="alert">
+              <span>
+                Este dato cambió en otro dispositivo. Valor del servidor:{" "}
+                <strong>{typeof c.serverValue === "string" ? c.serverValue : JSON.stringify(c.serverValue)}</strong> · Tuyo:{" "}
+                <strong>{typeof c.localValue === "string" ? c.localValue : JSON.stringify(c.localValue)}</strong>.
+              </span>
+              <div className="luna-conflict-actions">
+                <button
+                  type="button"
+                  className="luna-btn is-plain is-sm"
+                  onClick={() => groupRepo.resolveConflictUseMine?.(c.entityKey)}
+                >
+                  Usar el mío
+                </button>
+                <button
+                  type="button"
+                  className="luna-btn is-ghost is-sm"
+                  onClick={() => groupRepo.resolveConflictKeepServer?.(c.entityKey)}
+                >
+                  Conservar servidor
+                </button>
+              </div>
+            </div>
+          ))}
+          {Object.values(groupSaveState.validationErrors).map((v) => (
+            <p key={v.entityKey} className="luna-pending-banner" role="alert">
+              {v.message}
+            </p>
+          ))}
+        </div>
       )}
       {!useAgentChat && !state.activeLoaded && !busy && !archive && (
         <button type="button" className="chat-ghost-btn" onClick={() => void controller.chat.openActive()}>
