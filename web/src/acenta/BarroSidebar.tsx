@@ -87,7 +87,7 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   entrega: "Entrega del mes",
   documents: "Documentos",
   annexes: "Anexos",
-  planning: "Planeación",
+  planning: "Nueva planeación de clase",
   analytic: "Programa analítico",
   result: "Documentos",
   ciclo: "Ciclo escolar",
@@ -487,6 +487,7 @@ export function BarroTopBar({
   onOpenMobileMenu,
   right,
   slotRef,
+  viewSlotRef,
 }: {
   view: View;
   conversational: boolean;
@@ -494,6 +495,8 @@ export function BarroTopBar({
   right?: React.ReactNode;
   /** En el chat, el encabezado (fecha o «Luna», chip y «···») se proyecta en este hueco. */
   slotRef?: (node: HTMLDivElement | null) => void;
+  /** En las vistas de «Mi grupo», sus controles (secciones, fecha) se proyectan en este hueco, a la derecha del título. */
+  viewSlotRef?: (node: HTMLDivElement | null) => void;
 }) {
   return (
     <header className="barro-topbar">
@@ -508,7 +511,10 @@ export function BarroTopBar({
       {conversational ? (
         <div className="barro-topbar-slot" ref={slotRef} />
       ) : (
-        <span className="barro-topbar-title">{BARRO_VIEW_TITLES[view] ?? "Luna"}</span>
+        <>
+          <span className="barro-topbar-title">{BARRO_VIEW_TITLES[view] ?? "Luna"}</span>
+          <div className="barro-topbar-slot is-view" ref={viewSlotRef} />
+        </>
       )}
       {right && <div className="barro-topbar-right">{right}</div>}
     </header>

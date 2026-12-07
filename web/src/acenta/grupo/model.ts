@@ -71,15 +71,19 @@ export interface Student extends StudentProfile {
 export type AttendanceStatus = "present" | "absent" | "late";
 
 /**
- * Solo se guardan excepciones: la ausencia de fila significa «Asistió».
+ * Con la lista cerrada (`attendanceTaken`), la ausencia de fila significa «Asistió».
+ * Con la lista abierta, un alumno sin fila está sin marcar; «Asistió» explícito es una fila `status: "present"`.
  * Se conserva `present` para compatibilidad con datos previos (`present: false` === `"absent"`).
  */
 export interface Attendance {
   studentId: string;
   date: ISODate;
-  status?: "absent" | "late";
+  status?: AttendanceStatus;
   present?: boolean;
 }
+
+/** «pending»: la lista del día aún no se cierra y este alumno no tiene marca. */
+export type AttendanceMark = AttendanceStatus | "pending";
 
 export interface Participation {
   studentId: string;
@@ -166,7 +170,7 @@ export const LEVELS: Record<InstrumentKind, LevelDef[]> = {
   rubric: [
     { score: 4, label: "Muy bien", short: "Muy bien (4)", key: "4", tone: "great" },
     { score: 3, label: "Bien", short: "Bien (3)", key: "3", tone: "good" },
-    { score: 2, label: "Suficiente", short: "Suficiente (2)", key: "2", tone: "mid" },
+    { score: 2, label: "Regular", short: "Regular (2)", key: "2", tone: "mid" },
     { score: 1, label: "Insuficiente", short: "Insuficiente (1)", key: "1", tone: "low" },
   ],
   checklist: [
@@ -362,6 +366,17 @@ export const attendanceStatusOf = (rows: Attendance[], studentId: string, date: 
   return row ? rowStatus(row) : "present";
 };
 
+/** Estado de un alumno en un día, o «pending» si la lista no está cerrada y aún no tiene marca. */
+export const attendanceMarkOf = (
+  data: { attendance: Attendance[]; attendanceTaken: ISODate[] },
+  studentId: string,
+  date: ISODate,
+): AttendanceMark => {
+  const row = data.attendance.find((r) => r.studentId === studentId && r.date === date);
+  if (row) return rowStatus(row);
+  return data.attendanceTaken.includes(date) ? "present" : "pending";
+};
+
 export const absenceIndex = (rows: Attendance[]): AbsenceIndex =>
   new Set(rows.filter((r) => rowStatus(r) === "absent").map((r) => key(r.studentId, r.date)));
 
@@ -513,14 +528,6 @@ export function instrumentTable(instrument: Instrument, students: Student[], gra
     contentAverages,
     graded: rows.filter((r) => r.graded === instrument.items.length && r.graded > 0).length,
   };
-}
-export function levelCounts(instrument: Instrument, contentId: string, students: Student[], grades: Grade[]) {
-  const counts = new Map<Score | null, number>();
-  for (const s of students) {
-    const score = gradeOf(grades, instrument.id, s.id, contentId)?.score ?? null;
-    counts.set(score, (counts.get(score) ?? 0) + 1);
-  }
-  return counts;
 }
 /** Promedio por campo formativo en escala cualitativa 1–4 a partir de rúbricas/escalas calificadas en el rango (sin convertir a 5–10). */
 export function fieldAverages(studentIds: string[], instruments: Instrument[], grades: Grade[], range: DateRange) {

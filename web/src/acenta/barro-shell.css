@@ -519,6 +519,11 @@ body {
   align-items: center;
 }
 
+.barro-topbar-slot.is-view {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .barro-topbar-right {
   margin-left: auto;
   display: flex;
@@ -544,43 +549,6 @@ body {
   display: flex;
   flex-direction: column;
   padding: 8px 28px 28px;
-}
-
-/* Sub-nav strip inside Documentos (Planeación / Anexos / Mis recursos) */
-.barro-docs-subnav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.barro-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--stroke);
-  background: var(--mat-bar);
-  color: var(--ink-2);
-  font-size: 13.5px;
-  font-weight: 500;
-  box-shadow: var(--sh-card);
-}
-
-.barro-pill-btn:hover:not(:disabled) {
-  background: var(--surface);
-  color: var(--ink);
-  border-color: var(--stroke-2);
-}
-
-.barro-pill-btn.active {
-  background: var(--select);
-  color: var(--clay-ink);
-  border-color: var(--clay-line);
-  font-weight: 600;
 }
 
 /* Placeholder / shell card for upcoming Mi grupo views */

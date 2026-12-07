@@ -18,7 +18,10 @@ it("deriva las tarjetas de «Para hoy» solo de datos del grupo", () => {
   const cards = buildTodayCards(state);
   expect(cards.map((c) => c.id)).toEqual(["attendance", "annexes", "delivery"]);
   const attendance = cards[0]!;
-  expect(attendance.badge.label).toBe("Registrada");
+  // Hoy la lista sigue abierta: pendiente, con lo anotado hasta ahora.
+  expect(attendance.badge).toEqual({ tone: "wait", label: "Pendiente" });
+  expect(attendance.title).toBe("Pasar lista");
+  expect(attendance.text).toContain("Aún no registras la asistencia de hoy.");
   expect(attendance.text).toContain("3 faltas y 1 retardo");
   const annexes = cards[1]!;
   expect(annexes.badge.label).toBe("2 anexos");
@@ -27,6 +30,24 @@ it("deriva las tarjetas de «Para hoy» solo de datos del grupo", () => {
   expect(delivery.title).toBe("Entrega de noviembre");
   expect(delivery.progress).toEqual({ value: 5, max: 5 });
   expect(delivery.action.target).toBe("entrega");
+});
+
+it("con la lista de hoy cerrada la tarjeta queda «Registrada» con los conteos", () => {
+  const base = buildGroupState();
+  const card = buildTodayCards({ ...base, attendanceTaken: [...base.attendanceTaken, base.today] })[0]!;
+  expect(card.badge).toEqual({ tone: "ok", label: "Registrada" });
+  expect(card.title).toBe("Lista");
+  expect(card.text).toContain("3 faltas y 1 retardo");
+  expect(card.text).toContain("El resto asistió");
+});
+
+it("una fila explícita de «Asistió» no cuenta como falta en la tarjeta", () => {
+  const base = buildGroupState();
+  const state: GroupState = {
+    ...base,
+    attendance: [...base.attendance, { studentId: "s01", date: base.today, status: "present", present: true }],
+  };
+  expect(buildTodayCards(state)[0]!.text).toContain("3 faltas y 1 retardo");
 });
 
 it("sin faltas hoy marca la lista como pendiente y sin anexos omite su tarjeta", () => {
@@ -39,6 +60,7 @@ it("sin faltas hoy marca la lista como pendiente y sin anexos omite su tarjeta",
   const cards = buildTodayCards(state);
   expect(cards.map((c) => c.id)).toEqual(["attendance", "delivery"]);
   expect(cards[0]!.badge).toEqual({ tone: "wait", label: "Pendiente" });
+  expect(cards[0]!.text).toBe("Aún no registras la asistencia de hoy.");
 });
 
 it("en día sin clases no ofrece lista ni anexos", () => {

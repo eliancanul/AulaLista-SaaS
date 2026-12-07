@@ -53,20 +53,22 @@ export function buildTodayCards(state: GroupState): TodayCard[] {
   const today = state.today;
 
   if (isClassDay(today, state.schoolYear)) {
-    // La asistencia guarda solo excepciones: sin filas de hoy aún no hay nada registrado.
+    // Con la lista cerrada, quien no tiene fila asistió; abierta, solo hay lo anotado hasta ahora.
     const rows = state.attendance.filter((r) => r.date === today);
     const lates = rows.filter((r) => r.status === "late").length;
-    const absences = rows.length - lates;
-    if (rows.length) {
-      const parts = [
-        absences ? plural(absences, "falta", "faltas") : "",
-        lates ? plural(lates, "retardo", "retardos") : "",
-      ].filter(Boolean);
+    const absences = rows.filter((r) => r.status === "absent" || (!r.status && r.present === false)).length;
+    const parts = [
+      absences ? plural(absences, "falta", "faltas") : "",
+      lates ? plural(lates, "retardo", "retardos") : "",
+    ].filter(Boolean);
+    if (state.attendanceTaken.includes(today)) {
       cards.push({
         id: "attendance",
         badge: { tone: "ok", label: "Registrada" },
-        title: "Asistencia de hoy",
-        text: `${joinList(parts)} en la lista de hoy. El resto quedó como presente.`,
+        title: "Lista",
+        text: parts.length
+          ? `${joinList(parts)} en la lista de hoy. El resto asistió.`
+          : "Sin faltas ni retardos en la lista de hoy.",
         action: { label: "Revisar lista", target: "bitacora" },
       });
     } else {
@@ -74,7 +76,9 @@ export function buildTodayCards(state: GroupState): TodayCard[] {
         id: "attendance",
         badge: { tone: "wait", label: "Pendiente" },
         title: "Pasar lista",
-        text: "Aún no registras faltas ni retardos de hoy.",
+        text: parts.length
+          ? `Aún no registras la asistencia de hoy. Llevas anotadas ${joinList(parts)}.`
+          : "Aún no registras la asistencia de hoy.",
         action: { label: "Pasar lista", target: "bitacora" },
       });
     }

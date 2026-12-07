@@ -1,0 +1,106 @@
+/* Evaluar «Barro» (spec 0017, pantalla 05). Solo tokens: sirve en oscuro y en claro.
+   Reutiliza cápsulas, botones y tarjetas de bitacora.css (.bt-*). */
+:is(.gp-root, .barro-topbar) .bt-scope .ev-grow { flex: 1; }
+.ev-bar-inline { padding: 0 0 12px; }
+.ev-bar-inline .ev-bar { flex-wrap: wrap; }
+:is(.gp-root, .barro-topbar) .ev-bar-inline .bt-scope .ev-crumb { flex: 1 1 100%; }
+:is(.gp-root, .barro-topbar) .bt-scope.ev-bar { width: 100%; }
+
+/* ---------- barra: instrumento, avance y totales ---------- */
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crumb b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14.5px var(--sans); letter-spacing: -0.012em; color: var(--ink); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-back {
+  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; display: inline-grid; place-items: center;
+  background: var(--mat-bar); box-shadow: var(--sh-glass); color: var(--ink-2); cursor: pointer;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-badge {
+  flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px;
+  background: var(--clay-soft); color: var(--clay-ink); font: 600 12.5px var(--sans); white-space: nowrap;
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-progress { gap: 10px; padding: 0 14px; font: 500 13.5px var(--sans); color: var(--ink-2); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-progress-text { font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-meter { width: 90px; height: 5px; border-radius: 999px; background: var(--hover); overflow: hidden; display: block; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-meter i { display: block; height: 100%; border-radius: 999px; background: var(--clay); }
+
+/* ---------- lista de instrumentos ---------- */
+:is(.gp-root, .barro-topbar) .bt-scope .ev-instruments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-instrument { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; padding: 18px 20px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-instrument-main { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-instrument h2 { margin: 0; font: 400 24px/1.1 var(--serif); letter-spacing: -0.012em; color: var(--ink); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-count {
+  flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px;
+  background: var(--hover); color: var(--ink-3); font: 600 12.5px var(--sans); font-variant-numeric: tabular-nums;
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-count.is-done { background: var(--sage-bg); color: var(--sage-ink); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-instrument-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- calificar: lista de alumnos + criterios ---------- */
+:is(.gp-root, .barro-topbar) .bt-scope .ev-grade { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; align-items: start; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-students {
+  position: sticky; top: 66px; max-height: calc(100dvh - 90px); overflow: auto; padding: 10px 8px; border-radius: 24px; display: flex; flex-direction: column; gap: 4px;
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-students ul { list-style: none; margin: 0; padding: 0; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-search {
+  display: flex; align-items: center; gap: 8px; height: 36px; margin: 2px 2px 8px; padding: 0 14px; border-radius: 999px; background: var(--hover); color: var(--ink-3);
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-search input {
+  flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; color: var(--ink); font: 14.5px var(--sans);
+  -webkit-appearance: none; appearance: none;
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-search input::placeholder { color: var(--ink-3); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-search input:focus-visible { box-shadow: none !important; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-search:focus-within { box-shadow: var(--ac-focus-ring); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student {
+  width: 100%; min-height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; display: flex; align-items: center; gap: 10px;
+  text-align: left; font: 14.5px var(--sans); letter-spacing: -0.008em; color: var(--ink-2); cursor: pointer;
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student:hover:not(.is-now) { background: var(--hover); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student.is-now { background: var(--select); color: var(--clay-ink); font-weight: 600; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student-n { flex: none; width: 20px; text-align: right; font-size: 12px; font-weight: 500; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student-total { flex: none; font-size: 13px; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-student-absent { flex: none; font-size: 12px; font-weight: 500; color: var(--danger-ink); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-now { flex: none; height: 22px; padding: 0 9px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--clay-soft); color: var(--clay-ink); font: 600 12px var(--sans); }
+
+:is(.gp-root, .barro-topbar) .bt-scope .ev-work { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-who { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; padding: 4px 0; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-who > div:first-child { min-width: 0; flex: 1 1 280px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-who h1 { margin: 6px 0 0; font: 400 34px/1.08 var(--serif); letter-spacing: -0.012em; color: var(--ink); overflow-wrap: anywhere; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-step { margin-left: auto; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-step .bt-seg-i { padding: 0 14px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-criteria { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crit { padding: 14px 16px 12px 18px; display: flex; flex-direction: column; gap: 10px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crit.is-active { box-shadow: var(--sh-card), 0 0 0 1.5px var(--clay-line); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crit-title { margin: 0; display: flex; align-items: baseline; gap: 10px; font: 600 14.5px var(--sans); letter-spacing: -0.012em; color: var(--ink); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crit-n { font-size: 12.5px; font-weight: 600; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-crit-field { margin: 0; padding-left: 4px; font-size: 13px; color: var(--ink-3); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-levels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 4px; border-radius: 999px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--stroke); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-level {
+  height: 40px; min-width: 0; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: 500 14px var(--sans); color: var(--ink-2); cursor: pointer; white-space: nowrap;
+}
+:is(.gp-root, .barro-topbar) .bt-scope .ev-level span { font-size: 12.5px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-level:hover:not(:disabled):not(.is-on) { color: var(--ink); background: var(--hover); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-level:disabled { cursor: default; opacity: 0.6; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-level.is-on { background: var(--clay); color: var(--on-solid); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-level.is-on span { color: inherit; opacity: 0.8; }
+.bt-scope .ev-level:focus-visible { box-shadow: var(--ac-focus-ring) !important; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-total { margin-left: auto; text-align: right; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-total-v { margin: 0; font: 600 26px var(--sans); letter-spacing: -0.025em; color: var(--ink); font-variant-numeric: tabular-nums; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-total-v small { font-size: 16px; font-weight: 500; color: var(--ink-4); letter-spacing: 0; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-total-v span { margin-left: 8px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--clay-ink); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-total-v em { margin-left: 8px; font-size: 13px; font-style: normal; font-weight: 500; letter-spacing: 0; color: var(--ink-3); }
+
+/* ---------- celular: selector de alumno en lugar de lista ---------- */
+:is(.gp-root, .barro-topbar) .bt-scope .ev-pick-m { display: flex; flex-direction: column; gap: 6px; }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-pick-m label { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+:is(.gp-root, .barro-topbar) .bt-scope .ev-pick-m .bt-select { width: 100%; min-height: 44px; border-radius: 14px; }
+@container bt (max-width: 760px) {
+  :is(.gp-root, .barro-topbar) .bt-scope .ev-grade { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  :is(.gp-root, .barro-topbar) .bt-scope .ev-who h1 { font-size: 28px; }
+  :is(.gp-root, .barro-topbar) .bt-scope .ev-step { margin-left: 0; }
+  :is(.gp-root, .barro-topbar) .bt-scope .ev-levels { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 22px; }
+  :is(.gp-root, .barro-topbar) .bt-scope .ev-total { margin-left: 0; text-align: left; }
+}
