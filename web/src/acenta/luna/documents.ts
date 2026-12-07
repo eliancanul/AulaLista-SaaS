@@ -15,6 +15,7 @@ import {
   attendanceTotals,
   byList,
   enrolledOn,
+  formatGroupLabel,
   formatLong,
   periodName,
   type Field,
@@ -537,7 +538,7 @@ export function computeFichaSnapshot(
     moment,
     trimesterLabel,
     schoolLabel: state.group.school,
-    groupLabel: `${state.group.grade} ${state.group.name}`,
+    groupLabel: formatGroupLabel(state.group),
     cycleLabel: state.schoolYear.label,
     cutoffDate: formatLong(state.today),
     activeCount: active.length,
@@ -923,7 +924,7 @@ export function computeRezagoSnapshot(
 
   return {
     schoolLabel: state.group.school,
-    groupLabel: `${state.group.grade} ${state.group.name}`,
+    groupLabel: formatGroupLabel(state.group),
     periodLabel: payload.periodLabel,
     cutoffDate: formatLong(state.today),
     lecturaParagraph,

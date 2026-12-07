@@ -5,6 +5,7 @@ import {
   byList,
   enrolledOn,
   formatDayShort,
+  formatGroupLabel,
   formatLong,
   gradeOf,
   LEVELS,
@@ -1620,11 +1621,12 @@ export function LunaCard({
 
   const titleAndSub = useMemo((): { icon: string; title: string; subtitle: string } => {
     const p = turn.payload;
+    const groupLabel = formatGroupLabel(state.group);
     if (p.kind === "attendance") {
       return {
         icon: "users",
         title: `Asistencia · ${formatLong(p.date)}`,
-        subtitle: `${state.group.name} · ${state.group.school}`,
+        subtitle: [groupLabel, state.group.school].filter(Boolean).join(" · "),
       };
     }
     if (p.kind === "annex") {
@@ -1674,14 +1676,16 @@ export function LunaCard({
       return {
         icon: "document",
         title: "Ficha de grupo · Zona escolar",
-        subtitle: `${state.group.grade} ${state.group.name} · ciclo ${state.schoolYear.label} · ${m.periodRange}`,
+        subtitle: [groupLabel, state.schoolYear.label ? `ciclo ${state.schoolYear.label}` : "", m.periodRange]
+          .filter(Boolean)
+          .join(" · "),
       };
     }
     if (p.kind === "rezago") {
       return {
         icon: "document",
         title: `Informe de rezago · ${p.periodLabel}`,
-        subtitle: `${state.group.grade} ${state.group.name} · borrador editable con fuentes`,
+        subtitle: [groupLabel, "borrador editable con fuentes"].filter(Boolean).join(" · "),
       };
     }
     return {

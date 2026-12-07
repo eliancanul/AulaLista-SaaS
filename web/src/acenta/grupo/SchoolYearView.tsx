@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Dialog, UiIcon } from "../ui";
 import {
   canSaveUsaerBap,
@@ -147,9 +147,11 @@ export function SchoolYearView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sy.periods.map((p) => (
-                    <PeriodRow key={p.n} period={p} current={current?.n === p.n} />
-                  ))}
+                  {([1, 2, 3] as const).map((n) => {
+                    const existing = sy.periods.find((p) => p.n === n);
+                    const period: Period = existing ?? { n, start: "", end: "" };
+                    return <PeriodRow key={n} period={period} current={current?.n === n} />;
+                  })}
                 </tbody>
               </table>
             </div>
@@ -352,19 +354,42 @@ export function SchoolYearView() {
   );
 }
 
+export function applyPeriodEdit(
+  repo: { updatePeriod: (n: 1 | 2 | 3, start: ISODate, end: ISODate) => void },
+  n: 1 | 2 | 3,
+  start: ISODate,
+  end: ISODate,
+): { ok: true } | { ok: false; error: string } {
+  if (!start || !end) return { ok: true };
+  if (start > end) {
+    return { ok: false, error: "El inicio debe ser antes del fin." };
+  }
+  repo.updatePeriod(n, start, end);
+  return { ok: true };
+}
+
 function PeriodRow({ period, current }: { period: Period; current: boolean }) {
   const { state, repo, readOnly } = useGroup();
+  const [draftStart, setDraftStart] = useState(period.start);
+  const [draftEnd, setDraftEnd] = useState(period.end);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setDraftStart(period.start);
+  }, [period.start]);
+
+  useEffect(() => {
+    setDraftEnd(period.end);
+  }, [period.end]);
+
   const update = (start: ISODate, end: ISODate) => {
-    if (!start || !end) return;
-    if (start > end) {
-      setError("El inicio debe ser antes del fin.");
-      return;
-    }
-    setError("");
-    repo.updatePeriod(period.n, start, end);
+    setDraftStart(start);
+    setDraftEnd(end);
+    const res = applyPeriodEdit(repo, period.n, start, end);
+    setError(res.ok ? "" : res.error);
   };
-  const closed = period.end < state.today;
+  const configured = Boolean(period.start && period.end);
+  const closed = configured && period.end < state.today;
   return (
     <tr>
       <th scope="row">
@@ -380,9 +405,9 @@ function PeriodRow({ period, current }: { period: Period; current: boolean }) {
           className="gp-input is-compact"
           type="date"
           aria-label={`Inicio del ${periodName(period.n)}`}
-          value={period.start}
+          value={draftStart}
           disabled={readOnly}
-          onChange={(e) => update(e.target.value, period.end)}
+          onChange={(e) => update(e.target.value, draftEnd)}
         />
       </td>
       <td>
@@ -390,12 +415,12 @@ function PeriodRow({ period, current }: { period: Period; current: boolean }) {
           className="gp-input is-compact"
           type="date"
           aria-label={`Fin del ${periodName(period.n)}`}
-          value={period.end}
+          value={draftEnd}
           disabled={readOnly}
-          onChange={(e) => update(period.start, e.target.value)}
+          onChange={(e) => update(draftStart, e.target.value)}
         />
       </td>
-      <td className="gp-c">{classDaysIn(period, state.schoolYear).length}</td>
+      <td className="gp-c">{configured ? classDaysIn(period, state.schoolYear).length : "—"}</td>
       <td>
         {current ? <span className="gp-tag is-sage">Actual</span> : closed ? <span className="gp-tag is-muted">Cerrado</span> : null}
       </td>

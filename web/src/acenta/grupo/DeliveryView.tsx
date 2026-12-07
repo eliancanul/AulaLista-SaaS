@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { Dialog, UiIcon } from "../ui";
-import { monthLabel, monthName, monthOf, monthlyDelivery, monthsIn, type MonthKey } from "./model";
+import { formatGroupLabel, monthLabel, monthName, monthOf, monthlyDelivery, monthsIn, type MonthKey } from "./model";
 import { DeliverySectionView, SECTION_TITLES, printDelivery, type DeliveryInput, type DeliverySection } from "./DeliveryDocument";
 import { PageHead, SavedPill, useGroup, useKept } from "./shared";
 
@@ -68,7 +68,13 @@ export function DeliveryView() {
       <PageHead
         crumbs={["Entrega del mes"]}
         title={`Entrega de ${monthName(month).toLowerCase()}`}
-        subtitle={`${state.group.name} · Para dirección y supervisión · Documento Carta con las 5 secciones, sin marcas externas`}
+        subtitle={[
+          formatGroupLabel(state.group),
+          "Para dirección y supervisión",
+          "Documento Carta con las 5 secciones, sin marcas externas",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
             <SavedPill />

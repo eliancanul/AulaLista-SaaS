@@ -11,6 +11,7 @@ import {
   byList,
   canSaveUsaerBap,
   enrolledOn,
+  formatGroupLabel,
   formatWithYear,
   schoolYearRange,
   type NotebooksStatus,
@@ -132,7 +133,7 @@ export function StudentsView() {
     <section className="gp-page" aria-label="Alumnos">
       <PageHead
         crumbs={["Mi grupo", "Alumnos"]}
-        title={`${state.group.name} · Alumnos`}
+        title={[formatGroupLabel(state.group), "Alumnos"].filter(Boolean).join(" · ")}
         subtitle={`${active.length} alumnos activos · Datos de grupo y ficha de zona · Solo tú ves USAER/BAP`}
         actions={
           <>

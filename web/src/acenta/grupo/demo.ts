@@ -252,6 +252,8 @@ export class MemoryGroupRepository implements GroupRepository {
     this.write((s) => {
       const period = s.schoolYear.periods.find((p) => p.n === n);
       if (period) Object.assign(period, { start, end });
+      else s.schoolYear.periods.push({ n, start, end });
+      s.schoolYear.periods.sort((a, b) => a.n - b.n);
     });
   }
 

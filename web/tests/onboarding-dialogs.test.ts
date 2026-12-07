@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import { AcentaApi } from "../src/acenta/api";
 import { SchoolContextStore } from "../src/acenta/school-context";
+import { GroupWorkspaceView, formatGroupLabel, monthlyDelivery } from "../src/acenta/grupo";
+import { DeliveryDocument } from "../src/acenta/grupo/DeliveryDocument";
+import { applyPeriodEdit } from "../src/acenta/grupo/SchoolYearView";
 import { MemoryGroupRepository, buildGroupState } from "../src/acenta/grupo/demo";
+import { LunaCard } from "../src/acenta/luna";
 import { json, session } from "./acenta-fixtures";
 
 describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () => {
@@ -159,5 +165,118 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
     await repo.deleteStudent(target.id, target.name);
     expect(repo.snapshot().students.some((s) => s.id === target.id)).toBe(false);
     expect(repo.snapshot().attendance.some((a) => a.studentId === target.id)).toBe(false);
+  });
+
+  it("SchoolYearView renderiza los 3 trimestres editables cuando periods está vacío y llama a updatePeriod", () => {
+    const base = buildGroupState();
+    base.schoolYear.periods = [];
+    const repo = new MemoryGroupRepository(base);
+    const html = renderToStaticMarkup(
+      createElement(GroupWorkspaceView, {
+        view: "ciclo",
+        repo,
+        memory: new Map(),
+        navigate: () => {},
+      }),
+    );
+
+    expect(html).toContain("1.er trimestre");
+    expect(html).toContain("2.º trimestre");
+    expect(html).toContain("3.er trimestre");
+    expect(html).toContain('aria-label="Inicio del 1.er trimestre"');
+    expect(html).toContain('aria-label="Fin del 1.er trimestre"');
+    expect(html).toContain('aria-label="Inicio del 2.º trimestre"');
+    expect(html).toContain('aria-label="Fin del 2.º trimestre"');
+    expect(html).toContain('aria-label="Inicio del 3.er trimestre"');
+    expect(html).toContain('aria-label="Fin del 3.er trimestre"');
+    // Un trimestre sin fechas no debe marcarse como "Cerrado".
+    expect(html).not.toContain(">Cerrado<");
+
+    const updateSpy = vi.spyOn(repo, "updatePeriod");
+    expect(applyPeriodEdit(repo, 1, "2026-11-30", "2026-08-31").ok).toBe(false);
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    expect(applyPeriodEdit(repo, 1, "2026-08-31", "2026-11-27").ok).toBe(true);
+    expect(updateSpy).toHaveBeenCalledWith(1, "2026-08-31", "2026-11-27");
+    expect(repo.snapshot().schoolYear.periods).toEqual([
+      { n: 1, start: "2026-08-31", end: "2026-11-27" },
+    ]);
+  });
+
+  it("formatGroupLabel y las vistas no dejan puntos colgantes cuando group.name es vacío", () => {
+    expect(formatGroupLabel({ grade: "4.º A", name: "" })).toBe("4.º A");
+    expect(formatGroupLabel({ grade: "4.º", name: "A" })).toBe("4.º A");
+    expect(formatGroupLabel({ grade: "4.º", name: "4.º A" })).toBe("4.º A");
+    expect(formatGroupLabel({ grade: "", name: "" })).toBe("");
+
+    const base = buildGroupState();
+    base.group = {
+      ...base.group,
+      school: "Primaria Reforma",
+      grade: "4.º A",
+      name: "",
+    };
+    const repo = new MemoryGroupRepository(base);
+    const memory = new Map<string, unknown>();
+
+    const studentsHtml = renderToStaticMarkup(
+      createElement(GroupWorkspaceView, { view: "alumnos", repo, memory, navigate: () => {} }),
+    );
+    expect(studentsHtml).toContain("4.º A · Alumnos");
+    expect(studentsHtml).not.toContain("> · Alumnos<");
+
+    const deliveryViewHtml = renderToStaticMarkup(
+      createElement(GroupWorkspaceView, { view: "entrega", repo, memory, navigate: () => {} }),
+    );
+    expect(deliveryViewHtml).toContain("4.º A · Para dirección y supervisión");
+    expect(deliveryViewHtml).not.toContain("·  ·");
+
+    const deliveryDocHtml = renderToStaticMarkup(
+      createElement(DeliveryDocument, {
+        input: {
+          delivery: monthlyDelivery(base, "2026-11"),
+          group: base.group,
+          contents: base.contents,
+          annexMarks: base.annexMarks,
+          attendance: base.attendance,
+        },
+      }),
+    );
+    expect(deliveryDocHtml).toContain("Primaria Reforma · 4.º A · Noviembre 2026");
+    expect(deliveryDocHtml).toContain("Primaria Reforma · 4.º A");
+    expect(deliveryDocHtml).not.toContain("·  ·");
+
+    const lunaCardHtml = renderToStaticMarkup(
+      createElement(LunaCard, {
+        turn: {
+          id: "t1",
+          createdAt: "08:00",
+          userText: "pasé lista",
+          assistantText: "Listo.",
+          mentions: [],
+          status: "saved",
+          payload: { kind: "attendance", date: base.today, affectedIds: [], disambiguations: [] },
+          hasDirectControls: true,
+        },
+        state: repo.snapshot(),
+        repo,
+        activeSplitTurnId: null,
+        handlers: {
+          onUndo: () => {},
+          onRetry: () => {},
+          onOpenSideBySide: () => {},
+          onSendFollowUp: () => {},
+          onSwapDisambiguation: () => {},
+          onRevertPrinter: () => {},
+          onUpdateImportDay: () => {},
+          onAttachFile: () => {},
+          onCancelImport: () => {},
+          onSelectInstrumentStudent: () => {},
+          onSelectInstrumentContent: () => {},
+        },
+      }),
+    );
+    expect(lunaCardHtml).toContain("4.º A · Primaria Reforma");
+    expect(lunaCardHtml).not.toContain("> · Primaria Reforma<");
   });
 });
