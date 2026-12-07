@@ -214,7 +214,12 @@ def annex_mark_document(row: AnnexMark) -> dict[str, Any]:
 
 
 def check_class_day(ctx, on_date: date) -> None:
-    """Rechaza fines de semana y días marcados en `group_non_class_day` (422 not_class_day)."""
+    """Rechaza fechas sin ciclo, fuera del ciclo, fines de semana o días sin clase (422 not_class_day)."""
+    sy = ctx.school_year
+    if sy.start_on is None or sy.end_on is None:
+        raise MaterialError(422, "not_class_day")
+    if on_date < sy.start_on or on_date > sy.end_on:
+        raise MaterialError(422, "not_class_day")
     if on_date.weekday() >= 5:
         raise MaterialError(422, "not_class_day")
     non_class = ctx.session.scalar(

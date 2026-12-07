@@ -513,3 +513,137 @@ def test_annexes_marks_and_mark_all_done_respects_absences_and_exceptions(
                 "revision": 2,
             }
         ]
+
+
+def test_bitacora_rejects_dates_outside_school_year_or_without_bounds(
+    runtime_database, actors
+):
+    """Fechas antes del inicio, tras el fin o sin ciclo configurado -> 422 not_class_day."""
+    (actor, scope), _ = actors
+    svc = SchoolGroupsService(runtime_database)
+    sc = svc.create_school(
+        actor, scope, uuid4(), SchoolCreate(name="Primaria Limites Ciclo")
+    )
+    # 1. Grupo con ciclo 2026-08-31 .. 2027-07-16 y alumno inscrito desde 2026-08-01.
+    grp = svc.create_group(
+        actor,
+        scope,
+        uuid4(),
+        GroupCreate(
+            school_id=sc["id"],
+            grade="4.º A",
+            start_on=date(2026, 8, 31),
+            end_on=date(2027, 7, 16),
+        ),
+    )
+    # 2. Grupo sin fechas de ciclo configuradas.
+    grp_no_year = svc.create_group(
+        actor,
+        scope,
+        uuid4(),
+        GroupCreate(school_id=sc["id"], grade="4.º B"),
+    )
+    ops = GroupOperationsService(
+        runtime_database, clock=lambda: datetime(2027, 8, 1, 12, 0, tzinfo=MEXICO_TZ)
+    )
+    s1, s2 = uuid4(), uuid4()
+    ops.apply_operations(
+        actor,
+        scope,
+        grp["id"],
+        uuid4(),
+        OperationsRequest.model_validate(
+            {
+                "steps": [
+                    {
+                        "type": "student.add",
+                        "id": str(s1),
+                        "name": "Mateo",
+                        "joined_on": "2026-08-01",
+                    }
+                ]
+            }
+        ),
+    )
+    ops.apply_operations(
+        actor,
+        scope,
+        grp_no_year["id"],
+        uuid4(),
+        OperationsRequest.model_validate(
+            {
+                "steps": [
+                    {
+                        "type": "student.add",
+                        "id": str(s2),
+                        "name": "Ximena",
+                        "joined_on": "2026-08-01",
+                    }
+                ]
+            }
+        ),
+    )
+
+    app = create_app(print_poller_seconds=0)
+    app.dependency_overrides[require_actor] = lambda: actor
+    app.state.group_operations._clock = lambda: datetime(
+        2027, 8, 1, 12, 0, tzinfo=MEXICO_TZ
+    )
+
+    with TestClient(app) as client:
+        base = f"/scopes/{scope}/groups/{grp['id']}"
+        # Antes del inicio del ciclo (lunes 2026-08-24) -> 422 not_class_day.
+        before = client.post(
+            f"{base}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "attendance.set",
+                        "student_id": str(s1),
+                        "date": "2026-08-24",
+                        "status": "absent",
+                        "expected_revision": 0,
+                    }
+                ]
+            },
+            headers=_key(),
+        )
+        assert before.status_code == 422
+        assert before.json() == {"detail": "not_class_day"}
+
+        # Después del fin del ciclo (lunes 2027-07-19) -> 422 not_class_day.
+        after = client.post(
+            f"{base}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "participation.bump",
+                        "student_id": str(s1),
+                        "date": "2027-07-19",
+                        "delta": 1,
+                    }
+                ]
+            },
+            headers=_key(),
+        )
+        assert after.status_code == 422
+        assert after.json() == {"detail": "not_class_day"}
+
+        # Sin ciclo configurado -> 422 not_class_day.
+        no_year = client.post(
+            f"/scopes/{scope}/groups/{grp_no_year['id']}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "attendance.set",
+                        "student_id": str(s2),
+                        "date": "2026-09-01",
+                        "status": "absent",
+                        "expected_revision": 0,
+                    }
+                ]
+            },
+            headers=_key(),
+        )
+        assert no_year.status_code == 422
+        assert no_year.json() == {"detail": "not_class_day"}
