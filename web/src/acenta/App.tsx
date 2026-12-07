@@ -44,10 +44,8 @@ import {
   type MenuMode,
 } from "./BarroSidebar";
 import {
+  GroupRepoManager,
   GroupWorkspaceView,
-  HttpGroupRepository,
-  attachBeforeUnloadGuard,
-  type GroupRepository,
 } from "./grupo";
 
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
@@ -507,32 +505,24 @@ function Workspace({
     "context" | "attachment" | "tools" | null
   >(null);
   const [category, setCategory] = useState("Planear");
-  const [groupRepo, setGroupRepo] = useState<GroupRepository | null>(null);
+  const [groupRepoManager] = useState(
+    () =>
+      new GroupRepoManager(
+        IS_DEMO,
+        IS_DEMO
+          ? () => import("./grupo/demo").then(({ createDemoGroupRepository }) => createDemoGroupRepository())
+          : undefined,
+      ),
+  );
+  const groupRepo = useSyncExternalStore(
+    groupRepoManager.subscribe,
+    groupRepoManager.snapshot,
+  );
   const groupMemory = useRef<Map<string, unknown>>(new Map());
   useEffect(() => {
-    if (IS_DEMO) {
-      let cancelled = false;
-      void import("./grupo/demo").then(({ createDemoGroupRepository }) => {
-        if (!cancelled) setGroupRepo(createDemoGroupRepository());
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-    const activeGroupId = schoolState.activeSchoolId;
-    if (!schoolState.schools.length || !activeGroupId) {
-      setGroupRepo(null);
-      return;
-    }
-    const repo = new HttpGroupRepository(controller.api, activeGroupId);
-    setGroupRepo(repo);
-    const detachBeforeUnload = attachBeforeUnloadGuard(repo);
-    void repo.load();
-    return () => {
-      detachBeforeUnload();
-      repo.close();
-    };
-  }, [controller.api, schoolState.activeSchoolId, schoolState.schools.length]);
+    groupRepoManager.sync(controller.api, schoolState.activeSchoolId);
+  }, [groupRepoManager, controller.api, schoolState.activeSchoolId]);
+  useEffect(() => () => groupRepoManager.dispose(), [groupRepoManager]);
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
     () => onLogout ? onLogout() : controller.closeSession()));

@@ -24,6 +24,7 @@ FORBIDDEN_DEMO_MARKERS: tuple[str, ...] = (
     "Planeación de diciembre.pdf",
     "Cronograma escaneado.jpg",
     "ciclo-2026-2027",
+    "Periódico mural de mi comunidad",
 )
 
 TEXT_SUFFIXES = {".html", ".js", ".css"}

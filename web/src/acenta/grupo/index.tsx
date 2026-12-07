@@ -39,6 +39,7 @@ export function GroupWorkspaceView({
 
 export { BASE_CONTENTS } from "./catalog";
 export {
+  GroupRepoManager,
   HttpGroupRepository,
   attachBeforeUnloadGuard,
   localTodayISO,

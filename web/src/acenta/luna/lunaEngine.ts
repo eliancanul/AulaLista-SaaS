@@ -724,10 +724,11 @@ export function runLunaCommand(
     }
     let annexId = targetAnnex?.id ?? "";
     if (!targetAnnex && !offline) {
+      const existingProject = before.annexes.find((a) => a.project)?.project ?? "";
       annexId = repo.addAnnex(date, {
         title: `Anexo ${annexNumber} · Actividad del cronograma`,
         subject: "Lenguajes",
-        project: "Periódico mural de mi comunidad",
+        ...(existingProject ? { project: existingProject } : {}),
       });
     }
     const snap = repo.snapshot();

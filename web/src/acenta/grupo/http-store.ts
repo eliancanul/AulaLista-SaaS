@@ -1794,5 +1794,93 @@ export function attachBeforeUnloadGuard(
   return () => target.removeEventListener("beforeunload", onBeforeUnload);
 }
 
+/**
+ * Administra el ciclo de vida del `GroupRepository` activo en función exclusiva
+ * de `(api, activeGroupId)` (y modo demo), de modo que crear o eliminar OTROS
+ * grupos sin cambiar `activeGroupId` nunca cierra el repositorio ni vacía su cola.
+ */
+export class GroupRepoManager {
+  private readonly isDemo: boolean;
+  private readonly loadDemoRepo?: () => Promise<GroupRepository>;
+  private readonly listeners = new Set<() => void>();
+  private repo: GroupRepository | null = null;
+  private activeApi: AcentaApi | null = null;
+  private activeGroupId = "";
+  private detachBeforeUnload: (() => void) | null = null;
+  private disposed = false;
+  private demoRequested = false;
+
+  constructor(isDemo: boolean, loadDemoRepo?: () => Promise<GroupRepository>) {
+    this.isDemo = isDemo;
+    this.loadDemoRepo = loadDemoRepo;
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  snapshot = (): GroupRepository | null => this.repo;
+
+  private emit() {
+    for (const l of this.listeners) l();
+  }
+
+  private releaseCurrent() {
+    if (this.detachBeforeUnload) {
+      this.detachBeforeUnload();
+      this.detachBeforeUnload = null;
+    }
+    if (this.repo && this.repo instanceof HttpGroupRepository) {
+      this.repo.close();
+    }
+    this.repo = null;
+    this.activeApi = null;
+    this.activeGroupId = "";
+  }
+
+  sync(api: AcentaApi, activeGroupId: string): void {
+    if (this.disposed) return;
+    if (this.isDemo) {
+      if (this.demoRequested || !this.loadDemoRepo) return;
+      this.demoRequested = true;
+      void this.loadDemoRepo().then((demoRepo) => {
+        if (this.disposed) return;
+        this.repo = demoRepo;
+        this.emit();
+      });
+      return;
+    }
+    if (!activeGroupId) {
+      if (this.repo !== null || this.activeGroupId !== "") {
+        this.releaseCurrent();
+        this.emit();
+      }
+      return;
+    }
+    if (this.repo && this.activeGroupId === activeGroupId && this.activeApi === api) {
+      return;
+    }
+    this.releaseCurrent();
+    const nextRepo = new HttpGroupRepository(api, activeGroupId);
+    this.repo = nextRepo;
+    this.activeApi = api;
+    this.activeGroupId = activeGroupId;
+    if (typeof window !== "undefined") {
+      this.detachBeforeUnload = attachBeforeUnloadGuard(nextRepo);
+    }
+    void nextRepo.load();
+    this.emit();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.releaseCurrent();
+    this.listeners.clear();
+  }
+}
+
 // Re-export helpers to avoid unused-type lint complaints in strict mode.
 export type { AnnexMark, Attendance, BehaviorNote, Grade, Participation };
