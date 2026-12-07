@@ -519,14 +519,19 @@ export function runLunaCommand(
   }
 
   // 4. Attendance correction: "{nombre} sí vino" / "{nombre} sí asistió"
+  const runCardBatch = (fn: () => void): string | null =>
+    repo.runBatch ? repo.runBatch(fn) : (fn(), null);
+
   if (/\b(si vino|si vinieron|si asistio|si asistieron)\b/.test(norm)) {
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "present", date });
     if (resolved.length > 0) {
       const target = resolved[0]!;
       const prevStatus = attendanceStatusOf(before.attendance, target.studentId, date);
-      if (!offline) {
-        for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "present");
-      }
+      const undoOperationId = !offline
+        ? runCardBatch(() => {
+            for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "present");
+          })
+        : null;
       const student = before.students.find((s) => s.id === target.studentId)!;
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
@@ -547,6 +552,7 @@ export function runLunaCommand(
           assistantText: `Corregí la asistencia de ${displayShortStudent(student)}: quedó como «Asistió».`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "corrected",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -566,9 +572,11 @@ export function runLunaCommand(
   if (/\b(llego tarde|llegaron tarde|retardo)\b/.test(norm)) {
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "late", date });
     if (resolved.length > 0) {
-      if (!offline) {
-        for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "late");
-      }
+      const undoOperationId = !offline
+        ? runCardBatch(() => {
+            for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "late");
+          })
+        : null;
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
         .map((r) => ({
@@ -590,6 +598,7 @@ export function runLunaCommand(
           assistantText: `Registré retardo para ${names}. Los demás siguen como estaban.`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -608,9 +617,11 @@ export function runLunaCommand(
   if (/\b(faltaron|falto|no vinieron|no vino)\b/.test(norm)) {
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "absent", date });
     if (resolved.length > 0) {
-      if (!offline) {
-        for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "absent");
-      }
+      const undoOperationId = !offline
+        ? runCardBatch(() => {
+            for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "absent");
+          })
+        : null;
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
         .map((r) => ({
@@ -635,6 +646,7 @@ export function runLunaCommand(
               : `Registré las faltas de hoy (${names}). El resto del grupo quedó en «Asistió».`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -665,9 +677,11 @@ export function runLunaCommand(
         annexId: targetAnnex.id,
       });
       if (resolved.length > 0) {
-        if (!offline) {
-          for (const r of resolved) repo.setAnnexMark(targetAnnex.id, r.studentId, true);
-        }
+        const undoOperationId = !offline
+          ? runCardBatch(() => {
+              for (const r of resolved) repo.setAnnexMark(targetAnnex.id, r.studentId, true);
+            })
+          : null;
         const firstStudent = before.students.find((s) => s.id === resolved[0]!.studentId)!;
         const numMatch = targetAnnex.title.match(/(\d+)/);
         const annexNumber = numMatch ? Number(numMatch[1]) : 10;
@@ -690,6 +704,7 @@ export function runLunaCommand(
             assistantText: `Corregí ${targetAnnex.title}: ${displayShortStudent(firstStudent)} ahora aparece como «Cumplió».`,
             status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "corrected",
             hasDirectControls: true,
+            undoOperationId,
             openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
             retryCount: offline ? 1 : undefined,
             lastAttemptAt: offline ? formatClock() : undefined,
@@ -722,27 +737,37 @@ export function runLunaCommand(
     if (!targetAnnex) {
       targetAnnex = before.annexes.find((a) => normalizeText(a.title).includes(`anexo ${annexNumber}`));
     }
+    const baseDate = targetAnnex?.date ?? date;
+    const { resolved, mentions } = resolveStudentsInText(text, before, {
+      mode: "annex-not-done",
+      date: baseDate,
+      annexId: targetAnnex?.id,
+    });
     let annexId = targetAnnex?.id ?? "";
-    if (!targetAnnex && !offline) {
-      const existingProject = before.annexes.find((a) => a.project)?.project ?? "";
-      annexId = repo.addAnnex(date, {
-        title: `Anexo ${annexNumber} · Actividad del cronograma`,
-        subject: "Lenguajes",
-        ...(existingProject ? { project: existingProject } : {}),
-      });
-    }
+    const undoOperationId = !offline
+      ? runCardBatch(() => {
+          if (!targetAnnex) {
+            const existingProject = before.annexes.find((a) => a.project)?.project ?? "";
+            annexId = repo.addAnnex(date, {
+              title: `Anexo ${annexNumber} · Actividad del cronograma`,
+              subject: "Lenguajes",
+              ...(existingProject ? { project: existingProject } : {}),
+            });
+          }
+          if (annexId) {
+            const seenExceptions = new Set<string>();
+            for (const r of resolved) {
+              if (seenExceptions.has(r.studentId)) continue;
+              seenExceptions.add(r.studentId);
+              repo.setAnnexMark(annexId, r.studentId, false);
+            }
+            repo.markAllDone(annexId);
+          }
+        })
+      : null;
     const snap = repo.snapshot();
     const resolvedAnnex = snap.annexes.find((a) => a.id === annexId) ?? snap.annexes.find((a) => a.date === date);
     if (resolvedAnnex) {
-      const { resolved, mentions } = resolveStudentsInText(text, snap, {
-        mode: "annex-not-done",
-        date: resolvedAnnex.date,
-        annexId: resolvedAnnex.id,
-      });
-      if (!offline) {
-        repo.markAllDone(resolvedAnnex.id);
-        for (const r of resolved) repo.setAnnexMark(resolvedAnnex.id, r.studentId, false);
-      }
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
         .map((r) => ({
@@ -763,6 +788,7 @@ export function runLunaCommand(
             : `Abrí ${resolvedAnnex.title}. Todos los presentes quedaron en «Cumplió»; toca cualquier alumno para ajustar.`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -786,20 +812,25 @@ export function runLunaCommand(
     if (inst) {
       const defaultedYes = /\btodo en si\b/.test(norm);
       const firstContent = inst.items[0]?.contentId ?? before.contents[0]!.id;
-      if (defaultedYes && !offline) {
-        const activeStudents = before.students.filter((s) => enrolledOn(s, date));
-        for (const item of inst.items) {
-          for (const st of activeStudents) {
-            if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
-            repo.setGrade(inst.id, st.id, item.contentId, 2, date);
-          }
-        }
-        // If user also named exceptions ("menos Diego"), set them to No (1)
-        const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
-        for (const r of resolved) {
-          repo.setGrade(inst.id, r.studentId, firstContent, 1, date);
-        }
-      }
+      const undoOperationId =
+        defaultedYes && !offline
+          ? runCardBatch(() => {
+              const activeStudents = before.students.filter((s) => enrolledOn(s, date));
+              // Excepciones («menos Diego») reciben No (0) en el primer criterio y se omiten de «todo en sí» (1).
+              const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
+              const exceptionIds = new Set(resolved.map((r) => r.studentId));
+              for (const item of inst.items) {
+                for (const st of activeStudents) {
+                  if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
+                  if (item.contentId === firstContent && exceptionIds.has(st.id)) {
+                    repo.setGrade(inst.id, st.id, firstContent, 0, date);
+                    continue;
+                  }
+                  repo.setGrade(inst.id, st.id, item.contentId, 1, date);
+                }
+              }
+            })
+          : null;
       return {
         turn: {
           id: nextTurnId(),
@@ -811,6 +842,7 @@ export function runLunaCommand(
             : `Abrí ${inst.title}. Toca cualquier casilla para marcar Sí o No; cada toque se guarda al instante.`,
           status: offline ? "pending" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
           payload: {
             kind: "instrument",

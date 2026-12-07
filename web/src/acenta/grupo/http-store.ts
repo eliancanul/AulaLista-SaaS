@@ -327,6 +327,7 @@ export class HttpGroupRepository implements GroupRepository {
 
   private state: GroupState;
   private readonly listeners = new Set<() => void>();
+  private readonly beforeCloseListeners = new Set<() => void>();
   private readonly revisions = new Map<string, number>();
   private readonly closedAttendanceDates = new Set<string>();
   private readonly queue: PendingGroupOperation[] = [];
@@ -1188,7 +1189,24 @@ export class HttpGroupRepository implements GroupRepository {
     this.emit();
   }
 
+  onBeforeClose = (listener: () => void): (() => void) => {
+    this.beforeCloseListeners.add(listener);
+    return () => {
+      this.beforeCloseListeners.delete(listener);
+    };
+  };
+
   close(): void {
+    if (this.closed) return;
+    const hooks = Array.from(this.beforeCloseListeners);
+    this.beforeCloseListeners.clear();
+    for (const hook of hooks) {
+      try {
+        hook();
+      } catch {
+        // No bloquear el cierre por un hook externo.
+      }
+    }
     this.closed = true;
     this.clearRetryTimer();
     this.queue.length = 0;
