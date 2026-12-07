@@ -12,6 +12,7 @@ import {
 } from "../src/acenta/grupo";
 import {
   DEFAULT_PRINTER_PREFS,
+  LunaCard,
   REZAGO_GAP_LABELS,
   computeFichaSnapshot,
   computeRezagoSnapshot,
@@ -661,5 +662,59 @@ describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Document
     expect(snap.sourceIds.matematicas).toBe(3);
     const mathSrc = snap.sources.find((s) => s.id === 3);
     expect(mathSrc?.label).toBe(`Bitácora · ${expectedLatest.title}`);
+  });
+
+  it("#168: los inputs manuales de Producción de textos (SISAT) no se desmontan tras escribir el primer dígito", () => {
+    const base = deterministicGroupState();
+    const stateNoManualSisat: GroupState = {
+      ...base,
+      students: base.students.map((s) => ({
+        ...s,
+        sisat: { lectura: s.sisat?.lectura },
+      })),
+    };
+    const repo = new MemoryGroupRepository(stateNoManualSisat);
+    const initial = createInitialFichaPayload(stateNoManualSisat, "m1");
+    const withOneDigit: FichaCardPayload = {
+      ...initial,
+      sisatProduccion: { ...initial.sisatProduccion, apoyo: "1" },
+    };
+    const snap = computeFichaSnapshot(stateNoManualSisat, withOneDigit);
+    expect(snap.sisatProduccion.fromAlumnos).toBe(false);
+    expect(snap.sisatProduccion.missing).toBe(false);
+
+    const html = renderToStaticMarkup(
+      createElement(LunaCard, {
+        turn: {
+          id: "t-ficha-sisat",
+          userText: "ficha",
+          assistantText: "Lista",
+          mentions: [],
+          createdAt: "09:00",
+          status: "saved",
+          hasDirectControls: true,
+          payload: withOneDigit,
+        },
+        state: stateNoManualSisat,
+        repo,
+        activeSplitTurnId: null,
+        handlers: {
+          onUndo: () => {},
+          onRetry: () => {},
+          onOpenSideBySide: () => {},
+          onSendFollowUp: () => {},
+          onSwapDisambiguation: () => {},
+          onRevertPrinter: () => {},
+          onUpdateImportDay: () => {},
+          onAttachFile: () => {},
+          onCancelImport: () => {},
+          onSelectInstrumentStudent: () => {},
+          onSelectInstrumentContent: () => {},
+        },
+      }),
+    );
+    expect(html).toContain("Producción de textos (SISAT)");
+    expect(html).toContain("1 a 10 · Requiere apoyo");
+    expect(html).toContain('value="1"');
   });
 });

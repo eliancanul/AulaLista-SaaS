@@ -988,12 +988,12 @@ function FichaCardBody({
         <div className="luna-ficha-quick-head">
           <strong>Datos pendientes que solo tú tienes</strong>
           <small>
-            {snap.sisatProduccion.missing
+            {!snap.sisatProduccion.fromAlumnos
               ? "Producción de textos (SISAT) · ¿cuántos alumnos en cada rango?"
               : "Expresión oral · ¿cuántos alumnos en cada rango?"}
           </small>
         </div>
-        {snap.sisatProduccion.missing ? (
+        {!snap.sisatProduccion.fromAlumnos ? (
           <div className="luna-triplet-grid">
             <label className="luna-field">
               <span>1 a 10 · Requiere apoyo</span>
@@ -1171,10 +1171,10 @@ function FichaCardBody({
 
       {expanded && (
         <div className="luna-ficha-full">
-          {(snap.sisatCalculo.missing || snap.sisatProduccion.missing) && (
+          {(!snap.sisatCalculo.fromAlumnos || !snap.sisatProduccion.fromAlumnos) && (
             <section className="luna-ficha-section">
               <h4>SISAT pendiente de captura</h4>
-              {snap.sisatCalculo.missing && (
+              {!snap.sisatCalculo.fromAlumnos && (
                 <div className="luna-triplet-grid">
                   <label className="luna-field">
                     <span>Cálculo · Requiere apoyo</span>
@@ -1223,7 +1223,7 @@ function FichaCardBody({
                   </label>
                 </div>
               )}
-              {snap.sisatProduccion.missing && (
+              {!snap.sisatProduccion.fromAlumnos && (
                 <div className="luna-triplet-grid">
                   <label className="luna-field">
                     <span>Expresión oral · Apoyo</span>
