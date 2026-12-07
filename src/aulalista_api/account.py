@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     func,
     select,
+    text,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -87,6 +88,14 @@ class GoogleLinkRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     credential: str = Field(min_length=1, max_length=8192)
     nonce: str = Field(min_length=1, max_length=256)
+
+
+ACCOUNT_CLOSE_CONFIRMATION = "CERRAR CUENTA"
+
+
+class CloseAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: str = Field(max_length=64)
 
 
 def _provider_label(issuer: str) -> str:
@@ -347,3 +356,26 @@ class AccountService:
             )
             db.commit()
         return self.get_account(actor, scope_id)
+
+    def close_account_groups(
+        self, actor, scope_id: UUID, req: CloseAccountRequest
+    ) -> dict:
+        """Purga todas las escuelas, grupos, registros e historial del ámbito (spec 0018, #191).
+
+        El cierre del resto de la cuenta (conversaciones, documentos, anexos, impresión y
+        retención fiscal de cobro) queda documentado en el pendiente P1 de la spec 0018.
+        """
+        with Session(self.engine) as db:
+            authorize(db, actor, scope_id)
+            if req.confirm.strip() != ACCOUNT_CLOSE_CONFIRMATION:
+                raise MaterialError(422, "confirmation_required")
+            deleted_groups = db.execute(
+                text("SELECT purge_scope_groups(:scope_id)"),
+                {"scope_id": scope_id},
+            ).scalar_one()
+            db.commit()
+        return {
+            "scope_id": str(scope_id),
+            "deleted_groups": int(deleted_groups),
+            "purged_group_data": True,
+        }
