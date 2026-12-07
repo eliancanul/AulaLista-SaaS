@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -14,6 +16,7 @@ from aulalista_api.account import ACCOUNT_CLOSE_CONFIRMATION
 from aulalista_api.app import create_app
 from aulalista_api.database import PersonalScope, Principal
 from aulalista_api.material_routes import require_actor
+from aulalista_api.school_groups import _lock_scope
 
 SCOPED_GROUP_TABLES: tuple[str, ...] = (
     "school",
@@ -302,6 +305,13 @@ def test_close_account_purges_all_scope_group_rows_and_isolates_other_scope(
         )
         assert bad_confirm.status_code == 422
         assert bad_confirm.json()["detail"] == "confirmation_required"
+
+        padded_confirm = client.post(
+            f"/scopes/{s_a}/account/close",
+            json={"confirm": f" {ACCOUNT_CLOSE_CONFIRMATION} "},
+        )
+        assert padded_confirm.status_code == 422
+        assert padded_confirm.json()["detail"] == "confirmation_required"
         assert _scope_row_counts(migrated_database, s_a) == counts_a_before
 
         # 3. Cierre confirmado purga TODAS las tablas del ámbito A
@@ -333,6 +343,16 @@ def test_close_account_purges_all_scope_group_rows_and_isolates_other_scope(
         assert again.json()["deleted_groups"] == 0
 
 
+class _CapturingSender:
+    def __init__(self) -> None:
+        self.messages: list[tuple[str, str]] = []
+        self.lock = threading.Lock()
+
+    def send_code(self, email: str, code: str) -> None:
+        with self.lock:
+            self.messages.append((email, code))
+
+
 def test_close_account_fails_closed_without_session_and_enforces_csrf(
     runtime_database, monkeypatch
 ):
@@ -348,19 +368,72 @@ def test_close_account_fails_closed_without_session_and_enforces_csrf(
         assert res.status_code == 401
 
     # Con auth configurada, sin sesión -> 401
-    monkeypatch.setenv("AULALISTA_AUTH_ORIGIN", "https://app.example.test")
+    origin = "https://app.example.test"
+    monkeypatch.setenv("AULALISTA_AUTH_ORIGIN", origin)
     monkeypatch.setenv(
         "AULALISTA_AUTH_HMAC_KEY",
         base64.urlsafe_b64encode(b"x" * 32).decode("ascii"),
     )
+    sender = _CapturingSender()
     app_auth = create_app()
-    with TestClient(app_auth, base_url="https://app.example.test") as client:
+    app_auth.state.auth.sender = sender
+    assert not app_auth.dependency_overrides
+
+    with TestClient(app_auth, base_url=origin) as client:
         res = client.post(
             f"/scopes/{s_a}/account/close",
             json={"confirm": ACCOUNT_CLOSE_CONFIRMATION},
-            headers={"Origin": "https://app.example.test"},
+            headers={"Origin": origin},
         )
         assert res.status_code == 401
+
+        # Inicio de sesión real con cookie de sesión válida y token CSRF real
+        boot = client.get("/auth/bootstrap")
+        assert boot.status_code == 200
+        pre_headers = {"Origin": origin, "X-CSRF-Token": boot.json()["csrf_token"]}
+        req = client.post(
+            "/auth/email/request",
+            json={"email": "docente-cierre@example.test"},
+            headers=pre_headers,
+        )
+        assert req.status_code == 202
+        verified = client.post(
+            "/auth/email/verify",
+            json={
+                "challenge_id": req.json()["challenge_id"],
+                "code": sender.messages[-1][1],
+            },
+            headers=pre_headers,
+        )
+        assert verified.status_code == 200
+        session_doc = verified.json()
+        real_scope = session_doc["scope_id"]
+        csrf_token = session_doc["csrf_token"]
+
+        # Sesión válida sin Origin o con Origin inválido -> 403 csrf_failed
+        for bad_headers in (
+            {},
+            {"X-CSRF-Token": csrf_token},
+            {"Origin": "https://attacker.example", "X-CSRF-Token": csrf_token},
+            {"Origin": origin},
+            {"Origin": origin, "X-CSRF-Token": "invalid-csrf-token"},
+        ):
+            denied = client.post(
+                f"/scopes/{real_scope}/account/close",
+                json={"confirm": ACCOUNT_CLOSE_CONFIRMATION},
+                headers=bad_headers,
+            )
+            assert denied.status_code == 403, (bad_headers, denied.text)
+            assert denied.json()["detail"] == "csrf_failed"
+
+        # Con Origin y X-CSRF-Token válidos sí procede (200)
+        allowed = client.post(
+            f"/scopes/{real_scope}/account/close",
+            json={"confirm": ACCOUNT_CLOSE_CONFIRMATION},
+            headers={"Origin": origin, "X-CSRF-Token": csrf_token},
+        )
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.json()["purged_group_data"] is True
 
 
 def test_close_account_race_with_concurrent_operation_leaves_zero_rows(
@@ -411,3 +484,90 @@ def test_close_account_race_with_concurrent_operation_leaves_zero_rows(
     assert op_status in (201, 404)
     counts_after = _scope_row_counts(migrated_database, s_a)
     assert all(c == 0 for c in counts_after.values()), counts_after
+
+
+def test_close_account_serializes_with_concurrent_create_school_and_group(
+    migrated_database, runtime_database
+):
+    p_a, s_a = _seed_user(runtime_database)
+    app = create_app()
+    app.dependency_overrides[require_actor] = lambda: p_a
+
+    with TestClient(app) as client:
+        seeded = _populate_full_scope(client, s_a, "Lock")
+        school_id = seeded["school_id"]
+
+    # 1. Prueba determinista del advisory lock `_lock_scope`: mientras otra transacción
+    #    retiene el candado del ámbito (como POST /schools o POST /groups),
+    #    `close_account_groups` debe esperar y no purgar en paralelo.
+    with Session(runtime_database) as lock_session:
+        _lock_scope(lock_session, s_a)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(
+                lambda: TestClient(app).post(
+                    f"/scopes/{s_a}/account/close",
+                    json={"confirm": ACCOUNT_CLOSE_CONFIRMATION},
+                )
+            )
+            try:
+                future.result(timeout=0.35)
+                raise AssertionError(
+                    "close_account_groups no esperó el candado _lock_scope"
+                )
+            except FutureTimeoutError:
+                pass
+            lock_session.commit()
+            res = future.result(timeout=5)
+            assert res.status_code == 200, res.text
+
+    # 2. Carrera real concurrente entre `close_account_groups`, `POST /schools` y `POST /groups`
+    with TestClient(app) as client:
+        seeded_2 = _populate_full_scope(client, s_a, "Race2")
+        school_id = seeded_2["school_id"]
+
+    def run_close() -> int:
+        with TestClient(app) as c:
+            return c.post(
+                f"/scopes/{s_a}/account/close",
+                json={"confirm": ACCOUNT_CLOSE_CONFIRMATION},
+            ).status_code
+
+    def run_create_school() -> int:
+        with TestClient(app) as c:
+            return c.post(
+                f"/scopes/{s_a}/schools",
+                json={"name": "Escuela Concurrente", "shift": "Vespertino"},
+                headers=_op_headers(),
+            ).status_code
+
+    def run_create_group() -> int:
+        with TestClient(app) as c:
+            return c.post(
+                f"/scopes/{s_a}/groups",
+                json={
+                    "school_id": school_id,
+                    "grade": "6.º B",
+                    "name": "",
+                    "subjects": ["Español"],
+                },
+                headers=_op_headers(),
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_close = pool.submit(run_close)
+        f_school = pool.submit(run_create_school)
+        f_group = pool.submit(run_create_group)
+        close_code = f_close.result()
+        school_code = f_school.result()
+        group_code = f_group.result()
+
+    assert close_code == 200
+    assert school_code == 201
+    assert group_code in (201, 404)
+    # La escuela sembrada antes del cierre nunca queda huérfana ni parcialmente borrada.
+    with migrated_database.connect() as conn:
+        old_school_left = conn.execute(
+            text("SELECT count(*) FROM school WHERE id = :id"),
+            {"id": UUID(school_id)},
+        ).scalar_one()
+        assert old_school_left == 0

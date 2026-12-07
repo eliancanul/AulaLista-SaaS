@@ -30,6 +30,7 @@ from aulalista_api.auth import Auth, AuthError, normalized_email
 from aulalista_api.auth_models import Identity
 from aulalista_api.database import Base
 from aulalista_api.materials import MaterialError, authorize
+from aulalista_api.school_groups import _lock_scope
 
 
 class PrincipalAccountPreferences(Base):
@@ -367,8 +368,9 @@ class AccountService:
         """
         with Session(self.engine) as db:
             authorize(db, actor, scope_id)
-            if req.confirm.strip() != ACCOUNT_CLOSE_CONFIRMATION:
+            if req.confirm != ACCOUNT_CLOSE_CONFIRMATION:
                 raise MaterialError(422, "confirmation_required")
+            _lock_scope(db, scope_id)
             deleted_groups = db.execute(
                 text("SELECT purge_scope_groups(:scope_id)"),
                 {"scope_id": scope_id},
