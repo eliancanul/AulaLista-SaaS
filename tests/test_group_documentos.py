@@ -111,6 +111,26 @@ def test_ficha_and_rezago_schema_validation_cas_and_size_cap(runtime_database, a
             )
             assert r.status_code == 422, bad_step
 
+        # Crear un alumno del grupo para probar `riskSupportNotes` con clave UUID válida.
+        s01_id = str(uuid4())
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "student.add",
+                            "id": s01_id,
+                            "name": "Alumno Ficha",
+                            "joined_on": "2026-08-31",
+                        }
+                    ]
+                },
+                headers=_key(),
+            ).status_code
+            == 201
+        )
+
         # Guardar campos de Ficha m1 paso a paso y conservar notas vacías "" (#168).
         r1 = client.post(
             f"{base}/operations",
@@ -134,7 +154,7 @@ def test_ficha_and_rezago_schema_validation_cas_and_size_cap(runtime_database, a
                         "type": "ficha.set",
                         "moment": "m1",
                         "field": "riskSupportNotes",
-                        "value": {"s01": ""},
+                        "value": {s01_id: ""},
                         "expected_revision": 2,
                     },
                 ]
@@ -188,7 +208,26 @@ def test_ficha_and_rezago_schema_validation_cas_and_size_cap(runtime_database, a
         assert rz.status_code == 201
 
         # Exceder 32 KiB en el JSONB de ficha -> 413 too_large.
-        big_notes = {f"s{i:02d}": "x" * 900 for i in range(40)}
+        extra_ids = [str(uuid4()) for _ in range(40)]
+        assert (
+            client.post(
+                f"{base}/operations",
+                json={
+                    "steps": [
+                        {
+                            "type": "student.add",
+                            "id": sid,
+                            "name": f"Alumno {i}",
+                            "joined_on": "2026-08-31",
+                        }
+                        for i, sid in enumerate(extra_ids)
+                    ]
+                },
+                headers=_key(),
+            ).status_code
+            == 201
+        )
+        big_notes = {sid: "x" * 900 for sid in extra_ids}
         too_big = client.post(
             f"{base}/operations",
             json={
@@ -216,7 +255,7 @@ def test_ficha_and_rezago_schema_validation_cas_and_size_cap(runtime_database, a
                     "gradesByField": {
                         "lenguajes": {"r56": "2", "r78": "10", "r910": "16"}
                     },
-                    "riskSupportNotes": {"s01": ""},
+                    "riskSupportNotes": {s01_id: ""},
                 },
                 "revision": 3,
             }
@@ -348,3 +387,119 @@ def test_delete_student_purges_risk_support_notes_from_ficha_and_history(
         ).scalar_one()
     assert leaked == 0
     assert kept_s2 >= 1
+
+
+def test_risk_support_notes_normalizes_uppercase_uuid_and_rejects_foreign_group_student(
+    runtime_database, actors
+):
+    """riskSupportNotes normaliza UUID en mayúsculas y rechaza claves no-UUID o de otro grupo."""
+    (actor, scope), _ = actors
+    group_a = _make_group(runtime_database, actor, scope)
+    group_b = _make_group(runtime_database, actor, scope)
+    app = create_app(print_poller_seconds=0)
+    app.dependency_overrides[require_actor] = lambda: actor
+    app.state.group_operations._clock = lambda: datetime(
+        2026, 12, 6, 12, 0, tzinfo=MEXICO_TZ
+    )
+
+    s_a, s_b = str(uuid4()), str(uuid4())
+    with TestClient(app) as client:
+        base_a = f"/scopes/{scope}/groups/{group_a}"
+        base_b = f"/scopes/{scope}/groups/{group_b}"
+        for base, sid, name in ((base_a, s_a, "Sofía A"), (base_b, s_b, "Diego B")):
+            assert (
+                client.post(
+                    f"{base}/operations",
+                    json={
+                        "steps": [
+                            {
+                                "type": "student.add",
+                                "id": sid,
+                                "name": name,
+                                "joined_on": "2026-08-31",
+                            }
+                        ]
+                    },
+                    headers=_key(),
+                ).status_code
+                == 201
+            )
+
+        # 1. Clave no-UUID -> 422.
+        non_uuid = client.post(
+            f"{base_a}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "ficha.set",
+                        "moment": "m1",
+                        "field": "riskSupportNotes",
+                        "value": {"s01": "texto"},
+                        "expected_revision": 0,
+                    }
+                ]
+            },
+            headers=_key(),
+        )
+        assert non_uuid.status_code == 422
+
+        # 2. Alumno de OTRO grupo de la misma cuenta -> 422.
+        other_group = client.post(
+            f"{base_a}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "ficha.set",
+                        "moment": "m1",
+                        "field": "riskSupportNotes",
+                        "value": {s_b: "Nota cruzada de otro grupo"},
+                        "expected_revision": 0,
+                    }
+                ]
+            },
+            headers=_key(),
+        )
+        assert other_group.status_code == 422
+
+        # 3. UUID del grupo en mayúsculas -> se normaliza a minúsculas y se purga al borrar alumno.
+        upper_ok = client.post(
+            f"{base_a}/operations",
+            json={
+                "steps": [
+                    {
+                        "type": "ficha.set",
+                        "moment": "m1",
+                        "field": "riskSupportNotes",
+                        "value": {s_a.upper(): "Nota mayuscula secreta"},
+                        "expected_revision": 0,
+                    }
+                ]
+            },
+            headers=_key(),
+        )
+        assert upper_ok.status_code == 201
+        doc_before = client.get(base_a).json()
+        assert doc_before["ficha_moments"][0]["payload"]["riskSupportNotes"] == {
+            s_a: "Nota mayuscula secreta"
+        }
+
+        assert (
+            client.request(
+                "DELETE", f"{base_a}/students/{s_a}", json={"confirm": "Sofía A"}
+            ).status_code
+            == 204
+        )
+        doc_after = client.get(base_a).json()
+        assert doc_after["ficha_moments"][0]["payload"]["riskSupportNotes"] == {}
+
+    with runtime_database.connect() as conn:
+        leaked = conn.execute(
+            text(
+                "SELECT count(*) FROM group_change "
+                "WHERE scope_id = :s "
+                "  AND (before::text LIKE '%Nota mayuscula secreta%' "
+                "       OR after::text LIKE '%Nota mayuscula secreta%')"
+            ),
+            {"s": scope},
+        ).scalar_one()
+    assert leaked == 0

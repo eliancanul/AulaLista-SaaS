@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -22,7 +23,7 @@ from pydantic import (
 )
 from sqlalchemy import select
 
-from aulalista_api.group_records import FichaMoment, RezagoReport
+from aulalista_api.group_records import FichaMoment, RezagoReport, Student
 from aulalista_api.materials import MaterialError
 from aulalista_api.school_groups import SchoolGroupConflict
 
@@ -163,10 +164,16 @@ def _validate_ficha_field(field: FichaFieldName, value: Any) -> Any:
             raise ValueError("invalid_risk_notes")
         out_notes: dict[str, str] = {}
         for k, v in value.items():
-            key = _check_text(k, low=1, high=64)
-            if key in _FORBIDDEN_KEYS:
+            raw_key = _check_text(k, low=1, high=64)
+            if raw_key in _FORBIDDEN_KEYS:
                 raise ValueError("forbidden_key")
-            out_notes[key] = _check_text(v, low=0, high=1000)
+            try:
+                canon_key = str(UUID(raw_key))
+            except ValueError as exc:
+                raise ValueError("invalid_risk_notes") from exc
+            if canon_key in out_notes:
+                raise ValueError("duplicate_risk_note_key")
+            out_notes[canon_key] = _check_text(v, low=0, high=1000)
         return out_notes
     raise ValueError("unknown_field")
 
@@ -254,7 +261,26 @@ def _check_payload_size(payload: dict[str, Any]) -> None:
         raise MaterialError(413, "too_large")
 
 
+def _verify_risk_note_students(ctx, notes: dict[str, str]) -> None:
+    if not notes:
+        return
+    requested = {UUID(k) for k in notes}
+    found = set(
+        ctx.session.scalars(
+            select(Student.id).where(
+                Student.scope_id == ctx.scope_id,
+                Student.group_id == ctx.group.id,
+                Student.id.in_(requested),
+            )
+        ).all()
+    )
+    if found != requested:
+        raise MaterialError(422, "invalid_request")
+
+
 def _apply_ficha_set(ctx, step: FichaSetStep) -> None:
+    if step.field == "riskSupportNotes":
+        _verify_risk_note_students(ctx, step.value)
     row = ctx.session.scalar(
         select(FichaMoment)
         .where(
