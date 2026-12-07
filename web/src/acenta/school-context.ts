@@ -148,7 +148,12 @@ export class SchoolContextStore {
   }
 
   /** Envía una escritura sólo después de `load()`; antes todo vive en memoria. */
-  private send(path: string, method: "POST" | "PUT", body: unknown, key?: string): Promise<unknown> | null {
+  private send(
+    path: string,
+    method: "POST" | "PUT" | "DELETE",
+    body: unknown,
+    key?: string,
+  ): Promise<unknown> | null {
     if (this.closed || !this.api || !this.persistEnabled) return null;
     this.pending += 1;
     this.emit({ ...this.state, syncStatus: "saving" });
@@ -364,23 +369,29 @@ export class SchoolContextStore {
   addSchool(input: {
     shortName: string;
     grade: string;
+    groupName?: string;
     shift?: string;
+    startOn?: string;
+    endOn?: string;
     subjects?: string[];
   }): SchoolSpace | null {
     if (this.closed) return null;
     const shortName = input.shortName.trim().slice(0, 120);
     const grade = input.grade.trim().slice(0, 40);
+    const groupName = input.groupName?.trim().slice(0, 40) ?? "";
     const shift = input.shift?.trim().slice(0, 40) || "Matutino";
     if (!shortName || !grade) return null;
+    if (input.startOn && input.endOn && input.startOn > input.endOn) return null;
     const subjectNames = input.subjects ?? ["Matemáticas", "Español"];
     const schoolId = crypto.randomUUID();
     const groupId = crypto.randomUUID();
     const remote = Boolean(this.api && this.persistEnabled);
+    const fullGrade = groupName ? `${grade} ${groupName}` : grade;
     const created: SchoolSpace = {
       id: groupId,
       schoolId,
       shortName,
-      grade,
+      grade: fullGrade,
       gradeLong: expandGradeLong(grade),
       shift,
       color: "#964e3b",
@@ -402,7 +413,19 @@ export class SchoolContextStore {
       void savedSchool
         .then((school) => {
           this.patchSpace(groupId, (sc) => ({ ...sc, color: (school as SchoolDoc).color }));
-          return this.send("groups", "POST", { school_id: schoolId, grade, subjects: subjectNames }, groupId);
+          return this.send(
+            "groups",
+            "POST",
+            {
+              school_id: schoolId,
+              grade,
+              ...(groupName ? { name: groupName } : {}),
+              subjects: subjectNames,
+              ...(input.startOn ? { start_on: input.startOn } : {}),
+              ...(input.endOn ? { end_on: input.endOn } : {}),
+            },
+            groupId,
+          );
         })
         .then((group) => {
           if (this.closed || !group) return;
@@ -431,6 +454,246 @@ export class SchoolContextStore {
         });
     }
     return created;
+  }
+
+  /**
+   * Alta confirmada de escuela y grupo con fechas de ciclo escolar (spec 0018, decisión 23).
+   * Espera la respuesta del servidor cuando hay API para devolver errores accionables al formulario.
+   */
+  async createSchoolAndGroup(input: {
+    shortName: string;
+    grade: string;
+    groupName?: string;
+    shift?: string;
+    startOn: string;
+    endOn: string;
+    subjects?: string[];
+  }): Promise<{ ok: true; group: SchoolSpace } | { ok: false; error: string }> {
+    if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+    const shortName = input.shortName.trim().slice(0, 120);
+    const grade = input.grade.trim().slice(0, 40);
+    const groupName = input.groupName?.trim().slice(0, 40) ?? "";
+    const shift = input.shift?.trim().slice(0, 40) || "Matutino";
+    if (!shortName) return { ok: false, error: "Escribe el nombre de la escuela." };
+    if (!grade) return { ok: false, error: "Escribe el grado y grupo." };
+    if (!input.startOn || !input.endOn) {
+      return { ok: false, error: "Indica el inicio y el fin del ciclo escolar." };
+    }
+    if (input.startOn > input.endOn) {
+      return { ok: false, error: "El inicio del ciclo debe ser anterior o igual al fin." };
+    }
+    const subjectNames = input.subjects ?? ["Matemáticas", "Español"];
+    const schoolId = crypto.randomUUID();
+    const groupId = crypto.randomUUID();
+    const fullGrade = groupName ? `${grade} ${groupName}` : grade;
+    if (!this.api || !this.persistEnabled) {
+      const subjects = subjectNames.map((name) => ({ id: crypto.randomUUID(), name }));
+      const created: SchoolSpace = {
+        id: groupId,
+        schoolId,
+        shortName,
+        grade: fullGrade,
+        gradeLong: expandGradeLong(grade),
+        shift,
+        color: "#964e3b",
+        initials: deriveInitials(shortName),
+        lastSubjectId: subjects[0]?.id ?? "",
+        subjects,
+      };
+      this.emit({
+        ...this.state,
+        schools: [...this.state.schools, created],
+        activeSchoolId: created.id,
+        activeSubjectId: created.lastSubjectId,
+        activeAgentMode: "orchestrator",
+      });
+      return { ok: true, group: created };
+    }
+    try {
+      const schoolDoc = (await this.send("schools", "POST", { name: shortName, shift }, schoolId)) as SchoolDoc;
+      const groupDoc = (await this.send(
+        "groups",
+        "POST",
+        {
+          school_id: schoolId,
+          grade,
+          ...(groupName ? { name: groupName } : {}),
+          subjects: subjectNames,
+          start_on: input.startOn,
+          end_on: input.endOn,
+        },
+        groupId,
+      )) as GroupDoc;
+      if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+      const created = toSpace(groupDoc, schoolDoc);
+      this.emit({
+        ...this.state,
+        schools: [...this.state.schools, created],
+        activeSchoolId: created.id,
+        activeSubjectId: created.lastSubjectId,
+        activeAgentMode: "orchestrator",
+      });
+      this.persistSelection();
+      return { ok: true, group: created };
+    } catch {
+      return { ok: false, error: "No se pudo guardar la escuela y el grupo. Revisa los datos e intenta de nuevo." };
+    }
+  }
+
+  /**
+   * Alta de un grupo adicional dentro de una escuela existente (spec 0018, decisión 23).
+   */
+  async addGroupToSchool(
+    schoolId: string,
+    input: {
+      grade: string;
+      groupName?: string;
+      startOn: string;
+      endOn: string;
+      subjects?: string[];
+    },
+  ): Promise<{ ok: true; group: SchoolSpace } | { ok: false; error: string }> {
+    if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+    const existing = this.state.schools.find((sc) => sc.schoolId === schoolId);
+    if (!existing) return { ok: false, error: "No se encontró la escuela seleccionada." };
+    const grade = input.grade.trim().slice(0, 40);
+    const groupName = input.groupName?.trim().slice(0, 40) ?? "";
+    if (!grade) return { ok: false, error: "Escribe el grado y grupo." };
+    if (!input.startOn || !input.endOn) {
+      return { ok: false, error: "Indica el inicio y el fin del ciclo escolar." };
+    }
+    if (input.startOn > input.endOn) {
+      return { ok: false, error: "El inicio del ciclo debe ser anterior o igual al fin." };
+    }
+    const subjectNames = input.subjects ?? ["Matemáticas", "Español"];
+    const groupId = crypto.randomUUID();
+    const fullGrade = groupName ? `${grade} ${groupName}` : grade;
+    if (!this.api || !this.persistEnabled) {
+      const subjects = subjectNames.map((name) => ({ id: crypto.randomUUID(), name }));
+      const created: SchoolSpace = {
+        id: groupId,
+        schoolId,
+        shortName: existing.shortName,
+        grade: fullGrade,
+        gradeLong: expandGradeLong(grade),
+        shift: existing.shift,
+        color: existing.color,
+        initials: existing.initials,
+        lastSubjectId: subjects[0]?.id ?? "",
+        subjects,
+      };
+      this.emit({
+        ...this.state,
+        schools: [...this.state.schools, created],
+        activeSchoolId: created.id,
+        activeSubjectId: created.lastSubjectId,
+        activeAgentMode: "orchestrator",
+      });
+      return { ok: true, group: created };
+    }
+    try {
+      const groupDoc = (await this.send(
+        "groups",
+        "POST",
+        {
+          school_id: schoolId,
+          grade,
+          ...(groupName ? { name: groupName } : {}),
+          subjects: subjectNames,
+          start_on: input.startOn,
+          end_on: input.endOn,
+        },
+        groupId,
+      )) as GroupDoc;
+      if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+      const created = toSpace(groupDoc, {
+        id: schoolId,
+        name: existing.shortName,
+        shift: existing.shift,
+        color: existing.color,
+      });
+      this.emit({
+        ...this.state,
+        schools: [...this.state.schools, created],
+        activeSchoolId: created.id,
+        activeSubjectId: created.lastSubjectId,
+        activeAgentMode: "orchestrator",
+      });
+      this.persistSelection();
+      return { ok: true, group: created };
+    } catch {
+      return { ok: false, error: "No se pudo guardar el grupo. Revisa los datos e intenta de nuevo." };
+    }
+  }
+
+  /**
+   * Elimina un grupo de forma permanente exigiendo confirmación exacta (spec 0018, decisiones 21 y 23).
+   */
+  async deleteGroup(
+    groupId: string,
+    confirmName: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+    const target = this.state.schools.find((sc) => sc.id === groupId);
+    if (!target) return { ok: false, error: "El grupo ya no existe." };
+    if (confirmName.trim() !== target.grade) {
+      return { ok: false, error: `Escribe exactamente «${target.grade}» para confirmar.` };
+    }
+    if (this.api && this.persistEnabled) {
+      try {
+        await this.send(`groups/${groupId}`, "DELETE", { confirm: confirmName.trim() });
+      } catch {
+        return { ok: false, error: "No se pudo eliminar el grupo. Verifica la confirmación e intenta de nuevo." };
+      }
+    }
+    if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+    const schools = this.state.schools.filter((sc) => sc.id !== groupId);
+    const fallback = schools[0];
+    const nextActiveId = this.state.activeSchoolId === groupId ? (fallback?.id ?? "") : this.state.activeSchoolId;
+    const nextActive = schools.find((sc) => sc.id === nextActiveId);
+    this.emit({
+      ...this.state,
+      schools,
+      activeSchoolId: nextActive?.id ?? "",
+      activeSubjectId: nextActive ? this.targetSubject(nextActive) : "",
+      activeAgentMode: "orchestrator",
+    });
+    if (this.api && this.persistEnabled) this.persistSelection();
+    return { ok: true };
+  }
+
+  /**
+   * Elimina una escuela y todos sus grupos exigiendo confirmación exacta (spec 0018, decisiones 21 y 23).
+   */
+  async deleteSchool(
+    schoolId: string,
+    confirmName: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+    const target = this.state.schools.find((sc) => sc.schoolId === schoolId);
+    if (!target) return { ok: false, error: "La escuela ya no existe." };
+    if (confirmName.trim() !== target.shortName) {
+      return { ok: false, error: `Escribe exactamente «${target.shortName}» para confirmar.` };
+    }
+    if (this.api && this.persistEnabled) {
+      try {
+        await this.send(`schools/${schoolId}`, "DELETE", { confirm: confirmName.trim() });
+      } catch {
+        return { ok: false, error: "No se pudo eliminar la escuela. Verifica la confirmación e intenta de nuevo." };
+      }
+    }
+    if (this.closed) return { ok: false, error: "La sesión está cerrada." };
+    const schools = this.state.schools.filter((sc) => sc.schoolId !== schoolId);
+    const nextActive = schools.find((sc) => sc.id === this.state.activeSchoolId) ?? schools[0];
+    this.emit({
+      ...this.state,
+      schools,
+      activeSchoolId: nextActive?.id ?? "",
+      activeSubjectId: nextActive ? this.targetSubject(nextActive) : "",
+      activeAgentMode: "orchestrator",
+    });
+    if (this.api && this.persistEnabled) this.persistSelection();
+    return { ok: true };
   }
 
   setHasScheduledPrint(hasScheduled: boolean) {

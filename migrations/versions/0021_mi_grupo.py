@@ -742,14 +742,21 @@ CREATE TRIGGER instrument_kind_locked
     BEFORE UPDATE OF kind ON instrument
     FOR EACH ROW EXECUTE FUNCTION guard_instrument_kind();
 
--- Historial inmutable (decisión 16): sólo las funciones de borrado, que fijan
--- aulalista.group_history_purge durante su ejecución, pueden borrar filas.
+-- Historial inmutable (decisión 16): sólo las funciones de borrado SECURITY DEFINER
+-- (ejecutando como dueñas de la tabla con aulalista.group_history_purge = 'on')
+-- pueden borrar o depurar filas.
 CREATE FUNCTION guard_group_history() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'DELETE'
-       AND current_setting('aulalista.group_history_purge', true) = 'on' THEN
-        RETURN OLD;
+    IF TG_OP IN ('DELETE', 'UPDATE')
+       AND current_setting('aulalista.group_history_purge', true) = 'on'
+       AND current_user = (
+           SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = TG_RELID
+       ) THEN
+        IF TG_OP = 'DELETE' THEN
+            RETURN OLD;
+        END IF;
+        RETURN NEW;
     END IF;
     RAISE EXCEPTION 'group history is retained' USING ERRCODE = '23514';
 END $$;
@@ -800,6 +807,58 @@ BEGIN
         RETURN 0;
     END IF;
     PERFORM 1 FROM class_group WHERE id = g AND scope_id = p_scope FOR UPDATE;
+    UPDATE ficha_moment
+    SET payload = jsonb_set(
+            payload,
+            '{riskSupportNotes}',
+            (payload->'riskSupportNotes') - p_student::text,
+            false
+        ),
+        revision = revision + 1
+    WHERE scope_id = p_scope
+      AND group_id = g
+      AND jsonb_typeof(payload->'riskSupportNotes') = 'object'
+      AND (payload->'riskSupportNotes') ? p_student::text;
+    UPDATE group_change
+    SET before = CASE
+            WHEN before IS NOT NULL
+                 AND jsonb_typeof(before->'payload'->'riskSupportNotes') = 'object'
+                 AND (before->'payload'->'riskSupportNotes') ? p_student::text
+            THEN jsonb_set(
+                before,
+                '{payload,riskSupportNotes}',
+                (before->'payload'->'riskSupportNotes') - p_student::text,
+                false
+            )
+            ELSE before
+        END,
+        after = CASE
+            WHEN after IS NOT NULL
+                 AND jsonb_typeof(after->'payload'->'riskSupportNotes') = 'object'
+                 AND (after->'payload'->'riskSupportNotes') ? p_student::text
+            THEN jsonb_set(
+                after,
+                '{payload,riskSupportNotes}',
+                (after->'payload'->'riskSupportNotes') - p_student::text,
+                false
+            )
+            ELSE after
+        END
+    WHERE scope_id = p_scope
+      AND group_id = g
+      AND entity = 'ficha_moment'
+      AND (
+          (
+              before IS NOT NULL
+              AND jsonb_typeof(before->'payload'->'riskSupportNotes') = 'object'
+              AND (before->'payload'->'riskSupportNotes') ? p_student::text
+          )
+          OR (
+              after IS NOT NULL
+              AND jsonb_typeof(after->'payload'->'riskSupportNotes') = 'object'
+              AND (after->'payload'->'riskSupportNotes') ? p_student::text
+          )
+      );
     DELETE FROM group_change WHERE scope_id = p_scope AND student_id = p_student;
     DELETE FROM student WHERE id = p_student AND scope_id = p_scope;
     GET DIAGNOSTICS n = ROW_COUNT;

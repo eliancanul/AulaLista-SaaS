@@ -17,13 +17,13 @@ DISPOSABLE_MARKER = "AulaLista disposable integration tests"
 # contrato lo prevé. El historial es sólo INSERT; borrar grupos, alumnos o el
 # ámbito pasa por las funciones SECURITY DEFINER. Copia en docs/development.md.
 MI_GRUPO_RUNTIME_GRANTS = """
-    GRANT SELECT, INSERT ON group_school_year, group_period, student,
-        participation, behavior_note, group_annex, custom_content, instrument,
-        student_period_comment, ficha_moment, rezago_report,
+    GRANT SELECT, INSERT ON group_school_year, student,
         group_operation, group_change, maintenance_run TO aulalista_runtime;
-    GRANT SELECT, INSERT, DELETE ON group_non_class_day, student_sensitive,
-        attendance_mark, attendance_day_closed, annex_mark, instrument_item,
-        grade, planning_attachment TO aulalista_runtime;
+    GRANT SELECT, INSERT, DELETE ON group_period, group_non_class_day,
+        student_sensitive, attendance_mark, attendance_day_closed, participation,
+        behavior_note, group_annex, annex_mark, custom_content, instrument,
+        instrument_item, grade, planning_attachment, student_period_comment,
+        ficha_moment, rezago_report TO aulalista_runtime;
     GRANT UPDATE (start_on, end_on, status, archived_at, revision)
         ON group_school_year TO aulalista_runtime;
     GRANT UPDATE (start_on, end_on, revision) ON group_period TO aulalista_runtime;

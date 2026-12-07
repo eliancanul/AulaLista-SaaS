@@ -37,6 +37,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aulalista_api.group_ops_bitacora import BITACORA_HANDLERS, BitacoraStep
+from aulalista_api.group_ops_documentos import DOCUMENTOS_HANDLERS, DocumentosStep
+from aulalista_api.group_ops_evaluar import EVALUAR_ENTREGA_HANDLERS, EvaluarEntregaStep
+from aulalista_api.group_ops_undo import apply_reverse_changes
 from aulalista_api.group_records import (
     AnnexMark,
     AttendanceDayClosed,
@@ -241,7 +244,9 @@ OperationStep = Annotated[
     | PeriodSetStep
     | NonClassDaySetStep
     | SchoolYearArchiveStep
-    | BitacoraStep,
+    | BitacoraStep
+    | EvaluarEntregaStep
+    | DocumentosStep,
     Field(discriminator="type"),
 ]
 
@@ -868,6 +873,8 @@ _STEP_HANDLERS: dict[str, Callable[[_OpContext, Any], None]] = {
     "non_class_day.set": _apply_non_class_day_set,
     "school_year.archive": _apply_school_year_archive,
     **BITACORA_HANDLERS,
+    **EVALUAR_ENTREGA_HANDLERS,
+    **DOCUMENTOS_HANDLERS,
 }
 
 
@@ -1318,6 +1325,154 @@ class GroupOperationsService:
                 ).all()
             )
             return operation_receipt(op, changes)
+
+    def undo_operation(
+        self,
+        actor,
+        scope_id: UUID,
+        group_id: UUID,
+        target_operation_id: UUID,
+        undo_operation_id: UUID,
+    ) -> dict[str, Any]:
+        scope_id = UUID(str(scope_id))
+        group_id = UUID(str(group_id))
+        target_operation_id = UUID(str(target_operation_id))
+        undo_operation_id = UUID(str(undo_operation_id))
+        fingerprint = hashlib.sha256(
+            json.dumps(
+                {"group": str(group_id), "undo": str(target_operation_id)},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        now_mx = self._clock().astimezone(MEXICO_TZ)
+        today_mx = now_mx.date()
+        tomorrow_mx = today_mx + timedelta(days=1)
+        now_utc = now_mx.astimezone(UTC)
+
+        with Session(self.engine) as session, session.begin():
+            principal_id = authorize(session, actor, scope_id)
+            group = load_group(session, scope_id, group_id, lock=True)
+            _purge_expired_sensitive(session, scope_id, group_id, today_mx)
+
+            existing = session.scalar(
+                select(GroupOperation).where(
+                    GroupOperation.scope_id == scope_id,
+                    GroupOperation.id == undo_operation_id,
+                )
+            )
+            if existing is not None:
+                if existing.group_id != group_id or existing.fingerprint != fingerprint:
+                    raise MaterialError(409, "conflict")
+                saved_changes = list(
+                    session.scalars(
+                        select(GroupChange)
+                        .where(
+                            GroupChange.scope_id == scope_id,
+                            GroupChange.operation_id == undo_operation_id,
+                        )
+                        .order_by(GroupChange.seq)
+                    ).all()
+                )
+                return operation_receipt(existing, saved_changes)
+
+            target = session.scalar(
+                select(GroupOperation).where(
+                    GroupOperation.scope_id == scope_id,
+                    GroupOperation.group_id == group_id,
+                    GroupOperation.id == target_operation_id,
+                )
+            )
+            if target is None:
+                raise MaterialError(404, "not_found")
+
+            year = _load_or_create_school_year(session, scope_id, group_id, lock=True)
+            if year.status == "archived":
+                raise MaterialError(409, "archived")
+
+            already_undone = session.scalar(
+                select(GroupOperation.id).where(
+                    GroupOperation.scope_id == scope_id,
+                    GroupOperation.group_id == group_id,
+                    GroupOperation.undoes == target_operation_id,
+                )
+            )
+            if already_undone is not None:
+                raise MaterialError(409, "undo_conflict")
+
+            target_changes = list(
+                session.scalars(
+                    select(GroupChange)
+                    .where(
+                        GroupChange.scope_id == scope_id,
+                        GroupChange.operation_id == target_operation_id,
+                    )
+                    .order_by(GroupChange.seq)
+                ).all()
+            )
+            if target_changes:
+                affected_keys = {
+                    (
+                        c.entity,
+                        json.dumps(c.key, sort_keys=True, separators=(",", ":")),
+                    )
+                    for c in target_changes
+                }
+                affected_entities = {c.entity for c in target_changes}
+                later_rows = session.execute(
+                    select(GroupChange.entity, GroupChange.key)
+                    .join(
+                        GroupOperation,
+                        (GroupOperation.id == GroupChange.operation_id)
+                        & (GroupOperation.scope_id == GroupChange.scope_id),
+                    )
+                    .where(
+                        GroupChange.scope_id == scope_id,
+                        GroupChange.group_id == group_id,
+                        GroupChange.entity.in_(affected_entities),
+                        GroupOperation.group_revision > target.group_revision,
+                    )
+                ).all()
+                for ent, key_val in later_rows:
+                    if (
+                        ent,
+                        json.dumps(key_val, sort_keys=True, separators=(",", ":")),
+                    ) in affected_keys:
+                        raise MaterialError(409, "undo_conflict")
+            ctx = _OpContext(
+                session=session,
+                scope_id=scope_id,
+                group=group,
+                school_year=year,
+                today_mx=today_mx,
+                tomorrow_mx=tomorrow_mx,
+                now_utc=now_utc,
+                changes=[],
+            )
+            try:
+                apply_reverse_changes(ctx, target_changes)
+                group.revision += 1
+                undo_op = GroupOperation(
+                    id=undo_operation_id,
+                    scope_id=scope_id,
+                    group_id=group_id,
+                    actor_id=principal_id,
+                    fingerprint=fingerprint,
+                    kind="undo",
+                    group_revision=group.revision,
+                    undoes=target_operation_id,
+                )
+                session.add(undo_op)
+                session.flush()
+                for change in ctx.changes:
+                    change.operation_id = undo_operation_id
+                    session.add(change)
+                session.flush()
+                session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+            except IntegrityError as exc:
+                raise _translate_db_error(exc) from None
+            session.refresh(undo_op)
+            return operation_receipt(undo_op, ctx.changes)
 
     def delete_student(
         self, actor, scope_id: UUID, group_id: UUID, student_id: UUID, confirm: str

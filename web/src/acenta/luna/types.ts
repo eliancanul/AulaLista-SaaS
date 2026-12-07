@@ -226,7 +226,11 @@ export interface LunaTurn {
   status: LunaCardStatus;
   /** Whether this card has direct interactive controls (if true, never show Deshacer). */
   hasDirectControls: boolean;
-  /** Snapshot before this turn, used ONLY when !hasDirectControls for 8 s Deshacer. */
+  /** ID de la operación atómica creada por esta tarjeta (spec 0018, decisiones 25 y 28). */
+  undoOperationId?: string | null;
+  /** Error al intentar deshacer (p. ej. 409 undo_conflict). */
+  undoError?: string | null;
+  /** Snapshot previo sólo para tarjetas de demostración sin operación en servidor. */
   undoSnapshot?: GroupState;
   undoPrinterSnapshot?: PrinterPrefs;
   undoExpiresAt?: number;
