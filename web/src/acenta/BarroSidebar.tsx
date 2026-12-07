@@ -87,7 +87,7 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   entrega: "Entrega del mes",
   documents: "Documentos",
   annexes: "Anexos",
-  planning: "Planeación",
+  planning: "Nueva planeación de clase",
   analytic: "Programa analítico",
   result: "Documentos",
   ciclo: "Ciclo escolar",

@@ -14,7 +14,7 @@ import {
   type PrintSettings,
 } from "./annex-api";
 import { UiIcon, type UiIconName } from "./ui";
-import "./annexes.css";
+import "./print-settings.css";
 
 type QueueFilter = "all" | "pending" | "sent" | "errors";
 
@@ -51,6 +51,21 @@ const EMPTY_QUEUE_STATE: Record<
     copy: "Todo está al día.",
   },
 };
+
+// Mismo criterio que validate_printer_email del servidor.
+const PRINTER_EMAIL_RE =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\.[A-Za-z]{2,63}$/;
+const EMAIL_ERROR =
+  "Escribe un correo válido, por ejemplo mi-impresora@print.epsonconnect.com.";
+
+function isValidPrinterEmail(value: string): boolean {
+  const cleaned = value.trim();
+  if (!cleaned) return true;
+  if (cleaned.length > 320 || cleaned.includes("..")) return false;
+  if (!PRINTER_EMAIL_RE.test(cleaned)) return false;
+  const local = cleaned.slice(0, cleaned.lastIndexOf("@"));
+  return !local.startsWith(".") && !local.endsWith(".");
+}
 
 function clampCopies(value: number): number {
   if (!Number.isFinite(value)) return 1;
@@ -114,6 +129,7 @@ export function PrintSettingsView({
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [emailError, setEmailError] = useState("");
 
   const syncDot = (list: PrintJob[]) => {
     controller.schools.setHasScheduledPrint(
@@ -176,6 +192,12 @@ export function PrintSettingsView({
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
+    if (!isValidPrinterEmail(printerEmail)) {
+      setEmailError(EMAIL_ERROR);
+      setNotice("");
+      return;
+    }
+    setEmailError("");
     setBusy("saving");
     setError("");
     setNotice("");
@@ -200,6 +222,12 @@ export function PrintSettingsView({
   };
 
   const handleTestPage = async () => {
+    if (!isValidPrinterEmail(printerEmail)) {
+      setEmailError(EMAIL_ERROR);
+      setNotice("");
+      return;
+    }
+    setEmailError("");
     setBusy("test");
     setError("");
     setNotice("");
@@ -319,52 +347,37 @@ export function PrintSettingsView({
   ];
 
   return (
-    <section className="printer-view minimal-printer-page">
-      <div className="printer-inner">
-        <header className="page-header">
-          <div>
-            <p className="minimal-studio-kicker minimal-printer-kicker">
-              <span>
-                {activeSchool.shortName} · {activeSchool.grade}
-              </span>
-              <span className="minimal-kicker-sep" aria-hidden="true">
-                ·
-              </span>
-              <span
-                className={`minimal-status-dot ${isReady ? "is-ready" : "is-pending"}`}
-                aria-hidden="true"
-              />
-              <span>{readinessLabel}</span>
-            </p>
+    <section className="ps-page ps-scope" aria-label="Impresora">
+      <div className="ps-inner">
+        <header className="ps-head">
+          <div className="ps-head-text">
             <h1>Impresora</h1>
+            <p className="ps-lede">
+              Acenta manda tus documentos por correo a tu impresora Epson con
+              Email Print.
+            </p>
           </div>
-          <div className="topbar-right">
-            <button
-              type="button"
-              className="glass-btn-sm"
-              onClick={() => controller.navigate("annexes")}
-            >
-              <UiIcon name="worksheet" size={14} />
-              <span>Anexos</span>
-            </button>
-            <button
-              type="button"
-              className="minimal-ghost-btn"
-              onClick={() => controller.navigate("home")}
-            >
-              Volver al chat
-            </button>
-          </div>
+          <p className="ps-status">
+            <span
+              className={`ps-dot ${isReady ? "is-ready" : "is-pending"}`}
+              aria-hidden="true"
+            />
+            <span>{readinessLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {activeSchool.shortName} · {activeSchool.grade}
+            </span>
+          </p>
         </header>
 
         {error && (
-          <div role="alert" className="ac-banner is-error">
+          <div role="alert" className="ps-banner is-error">
             <UiIcon name="alert" size={18} />
             <span>{error}</span>
             {!settings && !initialLoading && (
               <button
                 type="button"
-                className="minimal-ghost-btn"
+                className="ps-btn is-quiet"
                 disabled={busy !== null}
                 onClick={() => void handleRefresh()}
               >
@@ -374,55 +387,55 @@ export function PrintSettingsView({
           </div>
         )}
         {notice && (
-          <div role="status" className="ac-banner is-success">
+          <div role="status" className="ps-banner is-success">
             <UiIcon name="check" size={18} />
             <span>{notice}</span>
           </div>
         )}
 
         <form
-          className="glass-card minimal-printer-card"
+          className="ps-card ps-form"
+          noValidate
           onSubmit={(e) => void handleSave(e)}
         >
-          <div className="printer-summary-row">
-            <div className="printer-id">
-              <div className="printer-icon-badge" aria-hidden="true">
-                <UiIcon name="printer" size={20} />
-              </div>
-              <div>
-                <h2>Epson Email Print</h2>
-                <p className="minimal-save-whisper">
-                  {settings?.smtp_configured ? "SMTP listo" : "SMTP pendiente"}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="glass-btn-sm"
-              disabled={busy !== null || !printerEmail.trim()}
-              onClick={() => void handleTestPage()}
-            >
-              <UiIcon name="printer" size={14} />
-              <span>{busy === "test" ? "Enviando…" : "Hoja de prueba"}</span>
-            </button>
-          </div>
-
-          <div className="annex-field">
+          <div className="ps-field">
             <label htmlFor="printer-email">Correo de tu impresora</label>
             <input
               id="printer-email"
               type="email"
+              className="ps-input"
               value={printerEmail}
-              onChange={(e) => setPrinterEmail(e.target.value)}
+              onChange={(e) => {
+                setPrinterEmail(e.target.value);
+                setEmailError("");
+              }}
               placeholder="mi-impresora@print.epsonconnect.com"
               autoComplete="email"
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={
+                emailError ? "printer-email-error" : "printer-email-hint"
+              }
             />
+            {emailError ? (
+              <p
+                id="printer-email-error"
+                className="ps-field-error"
+                role="alert"
+              >
+                {emailError}
+              </p>
+            ) : (
+              <p id="printer-email-hint" className="ps-hint">
+                Lo encuentras en Epson Connect, en la sección Email Print.{" "}
+                {settings?.smtp_configured ? "SMTP listo." : "SMTP pendiente."}
+              </p>
+            )}
           </div>
 
-          <div className="minimal-printer-defaults">
-            <div className="annex-field">
+          <div className="ps-defaults">
+            <div className="ps-field">
               <label htmlFor="default-copies">Copias por defecto</label>
-              <div className="minimal-copies-pill">
+              <div className="ps-copies">
                 <button
                   type="button"
                   aria-label="Menos copias"
@@ -456,20 +469,22 @@ export function PrintSettingsView({
               </div>
             </div>
 
-            <div className="annex-field">
+            <div className="ps-field">
               <label htmlFor="default-time">Hora programada</label>
               <input
                 id="default-time"
                 type="time"
+                className="ps-input"
                 value={defaultTime}
                 onChange={(e) => setDefaultTime(e.target.value)}
               />
             </div>
 
-            <div className="annex-field">
+            <div className="ps-field">
               <label htmlFor="printer-tz">Zona horaria</label>
               <select
                 id="printer-tz"
+                className="ps-input"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
               >
@@ -484,12 +499,12 @@ export function PrintSettingsView({
             </div>
           </div>
 
-          <details className="printer-guide minimal-printer-guide">
+          <details className="ps-guide">
             <summary>
               <UiIcon name="chevron-down" size={15} />
               <span>Cómo encontrar el correo Epson</span>
             </summary>
-            <ol className="printer-guide-steps">
+            <ol>
               <li>
                 En <strong>Epson Connect</strong>, activa{" "}
                 <strong>Email Print</strong> y copia tu dirección{" "}
@@ -505,10 +520,19 @@ export function PrintSettingsView({
             </ol>
           </details>
 
-          <div className="minimal-printer-actions">
+          <div className="ps-actions">
+            <button
+              type="button"
+              className="ps-btn"
+              disabled={busy !== null || !printerEmail.trim()}
+              onClick={() => void handleTestPage()}
+            >
+              <UiIcon name="printer" size={14} />
+              <span>{busy === "test" ? "Enviando…" : "Hoja de prueba"}</span>
+            </button>
             <button
               type="submit"
-              className="btn-accent-pill"
+              className="ps-btn is-primary"
               disabled={busy !== null}
             >
               {busy === "saving" ? "Guardando…" : "Guardar"}
@@ -516,24 +540,21 @@ export function PrintSettingsView({
           </div>
         </form>
 
-        <section
-          className="glass-card minimal-queue-panel"
-          aria-label="Cola de impresión"
-        >
-          <div className="minimal-queue-header">
-            <div className="minimal-queue-title">
+        <section className="ps-queue" aria-label="Cola de impresión">
+          <div className="ps-queue-head">
+            <div className="ps-queue-title">
               <h2>Cola de impresión</h2>
               {pendingCount > 0 && (
-                <span className="minimal-save-whisper">
+                <span className="ps-hint">
                   {pendingCount}{" "}
                   {pendingCount === 1 ? "programado" : "programados"}
                 </span>
               )}
             </div>
-            <div className="minimal-canvas-icons">
+            <div className="ps-queue-tools">
               <button
                 type="button"
-                className="minimal-icon-btn"
+                className="ps-btn is-icon"
                 aria-label="Actualizar cola"
                 title="Actualizar cola"
                 disabled={busy !== null}
@@ -544,7 +565,7 @@ export function PrintSettingsView({
               {failedCount > 0 && (
                 <button
                   type="button"
-                  className="minimal-ghost-btn"
+                  className="ps-btn is-quiet"
                   disabled={busy !== null}
                   onClick={() => void handleClearQueue("failed")}
                 >
@@ -554,7 +575,7 @@ export function PrintSettingsView({
               {deletableCount > 0 && !confirmClear && (
                 <button
                   type="button"
-                  className="minimal-icon-btn is-danger"
+                  className="ps-btn is-icon is-danger"
                   aria-label="Vaciar cola"
                   title="Vaciar cola"
                   disabled={busy !== null}
@@ -568,7 +589,7 @@ export function PrintSettingsView({
 
           {confirmClear && deletableCount > 0 && (
             <div
-              className="inline-confirm-bar"
+              className="ps-confirm"
               role="region"
               aria-label="Confirmar vaciado de cola"
             >
@@ -579,10 +600,10 @@ export function PrintSettingsView({
                   : `los ${deletableCount} trabajos`}{" "}
                 de la cola?
               </span>
-              <div className="annex-actions-bar">
+              <div className="ps-confirm-actions">
                 <button
                   type="button"
-                  className="btn-danger-subtle btn-sm"
+                  className="ps-btn is-danger-solid"
                   disabled={busy !== null}
                   onClick={() => void handleClearQueue("all")}
                 >
@@ -590,7 +611,7 @@ export function PrintSettingsView({
                 </button>
                 <button
                   type="button"
-                  className="btn-sm"
+                  className="ps-btn"
                   disabled={busy !== null}
                   onClick={() => setConfirmClear(false)}
                 >
@@ -601,7 +622,7 @@ export function PrintSettingsView({
           )}
 
           <div
-            className="segmented-glass minimal-queue-tabs"
+            className="ps-seg"
             role="tablist"
             aria-label="Filtrar cola de impresión"
           >
@@ -611,7 +632,7 @@ export function PrintSettingsView({
                 type="button"
                 role="tab"
                 aria-selected={queueFilter === tab.id}
-                className={queueFilter === tab.id ? "active" : ""}
+                className={queueFilter === tab.id ? "is-on" : ""}
                 onClick={() => setQueueFilter(tab.id)}
               >
                 {tab.label}
@@ -620,35 +641,28 @@ export function PrintSettingsView({
           </div>
 
           {initialLoading ? (
-            <div className="minimal-queue-empty" role="status" aria-live="polite">
+            <div className="ps-card ps-empty" role="status" aria-live="polite">
               <UiIcon name="printer" size={22} />
               <h3>Cargando cola de impresión…</h3>
               <p>Recuperando la configuración de Epson y los envíos recientes.</p>
             </div>
           ) : !filteredJobs.length ? (
-            <div className="minimal-queue-empty">
+            <div className="ps-card ps-empty">
               <UiIcon name={EMPTY_QUEUE_STATE[queueFilter].icon} size={22} />
               <h3>{EMPTY_QUEUE_STATE[queueFilter].title}</h3>
               <p>{EMPTY_QUEUE_STATE[queueFilter].copy}</p>
             </div>
           ) : (
-            <ul className="minimal-queue-list">
+            <ul className="ps-card ps-list">
               {filteredJobs.map((job) => (
-                <li key={job.id} className="minimal-queue-row">
-                  <div className="minimal-queue-row-main">
-                    <div className="minimal-queue-row-title">
-                      <span
-                        className={`minimal-job-dot is-${job.status}`}
-                        aria-hidden="true"
-                      />
-                      <strong>{job.annex_title}</strong>
-                    </div>
-                    <p className="minimal-queue-row-meta">
+                <li key={job.id} className="ps-row">
+                  <UiIcon name="document" size={16} className="ps-row-icon" />
+                  <div className="ps-row-main">
+                    <strong>{job.annex_title}</strong>
+                    <p className="ps-row-meta">
                       <span>
                         {job.copies} {job.copies === 1 ? "copia" : "copias"}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{statusLabel[job.status]}</span>
                       <span aria-hidden="true">·</span>
                       <time dateTime={job.sent_at ?? job.scheduled_for}>
                         {formatDateTime(job.sent_at ?? job.scheduled_for)}
@@ -656,16 +670,19 @@ export function PrintSettingsView({
                     </p>
                     {(job.status === "failed" ||
                       (job.status !== "sent" && Boolean(job.last_error))) && (
-                      <p className="minimal-queue-row-error" role="alert">
+                      <p className="ps-row-error" role="alert">
                         {humanizePrintError(job.last_error)}
                       </p>
                     )}
                   </div>
-                  <div className="minimal-queue-row-actions">
+                  <span className={`ps-chip is-${job.status}`}>
+                    {statusLabel[job.status]}
+                  </span>
+                  <div className="ps-row-actions">
                     {job.status === "pending" && (
                       <button
                         type="button"
-                        className="minimal-ghost-btn"
+                        className="ps-btn is-quiet"
                         disabled={busy !== null}
                         onClick={() => void handleCancel(job.id)}
                       >
@@ -675,7 +692,7 @@ export function PrintSettingsView({
                     {job.status === "failed" && (
                       <button
                         type="button"
-                        className="minimal-ghost-btn"
+                        className="ps-btn is-quiet"
                         disabled={busy !== null}
                         onClick={() => void handleRetry(job.id)}
                       >
@@ -685,7 +702,7 @@ export function PrintSettingsView({
                     {job.status !== "sending" && (
                       <button
                         type="button"
-                        className="minimal-icon-btn is-danger"
+                        className="ps-btn is-icon is-danger"
                         aria-label={`Eliminar trabajo ${job.annex_title}`}
                         title="Eliminar"
                         disabled={busy !== null}

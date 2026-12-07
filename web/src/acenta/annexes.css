@@ -3,8 +3,7 @@
    Consumes centralized --ac-* tokens exclusively.
    ========================================================================== */
 
-.annexes-page,
-.printer-page {
+.annexes-page {
   width: min(1200px, 100%);
   margin: 0 auto;
   padding: var(--ac-space-7) var(--ac-space-6) var(--ac-space-12);
@@ -152,13 +151,6 @@
   display: grid;
   gap: var(--ac-space-5);
   min-width: 0;
-}
-
-.printer-grid {
-  display: grid;
-  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
-  gap: var(--ac-space-6);
-  align-items: start;
 }
 
 /* --------------------------------------------------------------------------
@@ -945,112 +937,6 @@
 }
 
 /* --------------------------------------------------------------------------
-   Printer Readiness Hero & Collapsible Setup Guide
-   -------------------------------------------------------------------------- */
-.printer-hero {
-  background: var(--ac-surface);
-  border: 1px solid var(--ac-border-subtle);
-  border-radius: var(--ac-radius-lg);
-  box-shadow: var(--ac-shadow-card);
-  padding: var(--ac-space-5);
-  display: grid;
-  gap: var(--ac-space-4);
-}
-
-.printer-hero.is-ready {
-  border-left: 4px solid var(--ac-sage-solid);
-}
-
-.printer-hero.is-warning {
-  border-left: 4px solid var(--ac-ochre-dot);
-}
-
-.printer-hero-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ac-space-2);
-}
-
-.printer-hero-copy {
-  font-size: var(--ac-text-sm);
-  color: var(--ac-ink-secondary);
-}
-
-.printer-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--ac-space-3);
-}
-
-.printer-metric {
-  padding: 12px 14px;
-  border-radius: var(--ac-radius-md);
-  background: var(--ac-surface-warm);
-  border: 1px solid var(--ac-border-subtle);
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.printer-metric-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ac-ink-secondary);
-}
-
-.printer-metric-value {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ac-ink);
-  overflow-wrap: anywhere;
-}
-
-.printer-guide {
-  border: 1px solid var(--ac-border-subtle);
-  border-radius: var(--ac-radius-md);
-  background: var(--ac-surface-warm);
-  padding: 10px 14px;
-}
-
-.printer-guide summary {
-  cursor: pointer;
-  font-size: var(--ac-text-sm);
-  font-weight: 600;
-  color: var(--ac-ink);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  list-style: none;
-}
-
-.printer-guide summary::-webkit-details-marker {
-  display: none;
-}
-
-.printer-guide[open] summary .ui-icon {
-  transform: rotate(180deg);
-}
-
-.printer-guide summary .ui-icon {
-  transition: transform var(--ac-dur-fast) var(--ac-ease-out);
-  color: var(--ac-action);
-}
-
-.printer-guide-steps {
-  margin: 10px 0 2px;
-  padding-left: 20px;
-  display: grid;
-  gap: 6px;
-  font-size: var(--ac-text-sm);
-  color: var(--ac-ink-body);
-  line-height: var(--ac-leading-normal);
-}
-
-/* --------------------------------------------------------------------------
    Print Queue List & Job Cards
    -------------------------------------------------------------------------- */
 .print-jobs-list {
@@ -1174,19 +1060,13 @@
    Responsive Breakpoints (920px, 600px, 320px)
    -------------------------------------------------------------------------- */
 @media (max-width: 920px) {
-  .annexes-grid,
-  .printer-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .printer-metrics {
+  .annexes-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 600px) {
-  .annexes-page,
-  .printer-page {
+  .annexes-page {
     padding: var(--ac-space-4) var(--ac-space-3) var(--ac-space-10);
     gap: var(--ac-space-4);
   }
@@ -1196,8 +1076,7 @@
   }
 
   .annex-card,
-  .annex-print-studio,
-  .printer-hero {
+.annex-print-studio {
     padding: var(--ac-space-4);
   }
 
@@ -1735,13 +1614,6 @@
   white-space: nowrap;
 }
 
-.minimal-canvas-icons {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-
 .minimal-icon-btn {
   width: 34px;
   height: 34px;
@@ -2197,322 +2069,6 @@
   padding: 2px 6px;
   font-size: 11.5px;
   color: #444444;
-}
-
-/* ==========================================================================
-   Liquid Glass v3.5 — Impresora y Cola
-   ========================================================================== */
-.printer-view.minimal-printer-page {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  padding: 36px clamp(16px, 4vw, 40px) 64px;
-}
-
-.printer-inner {
-  max-width: 780px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-}
-
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.page-header h1 {
-  font-family: var(--ac-font-display);
-  font-size: clamp(30px, 4vw, 36px);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  color: var(--ac-ink);
-  margin: 4px 0 0;
-}
-
-.minimal-printer-kicker {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-}
-
-.minimal-kicker-sep {
-  opacity: 0.48;
-}
-
-.minimal-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-  flex: none;
-}
-
-.minimal-status-dot.is-ready {
-  background: var(--ac-sage-solid);
-}
-
-.minimal-status-dot.is-pending {
-  background: var(--ac-ochre-dot);
-}
-
-.minimal-printer-card {
-  gap: 18px;
-}
-
-.printer-summary-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.printer-id {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.printer-id h2 {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ac-ink);
-  margin: 0;
-}
-
-.printer-id .minimal-save-whisper {
-  margin: 2px 0 0;
-}
-
-.printer-icon-badge {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: var(--ac-glass-shadow-sm);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ac-action);
-  flex: none;
-}
-
-.minimal-printer-card .annex-field input:not([type="number"]),
-.minimal-printer-card .annex-field select {
-  border-radius: 14px;
-  border: 1px solid var(--ac-glass-stroke-strong);
-  background: rgba(255, 255, 255, 0.72);
-  padding: 9px 12px;
-  font-size: 14.5px;
-}
-
-.minimal-printer-card .annex-field input:not([type="number"]):focus,
-.minimal-printer-card .annex-field select:focus {
-  background: #ffffff;
-  border-color: var(--ac-action-border);
-  box-shadow: 0 0 0 3px var(--ac-action-soft);
-}
-
-.minimal-printer-defaults {
-  display: grid;
-  grid-template-columns: auto minmax(140px, 1fr) minmax(180px, 1.35fr);
-  gap: 14px;
-  align-items: end;
-}
-
-.minimal-printer-guide {
-  background: rgba(255, 255, 255, 0.56);
-  border: 1px solid var(--ac-glass-stroke);
-  border-radius: 14px;
-  padding: 10px 14px;
-}
-
-.minimal-printer-guide summary {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ac-ink-secondary);
-}
-
-.minimal-printer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-top: 2px;
-}
-
-.minimal-queue-panel {
-  gap: 14px;
-  min-width: 0;
-}
-
-.minimal-queue-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.minimal-queue-title {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.minimal-queue-title h2 {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ac-ink);
-  margin: 0;
-}
-
-.minimal-queue-tabs {
-  width: fit-content;
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-
-.minimal-queue-empty {
-  padding: var(--ac-space-10) var(--ac-space-5);
-  text-align: center;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  color: var(--ac-ink-muted);
-}
-
-.minimal-queue-empty .ui-icon {
-  color: var(--ac-ink-muted);
-  opacity: 0.65;
-}
-
-.minimal-queue-empty h3 {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ac-ink);
-  margin: 0;
-}
-
-.minimal-queue-empty p {
-  font-size: 13.5px;
-  max-width: 40ch;
-  line-height: 1.5;
-  margin: 0;
-}
-
-.minimal-queue-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.minimal-queue-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  padding: 13px 16px;
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.66);
-  border: 1px solid rgba(28, 28, 26, 0.06);
-  transition: background-color 140ms var(--ac-ease-out);
-}
-
-.minimal-queue-row:hover {
-  background: rgba(255, 255, 255, 0.9);
-}
-
-.minimal-queue-row-main {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  flex: 1 1 220px;
-}
-
-.minimal-queue-row-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.minimal-queue-row-title strong {
-  font-size: 14.5px;
-  font-weight: 500;
-  color: var(--ac-ink);
-  overflow-wrap: anywhere;
-}
-
-.minimal-job-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--ac-ink-muted);
-}
-
-.minimal-job-dot.is-sent {
-  background: var(--ac-sage-solid);
-}
-
-.minimal-job-dot.is-pending,
-.minimal-job-dot.is-sending {
-  background: var(--ac-ochre-dot);
-}
-
-.minimal-job-dot.is-failed {
-  background: var(--ac-danger-ink);
-}
-
-.minimal-queue-row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding-left: 15px;
-  font-size: 12.5px;
-  color: var(--ac-ink-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.minimal-queue-row-error {
-  margin: 4px 0 0 15px;
-  font-size: 12.5px;
-  color: var(--ac-danger-ink);
-  line-height: 1.45;
-}
-
-.minimal-queue-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-
-@media (max-width: 720px) {
-  .printer-view.minimal-printer-page {
-    padding: 24px 16px 48px;
-  }
-
-  .minimal-printer-defaults {
-    grid-template-columns: 1fr;
-  }
 }
 
 

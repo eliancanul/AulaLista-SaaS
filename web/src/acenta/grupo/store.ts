@@ -56,7 +56,6 @@ export interface GroupRepository {
   toggleInstrumentContent(id: string, contentId: string): void;
   addCustomContent(field: Field, title: string): string;
   setGrade(instrumentId: string, studentId: string, contentId: string, score: Score | null, date?: ISODate): void;
-  fillUngraded(instrumentId: string, contentId: string, score: Score): void;
   // entrega
   addAttachment(month: MonthKey, title: string, url: string): void;
   removeAttachment(id: string): void;
@@ -303,17 +302,6 @@ export class MemoryGroupRepository implements GroupRepository {
     this.write((s) => {
       s.grades = s.grades.filter((g) => !(g.instrumentId === instrumentId && g.studentId === studentId && g.contentId === contentId));
       if (score !== null) s.grades.push({ instrumentId, studentId, contentId, score, date: date ?? s.today });
-    });
-  }
-
-  /** «Pintar a todos» solo pinta a quien no tiene calificación en ese contenido. */
-  fillUngraded(instrumentId: string, contentId: string, score: Score) {
-    this.write((s) => {
-      for (const student of s.students) {
-        if (student.joinedOn > s.today || (student.leftOn && student.leftOn <= s.today)) continue;
-        if (s.grades.some((g) => g.instrumentId === instrumentId && g.studentId === student.id && g.contentId === contentId)) continue;
-        s.grades.push({ instrumentId, studentId: student.id, contentId, score, date: s.today });
-      }
     });
   }
 

@@ -59,7 +59,7 @@ function annexParts(annex: Annex, fallback: number) {
   return m ? { n: m[1], name: m[2], numbered: true } : { n: String(fallback), name: annex.title, numbered: false };
 }
 
-function useNarrow(query = "(max-width: 640px)") {
+export function useNarrow(query = "(max-width: 640px)") {
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
   useEffect(() => {
     const mq = window.matchMedia(query);
@@ -174,7 +174,7 @@ export function BitacoraView({ topbarSlot }: { topbarSlot?: HTMLElement | null }
   );
 }
 
-function Capsule<T extends string>({
+export function Capsule<T extends string>({
   label,
   value,
   options,
