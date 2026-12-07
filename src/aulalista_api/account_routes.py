@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from aulalista_api.account import (
     AccountService,
+    CloseAccountRequest,
     EmailLinkRequest,
     EmailLinkVerifyRequest,
     GoogleLinkRequest,
@@ -75,4 +76,19 @@ def install_account_routes(app: FastAPI, engine) -> None:
     ):
         body = await _parse(request, GoogleLinkRequest)
         doc = await run_in_threadpool(service.link_google, actor, scope_id, body)
+        return JSONResponse(doc, headers={"Cache-Control": "no-store"})
+
+    @app.post("/scopes/{scope_id}/account/close", tags=["account"])
+    async def close_account_groups(
+        scope_id: UUID, request: Request, actor=Depends(require_actor)
+    ):
+        if request.headers.get("content-length") in (
+            None,
+            "0",
+        ) and not request.headers.get("transfer-encoding"):
+            raise MaterialError(422, "confirmation_required")
+        body = await _parse(request, CloseAccountRequest)
+        doc = await run_in_threadpool(
+            service.close_account_groups, actor, scope_id, body
+        )
         return JSONResponse(doc, headers={"Cache-Control": "no-store"})

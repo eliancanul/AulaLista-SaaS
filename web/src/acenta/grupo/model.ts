@@ -33,6 +33,17 @@ export interface Group {
   name: string;
 }
 
+/** Etiqueta visible del grupo sin espacios ni puntos colgantes cuando `name` está vacío. */
+export function formatGroupLabel(group: Pick<Group, "grade" | "name">): string {
+  const grade = group.grade.trim();
+  const name = group.name.trim();
+  if (!grade && !name) return "";
+  if (!name) return grade;
+  if (!grade) return name;
+  if (name === grade || name.startsWith(`${grade} `)) return name;
+  return `${grade} ${name}`;
+}
+
 export type StudentSex = "F" | "M";
 export type OwnNameLevel = "si" | "en_proceso" | "no";
 export type WritingLevel = "presilabico" | "silabico" | "silabico_alfabetico" | "alfabetico";
@@ -77,7 +88,7 @@ export type AttendanceStatus = "present" | "absent" | "late";
 export interface Attendance {
   studentId: string;
   date: ISODate;
-  status?: "absent" | "late";
+  status?: AttendanceStatus;
   present?: boolean;
 }
 

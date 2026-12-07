@@ -1108,7 +1108,7 @@ def test_runtime_grants_are_column_scoped(migrated_database, runtime_database, a
         "UPDATE student SET list_number = 99 WHERE id = :s",
         "UPDATE student SET scope_id = scope_id WHERE id = :s",
         "UPDATE attendance_mark SET on_date = on_date WHERE student_id = :s",
-        "DELETE FROM behavior_note WHERE student_id = :s",
+        "DELETE FROM student WHERE id = :s",
         "DELETE FROM group_school_year WHERE group_id = :g",
         "TRUNCATE attendance_mark",
     ):
