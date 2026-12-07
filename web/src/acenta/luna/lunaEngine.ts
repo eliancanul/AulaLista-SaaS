@@ -755,8 +755,13 @@ export function runLunaCommand(
             });
           }
           if (annexId) {
+            const seenExceptions = new Set<string>();
+            for (const r of resolved) {
+              if (seenExceptions.has(r.studentId)) continue;
+              seenExceptions.add(r.studentId);
+              repo.setAnnexMark(annexId, r.studentId, false);
+            }
             repo.markAllDone(annexId);
-            for (const r of resolved) repo.setAnnexMark(annexId, r.studentId, false);
           }
         })
       : null;
@@ -811,16 +816,18 @@ export function runLunaCommand(
         defaultedYes && !offline
           ? runCardBatch(() => {
               const activeStudents = before.students.filter((s) => enrolledOn(s, date));
+              // Excepciones («menos Diego») reciben No (0) en el primer criterio y se omiten de «todo en sí» (1).
+              const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
+              const exceptionIds = new Set(resolved.map((r) => r.studentId));
               for (const item of inst.items) {
                 for (const st of activeStudents) {
                   if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
-                  repo.setGrade(inst.id, st.id, item.contentId, 2, date);
+                  if (item.contentId === firstContent && exceptionIds.has(st.id)) {
+                    repo.setGrade(inst.id, st.id, firstContent, 0, date);
+                    continue;
+                  }
+                  repo.setGrade(inst.id, st.id, item.contentId, 1, date);
                 }
-              }
-              // If user also named exceptions ("menos Diego"), set them to No (1)
-              const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
-              for (const r of resolved) {
-                repo.setGrade(inst.id, r.studentId, firstContent, 1, date);
               }
             })
           : null;

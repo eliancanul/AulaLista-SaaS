@@ -77,6 +77,7 @@ export interface GroupRepository {
   resolveConflictUseMine?(entityKey: string): void;
   resolveConflictKeepServer?(entityKey: string): void;
   runBatch?(fn: () => void): string | null;
+  onBeforeClose?(listener: () => void): () => void;
   // alumnos
   addStudent(name: string, joinedOn: ISODate, profile?: StudentProfile): string;
   updateStudentProfile(studentId: string, patch: StudentProfile): { ok: true } | { ok: false; reason: string };

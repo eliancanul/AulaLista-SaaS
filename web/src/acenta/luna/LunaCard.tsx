@@ -546,17 +546,17 @@ function InstrumentCardBody({
                 <div className="luna-seg" role="group" aria-label={`${s.name} en ${content?.title ?? instrument.title}`}>
                   <button
                     type="button"
-                    aria-pressed={current === 2}
-                    className={current === 2 ? "is-on is-present" : ""}
-                    onClick={() => handleScore(s.id, 2)}
+                    aria-pressed={current === 1}
+                    className={current === 1 ? "is-on is-present" : ""}
+                    onClick={() => handleScore(s.id, 1)}
                   >
                     Sí
                   </button>
                   <button
                     type="button"
-                    aria-pressed={current === 1}
-                    className={current === 1 ? "is-on is-absent" : ""}
-                    onClick={() => handleScore(s.id, 1)}
+                    aria-pressed={current === 0}
+                    className={current === 0 ? "is-on is-absent" : ""}
+                    onClick={() => handleScore(s.id, 0)}
                   >
                     No
                   </button>

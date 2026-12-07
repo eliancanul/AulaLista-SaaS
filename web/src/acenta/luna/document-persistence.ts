@@ -91,14 +91,17 @@ export function diffRezagoChanges(
  * del campo o al desmontar (spec 0018, decisión 25).
  */
 export class DocumentFieldDebouncer {
-  private pending = new Map<string, { timer: ReturnType<typeof setTimeout>; commit: () => void }>();
+  private pending = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; repo?: GroupRepository; commit: () => void }
+  >();
   private readonly delayMs: number;
 
   constructor(delayMs: number = DOCUMENT_DEBOUNCE_MS) {
     this.delayMs = delayMs;
   }
 
-  schedule(key: string, immediate: boolean, commit: () => void): void {
+  schedule(key: string, immediate: boolean, commit: () => void, repo?: GroupRepository): void {
     const existing = this.pending.get(key);
     if (existing) {
       clearTimeout(existing.timer);
@@ -112,15 +115,30 @@ export class DocumentFieldDebouncer {
       this.pending.delete(key);
       commit();
     }, this.delayMs);
-    this.pending.set(key, { timer, commit });
+    this.pending.set(key, { timer, repo, commit });
   }
 
   flushAll(): void {
-    const entries = Array.from(this.pending.entries());
+    const entries = Array.from(this.pending.values());
     this.pending.clear();
-    for (const [, entry] of entries) {
+    for (const entry of entries) {
       clearTimeout(entry.timer);
-      entry.commit();
+    }
+    const byRepo = new Map<GroupRepository | null, (() => void)[]>();
+    for (const entry of entries) {
+      const bucketKey = entry.repo ?? null;
+      const list = byRepo.get(bucketKey);
+      if (list) list.push(entry.commit);
+      else byRepo.set(bucketKey, [entry.commit]);
+    }
+    for (const [repo, commits] of byRepo.entries()) {
+      if (repo?.runBatch && commits.length > 1) {
+        repo.runBatch(() => {
+          for (const commit of commits) commit();
+        });
+      } else {
+        for (const commit of commits) commit();
+      }
     }
   }
 
@@ -132,9 +150,14 @@ export class DocumentFieldDebouncer {
     }
     for (const change of diffFichaChanges(prev, next)) {
       const key = `ficha:${change.moment}:${change.field}`;
-      this.schedule(key, change.immediate, () => {
-        repo.setFichaField?.(change.moment, change.field, change.value);
-      });
+      this.schedule(
+        key,
+        change.immediate,
+        () => {
+          repo.setFichaField?.(change.moment, change.field, change.value);
+        },
+        repo,
+      );
     }
   }
 
@@ -142,9 +165,14 @@ export class DocumentFieldDebouncer {
     if (!repo.setRezagoField) return;
     for (const change of diffRezagoChanges(prev, next)) {
       const key = `rezago:${change.periodKey}:${change.field}`;
-      this.schedule(key, change.immediate, () => {
-        repo.setRezagoField?.(change.periodKey, change.field, change.value);
-      });
+      this.schedule(
+        key,
+        change.immediate,
+        () => {
+          repo.setRezagoField?.(change.periodKey, change.field, change.value);
+        },
+        repo,
+      );
     }
   }
 }

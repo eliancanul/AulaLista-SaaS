@@ -6,7 +6,7 @@ import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
 import { OnboardingCard } from "./OnboardingCard";
-import { GroupWorkspaceView, type GroupRepository, type GroupState } from "./grupo";
+import { GroupWorkspaceView, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
 import { DocumentFieldDebouncer } from "./luna/document-persistence";
 import {
@@ -234,6 +234,7 @@ export function ChatContextEditor({controller}: {controller: AcentaController}) 
 
 const NOOP_SUBSCRIBE = () => () => {};
 const EMPTY_GROUP_SNAPSHOT = () => null as GroupState | null;
+const EMPTY_GROUP_SAVE_STATE = () => null as GroupSaveState | null;
 
 export function Chat({
   controller,
@@ -260,6 +261,12 @@ export function Chat({
   const groupState = useSyncExternalStore(
     groupRepo ? groupRepo.subscribe : NOOP_SUBSCRIBE,
     groupRepo ? groupRepo.snapshot : EMPTY_GROUP_SNAPSHOT,
+    groupRepo ? groupRepo.snapshot : EMPTY_GROUP_SNAPSHOT,
+  );
+  const groupSaveState = useSyncExternalStore(
+    groupRepo ? groupRepo.subscribe : NOOP_SUBSCRIBE,
+    groupRepo?.saveState ? groupRepo.saveState : EMPTY_GROUP_SAVE_STATE,
+    groupRepo?.saveState ? groupRepo.saveState : EMPTY_GROUP_SAVE_STATE,
   );
   const activeSchool = controller.schools.getActiveSchool();
   const thread = controller.chat.current();
@@ -285,6 +292,8 @@ export function Chat({
 
   // Luna local cards, printer prefs, autocomplete & side-by-side split pane (strictly in memory)
   const [lunaTurns, setLunaTurns] = useState<LunaTurn[]>([]);
+  const lunaTurnsRef = useRef<LunaTurn[]>(lunaTurns);
+  lunaTurnsRef.current = lunaTurns;
   const [printerPrefs, setPrinterPrefs] = useState<PrinterPrefs>(() => ({ ...DEFAULT_PRINTER_PREFS }));
   const [splitPane, setSplitPane] = useState<{ view: GroupNavTarget; label: string; turnId: string } | null>(null);
   const [lunaAnnouncement, setLunaAnnouncement] = useState("");
@@ -293,9 +302,12 @@ export function Chat({
   if (!docDebouncerRef.current) docDebouncerRef.current = new DocumentFieldDebouncer();
   useEffect(() => {
     const debouncer = docDebouncerRef.current;
-    return () => debouncer?.flushAll();
+    const detachBeforeClose = groupRepo?.onBeforeClose?.(() => debouncer?.flushAll());
+    return () => {
+      detachBeforeClose?.();
+      debouncer?.flushAll();
+    };
   }, [groupRepo]);
-  const groupSaveState = groupRepo?.saveState?.() ?? null;
 
   const setDraftValue = (value: string) => {
     if (useAgentChat) {
@@ -717,28 +729,36 @@ export function Chat({
       );
     },
     onUpdateFicha: (turnId, updater) => {
-      setLunaTurns((prev) =>
-        prev.map((t) => {
-          if (t.id !== turnId || t.payload.kind !== "ficha") return t;
-          const nextPayload = updater(t.payload);
-          if (groupRepo) {
-            docDebouncerRef.current?.persistFichaDiff(groupRepo, t.payload, nextPayload);
-          }
-          return { ...t, status: "saved", payload: nextPayload };
-        }),
+      const target = lunaTurnsRef.current.find((t) => t.id === turnId);
+      if (!target || target.payload.kind !== "ficha") return;
+      const prevPayload = target.payload;
+      const nextPayload = updater(prevPayload);
+      if (groupRepo) {
+        docDebouncerRef.current?.persistFichaDiff(groupRepo, prevPayload, nextPayload);
+      }
+      const nextTurns = lunaTurnsRef.current.map((t) =>
+        t.id === turnId && t.payload.kind === "ficha"
+          ? { ...t, status: "saved" as const, payload: nextPayload }
+          : t,
       );
+      lunaTurnsRef.current = nextTurns;
+      setLunaTurns(nextTurns);
     },
     onUpdateRezago: (turnId, updater) => {
-      setLunaTurns((prev) =>
-        prev.map((t) => {
-          if (t.id !== turnId || t.payload.kind !== "rezago") return t;
-          const nextPayload = updater(t.payload);
-          if (groupRepo) {
-            docDebouncerRef.current?.persistRezagoDiff(groupRepo, t.payload, nextPayload);
-          }
-          return { ...t, payload: nextPayload };
-        }),
+      const target = lunaTurnsRef.current.find((t) => t.id === turnId);
+      if (!target || target.payload.kind !== "rezago") return;
+      const prevPayload = target.payload;
+      const nextPayload = updater(prevPayload);
+      if (groupRepo) {
+        docDebouncerRef.current?.persistRezagoDiff(groupRepo, prevPayload, nextPayload);
+      }
+      const nextTurns = lunaTurnsRef.current.map((t) =>
+        t.id === turnId && t.payload.kind === "rezago"
+          ? { ...t, payload: nextPayload }
+          : t,
       );
+      lunaTurnsRef.current = nextTurns;
+      setLunaTurns(nextTurns);
     },
     onFlushDocumentFields: () => {
       docDebouncerRef.current?.flushAll();
