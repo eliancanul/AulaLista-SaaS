@@ -37,6 +37,22 @@ export function GroupWorkspaceView({
   );
 }
 
+export { BASE_CONTENTS } from "./catalog";
 export { buildGroupState, defaultSchoolYear, defaultContents, TODAY } from "./fixtures";
-export { MemoryGroupRepository, type GroupRepository, type GroupState } from "./store";
+export {
+  HttpGroupRepository,
+  attachBeforeUnloadGuard,
+  localTodayISO,
+  type HttpGroupDocument,
+  type HttpGroupRepositoryOptions,
+} from "./http-store";
+export {
+  MemoryGroupRepository,
+  type GroupConflictEntry,
+  type GroupRepository,
+  type GroupSaveState,
+  type GroupState,
+  type GroupValidationEntry,
+  type PendingGroupOperation,
+} from "./store";
 export * from "./model";

@@ -77,7 +77,7 @@ export type AttendanceStatus = "present" | "absent" | "late";
 export interface Attendance {
   studentId: string;
   date: ISODate;
-  status?: "absent" | "late";
+  status?: AttendanceStatus;
   present?: boolean;
 }
 

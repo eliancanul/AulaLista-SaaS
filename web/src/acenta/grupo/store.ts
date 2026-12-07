@@ -15,12 +15,54 @@ import {
 
 export interface GroupState extends GroupData {
   today: ISODate;
+  /** Días con la lista de asistencia cerrada (spec 0018). */
+  attendanceTaken?: ISODate[];
   savedComments: Record<string, string>;
+  /** Campos manuales persistidos de Ficha de grupo por momento (`m1`|`m2`|`m3`). */
+  fichaMoments?: Record<string, Record<string, unknown>>;
+  /** Campos manuales persistidos del Informe de rezago por periodo. */
+  rezagoReports?: Record<string, Record<string, unknown>>;
   drafts: {
     student: Record<string, string>;
     studentFallback: string;
     group: string;
   };
+}
+
+export interface PendingGroupOperation {
+  operationId: string;
+  steps: Record<string, unknown>[];
+  entityKeys: string[];
+  attempts: number;
+  status: "queued" | "sending" | "retrying" | "paused_auth" | "conflict" | "rejected";
+  errorCode?: string;
+  errorMessage?: string;
+  serverCurrent?: unknown;
+  localValue?: unknown;
+}
+
+export interface GroupConflictEntry {
+  operationId: string;
+  entityKey: string;
+  serverValue: unknown;
+  localValue: unknown;
+}
+
+export interface GroupValidationEntry {
+  operationId: string;
+  entityKey: string;
+  code: string;
+  message: string;
+}
+
+export interface GroupSaveState {
+  phase: "idle" | "loading" | "synced" | "saving" | "pending" | "paused_auth" | "conflict" | "error";
+  pendingCount: number;
+  hasUnsavedChanges: boolean;
+  pending: PendingGroupOperation[];
+  conflicts: Record<string, GroupConflictEntry>;
+  validationErrors: Record<string, GroupValidationEntry>;
+  lastOperationId: string | null;
 }
 
 export interface GroupRepository {
@@ -29,13 +71,26 @@ export interface GroupRepository {
   readOnly(): boolean;
   /** Restaura una instantánea previa (usado por «Deshacer» y «Revertir» en Luna). */
   restore(state: GroupState): void;
+  // persistencia HTTP y cola en memoria (spec 0018, decisiones 28 y 29)
+  load?(): Promise<boolean>;
+  undo?(operationId: string): Promise<{ ok: true } | { ok: false; reason: string }>;
+  saveState?(): GroupSaveState;
+  retryPending?(): Promise<void>;
+  resumeAfterAuth?(): Promise<void>;
+  resolveConflictUseMine?(entityKey: string): void;
+  resolveConflictKeepServer?(entityKey: string): void;
+  runBatch?(fn: () => void): string | null;
   // alumnos
   addStudent(name: string, joinedOn: ISODate, profile?: StudentProfile): string;
   updateStudentProfile(studentId: string, patch: StudentProfile): { ok: true } | { ok: false; reason: string };
+  renameStudent?(studentId: string, name: string): void;
+  voidStudent?(studentId: string): void;
   withdrawStudent(studentId: string, leftOn: ISODate): void;
+  deleteStudent?(studentId: string, confirmName: string): Promise<void>;
   // bitácora
   setAttendanceStatus(studentId: string, date: ISODate, status: AttendanceStatus): void;
   setAbsent(studentId: string, date: ISODate, absent: boolean): void;
+  completeAttendance?(date: ISODate): void;
   bumpParticipation(studentId: string, date: ISODate, delta: 1 | -1): void;
   addBehaviorNote(studentId: string, date: ISODate, note: string): void;
   addAnnex(date: ISODate, annex: { title: string; subject?: string; driveUrl?: string; project?: string }): string;
@@ -53,10 +108,12 @@ export interface GroupRepository {
   addCustomContent(field: Field, title: string): string;
   setGrade(instrumentId: string, studentId: string, contentId: string, score: Score | null, date?: ISODate): void;
   fillUngraded(instrumentId: string, contentId: string, score: Score): void;
-  // entrega
+  // entrega y documentos
   addAttachment(month: MonthKey, title: string, url: string): void;
   removeAttachment(id: string): void;
   saveComment(key: string, text: string): void;
+  setFichaField?(moment: "m1" | "m2" | "m3", field: string, value: unknown): void;
+  setRezagoField?(periodKey: string, field: string, value: unknown): void;
 }
 
 let counter = 0;
@@ -131,6 +188,63 @@ export class MemoryGroupRepository implements GroupRepository {
       const student = s.students.find((x) => x.id === studentId);
       if (student && leftOn > student.joinedOn) student.leftOn = leftOn;
     });
+  }
+
+  renameStudent(studentId: string, name: string) {
+    const cleaned = name.trim();
+    if (!cleaned) return;
+    this.write((s) => {
+      const student = s.students.find((x) => x.id === studentId);
+      if (student) student.name = cleaned;
+    });
+  }
+
+  voidStudent(studentId: string) {
+    this.write((s) => {
+      s.students = s.students.filter((x) => x.id !== studentId);
+    });
+  }
+
+  completeAttendance(date: ISODate) {
+    this.write((s) => {
+      const taken = s.attendanceTaken ?? [];
+      if (!taken.includes(date)) s.attendanceTaken = [...taken, date];
+    });
+  }
+
+  setFichaField(moment: "m1" | "m2" | "m3", field: string, value: unknown) {
+    this.write((s) => {
+      s.fichaMoments = {
+        ...(s.fichaMoments ?? {}),
+        [moment]: { ...(s.fichaMoments?.[moment] ?? {}), [field]: value },
+      };
+    });
+  }
+
+  setRezagoField(periodKey: string, field: string, value: unknown) {
+    this.write((s) => {
+      s.rezagoReports = {
+        ...(s.rezagoReports ?? {}),
+        [periodKey]: { ...(s.rezagoReports?.[periodKey] ?? {}), [field]: value },
+      };
+    });
+  }
+
+  saveState(): GroupSaveState {
+    return {
+      phase: "synced",
+      pendingCount: 0,
+      hasUnsavedChanges: false,
+      pending: [],
+      conflicts: {},
+      validationErrors: {},
+      lastOperationId: null,
+    };
+  }
+
+  runBatch(fn: () => void): string | null {
+    fn();
+    return null;
   }
 
   setAttendanceStatus(studentId: string, date: ISODate, status: AttendanceStatus) {
