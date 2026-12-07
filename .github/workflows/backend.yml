@@ -72,7 +72,7 @@ jobs:
       - name: Required private chat tests (synthetic provider and real PostgreSQL)
         run: uv run --locked --no-editable pytest tests/test_openai_chat.py tests/test_chat.py tests/test_chat_routes.py tests/test_chat_context.py tests/test_chat_migration.py
       - name: Required account, billing, documents, tools and school-space tests (real PostgreSQL)
-        run: uv run --locked --no-editable pytest tests/test_account_and_support.py tests/test_agent_chat.py tests/test_annexes_and_printing.py tests/test_billing_and_quotas.py tests/test_curriculum_and_revisions.py tests/test_didactic_tools.py tests/test_documents_and_websearch.py tests/test_school_spaces.py tests/test_school_groups_migration.py tests/test_mi_grupo_migration.py tests/test_group_operations.py tests/test_group_bitacora.py
+        run: uv run --locked --no-editable pytest tests/test_account_and_support.py tests/test_agent_chat.py tests/test_annexes_and_printing.py tests/test_billing_and_quotas.py tests/test_curriculum_and_revisions.py tests/test_didactic_tools.py tests/test_documents_and_websearch.py tests/test_school_spaces.py tests/test_school_groups_migration.py tests/test_mi_grupo_migration.py tests/test_group_operations.py tests/test_group_bitacora.py tests/test_group_evaluar_entrega.py
       - name: Required runtime isolation with recycled connection and real sessions
         run: uv run --locked --no-editable pytest tests/test_runtime_isolation.py
       - name: Verify PostgreSQL logs exclude private rows and parameters
