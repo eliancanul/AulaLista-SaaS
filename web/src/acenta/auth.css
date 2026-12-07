@@ -1,0 +1,558 @@
+/* ==========================================================================
+   Acenta «Barro» · Pantalla de Acceso (Spec 0017 · mockup 10-acceso.png)
+   Dark default with full light alternative via tokens.css.
+   Zero legacy selectors; supports reduced-transparency, high-contrast &
+   reduced-motion through shared Barro design tokens.
+   ========================================================================== */
+
+.barro-access {
+  min-height: 100dvh;
+  display: flex;
+  background: var(--ambient);
+  color: var(--ink-2);
+  overflow-x: clip;
+}
+
+/* Left editorial showcase */
+.barro-access-hero {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(28px, 4.8vh, 44px) clamp(28px, 4.2vw, 60px);
+}
+
+.barro-access-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+}
+
+.barro-access-sym {
+  display: block;
+  height: 26px;
+  width: auto;
+}
+
+.barro-access-wm {
+  display: block;
+  height: 22px;
+  width: auto;
+}
+
+:root:not([data-theme="light"]) .barro-access-brand img,
+.dark .barro-access-brand img {
+  filter: invert(1) brightness(1.6);
+}
+
+.barro-access-pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 600px;
+}
+
+.barro-access-tagline {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(44px, 5.2vw, 76px);
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  margin: 0;
+}
+
+.barro-access-lead {
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.5;
+  letter-spacing: -0.014em;
+  color: var(--ink-3);
+  max-width: 470px;
+  margin: 0;
+}
+
+.barro-access-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 450px;
+  margin-top: 6px;
+}
+
+.barro-access-bubble {
+  align-self: flex-end;
+  max-width: 100%;
+  background: var(--clay-soft);
+  color: var(--ink);
+  padding: 10px 16px;
+  border-radius: 22px;
+  font-size: 15px;
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+}
+
+.barro-access-tool {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 12px 18px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--sh-float);
+}
+
+.barro-access-tool-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--clay-soft);
+  color: var(--clay);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.barro-access-tool-ic svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.barro-access-tool-copy {
+  min-width: 0;
+}
+
+.barro-access-tool-copy strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.014em;
+  line-height: 1.25;
+}
+
+.barro-access-tool-copy small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.barro-access-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+
+.barro-access-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.barro-access-footnote {
+  font-size: 12.5px;
+  color: var(--ink-4);
+  margin: 0;
+}
+
+/* Right floating glass panel */
+.barro-access-panel {
+  width: clamp(390px, 37.5vw, 540px);
+  flex: none;
+  margin: 12px;
+  border-radius: 30px;
+  background: var(--mat-pop);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--sh-float);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 4vh, 44px) clamp(24px, 3vw, 48px);
+}
+
+.barro-access-card {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.barro-access-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barro-access-card h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.08;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  margin: 0;
+}
+
+.barro-access-sub {
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--ink-3);
+  margin: 0;
+}
+
+.barro-access-status {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--stroke);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.barro-access-alert {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--danger-bg);
+  box-shadow: inset 0 0 0 1px var(--danger-line);
+  color: var(--danger-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.barro-access-google-slot {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.barro-access-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    transform var(--ac-dur-press) var(--ac-ease-out),
+    background-color var(--ac-dur-fast) var(--ac-ease-out),
+    box-shadow var(--ac-dur-fast) var(--ac-ease-out),
+    opacity var(--ac-dur-fast) var(--ac-ease-out);
+}
+
+.barro-access-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.barro-access-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ac-focus-ring);
+}
+
+.barro-access-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.barro-access-btn-primary {
+  background: var(--clay);
+  color: var(--on-solid);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(110, 53, 38, 0.28),
+    0 6px 16px -6px rgba(150, 78, 59, 0.45);
+}
+
+.barro-access-btn-primary:hover:not(:disabled) {
+  background: var(--clay-hover);
+}
+
+.barro-access-btn-plain {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--sh-card);
+}
+
+.barro-access-btn-plain:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.barro-access-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-4);
+  font-size: 12.5px;
+}
+
+.barro-access-divider::before,
+.barro-access-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--stroke-2);
+}
+
+.barro-access-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.barro-access-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.barro-access-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+
+.barro-access-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--stroke-2);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14.5px;
+  transition: box-shadow var(--ac-dur-fast) var(--ac-ease-out);
+}
+
+.barro-access-input::placeholder {
+  color: var(--ink-4);
+}
+
+.barro-access-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--clay), 0 0 0 5px var(--clay-soft);
+}
+
+.barro-access-input[aria-invalid="true"] {
+  box-shadow: 0 0 0 1.5px var(--danger), 0 0 0 4px var(--danger-bg);
+}
+
+.barro-access-input:disabled {
+  opacity: 0.6;
+}
+
+.barro-access-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--ink-3);
+}
+
+.barro-access-validation {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--danger-ink);
+}
+
+.barro-access-validation:empty {
+  display: none;
+}
+
+.barro-access-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--clay);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.barro-access-link:hover:not(:disabled) {
+  color: var(--clay-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.barro-access-link:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: var(--ac-focus-ring);
+}
+
+.barro-access-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.barro-access-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: center;
+}
+
+.barro-access-legal {
+  width: 100%;
+  max-width: 360px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+}
+
+.barro-access-legal button {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-3);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.barro-access-legal button:hover:not(:disabled) {
+  color: var(--clay);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.barro-access-legal button:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: var(--ac-focus-ring);
+}
+
+.barro-access-legal button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1080px) {
+  .barro-access-hero {
+    padding: 28px 32px;
+  }
+
+  .barro-access-tagline {
+    font-size: clamp(38px, 4.6vw, 60px);
+  }
+
+  .barro-access-panel {
+    width: clamp(350px, 44vw, 440px);
+  }
+}
+
+@media (max-height: 680px) {
+  .barro-access-hero {
+    padding-block: 20px;
+    gap: 16px;
+  }
+
+  .barro-access-pitch {
+    gap: 14px;
+  }
+
+  .barro-access-tagline {
+    font-size: clamp(36px, 4.5vw, 56px);
+  }
+
+  .barro-access-panel {
+    padding-block: 22px;
+  }
+
+  .barro-access-legal {
+    margin-top: 16px;
+    padding-top: 12px;
+  }
+}
+
+@media (max-height: 600px) {
+  .barro-access-preview {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .barro-access {
+    flex-direction: column;
+    padding: 16px;
+    gap: 16px;
+    justify-content: center;
+  }
+
+  .barro-access-hero {
+    flex: none;
+    padding: 4px 4px 0;
+    gap: 12px;
+  }
+
+  .barro-access-pitch,
+  .barro-access-footnote {
+    display: none;
+  }
+
+  .barro-access-panel {
+    width: 100%;
+    margin: 0;
+    border-radius: 24px;
+    padding: 28px 20px;
+  }
+
+  .barro-access-card,
+  .barro-access-legal {
+    max-width: 400px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barro-access-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
