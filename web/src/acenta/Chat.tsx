@@ -5,6 +5,7 @@ import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
+import { OnboardingCard } from "./OnboardingCard";
 import { GroupWorkspaceView, type GroupRepository, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
 import {
@@ -237,6 +238,7 @@ export function Chat({
   controller,
   onPlan,
   onContext,
+  onOpenSchools,
   panel,
   panelView = null,
   groupRepo,
@@ -245,6 +247,7 @@ export function Chat({
   controller: AcentaController;
   onPlan: () => void;
   onContext: () => void;
+  onOpenSchools?: () => void;
   panel?: ReactNode;
   panelView?: PanelView | null;
   groupRepo?: GroupRepository;
@@ -445,10 +448,13 @@ export function Chat({
     ? !busy
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
+  const [emptyGroupNotice, setEmptyGroupNotice] = useState<string | null>(null);
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
+  const isGroupRuleWithoutGroup = !IS_DEMO && !hasGroup && matchesLunaRule(activeDraft.trim());
   const isLocalRule =
-    Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()));
+    (Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()))) ||
+    isGroupRuleWithoutGroup;
   const backendUnavailable =
     !useAgentChat &&
     state.availability === "unavailable" &&
@@ -515,6 +521,15 @@ export function Chat({
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
+    if (!IS_DEMO && !hasGroup && matchesLunaRule(trimmed)) {
+      setEmptyGroupNotice(
+        "Todavía no tienes un grupo creado (no invento datos). Crea primero tu escuela y grupo en Escuelas y grupos, configura tu Ciclo escolar y da de alta a tus Alumnos.",
+      );
+      setLunaAnnouncement("Crea primero tu escuela y grupo para usar acciones de Mi grupo.");
+      setDraftValue("");
+      return;
+    }
+    setEmptyGroupNotice(null);
     if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
       runLocalPrompt(trimmed);
       setDraftValue("");
@@ -794,12 +809,18 @@ export function Chat({
           <h1 id="chat-title" className="chat-greeting-title">
             ¿Qué preparamos hoy?
           </h1>
-          {!hasGroup && (
-            <ol className="chat-onboarding" aria-label="Para empezar">
-              <li>Crea tu escuela y tu grupo en <strong>Escuelas y grupos</strong>, en el menú de cuenta.</li>
-              <li>Configura trimestres y días sin clase en <strong>Ciclo escolar</strong>.</li>
-              <li>Da de alta a tus alumnos en <strong>Alumnos</strong>.</li>
-            </ol>
+          {!hasGroup && !IS_DEMO && (
+            <OnboardingCard
+              compact
+              hasGroup={false}
+              onOpenSchools={() => onOpenSchools?.()}
+              onNavigate={(v) => controller.navigate(v)}
+            />
+          )}
+          {!hasGroup && !IS_DEMO && emptyGroupNotice && (
+            <p className="barro-empty-group-reply" role="status">
+              {emptyGroupNotice}
+            </p>
           )}
         </div>
       )}

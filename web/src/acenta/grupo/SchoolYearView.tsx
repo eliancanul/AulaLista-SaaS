@@ -31,7 +31,10 @@ export function SchoolYearView() {
   const months = monthsIn(schoolYearRange(sy));
   const [month, setMonth] = useKept("ciclo:month", monthOf(state.today));
   const [confirm, setConfirm] = useState(false);
+  const [archiveAck, setArchiveAck] = useState(false);
   const [boundsError, setBoundsError] = useState("");
+  const archiveAckId = useId();
+  const canArchive = Boolean(sy.end && state.today > sy.end);
   const startId = useId();
   const endId = useId();
   const safeMonth = months.includes(month) ? month : (months[0] ?? monthOf(state.today));
@@ -68,7 +71,15 @@ export function SchoolYearView() {
           <>
             <SavedPill />
             <span className={`gp-pill ${readOnly ? "is-muted" : "is-sage"}`}>{readOnly ? "Archivado" : "En curso"}</span>
-            <button type="button" className="gp-btn" disabled={readOnly} onClick={() => setConfirm(true)}>
+            <button
+              type="button"
+              className="gp-btn"
+              disabled={readOnly}
+              onClick={() => {
+                setArchiveAck(false);
+                setConfirm(true);
+              }}
+            >
               Archivar ciclo
             </button>
           </>
@@ -280,27 +291,60 @@ export function SchoolYearView() {
       </div>
 
       {confirm && (
-        <Dialog title="Archivar ciclo" onClose={() => setConfirm(false)} className="gp-dialog">
+        <Dialog title="Archivar ciclo" onClose={() => setConfirm(false)} className="gp-dialog barro-confirm-dialog">
           <div className="gp-form-body">
-            <h2 className="gp-dialog-title">¿Archivar el ciclo {sy.label}?</h2>
-            <p>
-              Todo queda en solo lectura: no podrás capturar asistencia, anexos ni calificaciones de este ciclo, y los registros de USAER/BAP se borrarán al cierre.
-            </p>
-            <div className="gp-two">
-              <button type="button" className="gp-btn" onClick={() => setConfirm(false)} autoFocus>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="gp-btn is-danger"
-                onClick={() => {
-                  repo.archiveSchoolYear();
-                  setConfirm(false);
-                }}
-              >
-                Archivar
-              </button>
-            </div>
+            <h2 className="gp-dialog-title">¿Archivar el ciclo {sy.label || "actual"}?</h2>
+            {!canArchive ? (
+              <>
+                <p className="gp-banner is-ochre" role="alert">
+                  {sy.end
+                    ? `Sólo puedes archivar el ciclo cuando ya pasó su fecha de fin (${sy.end}).`
+                    : "Configura primero la fecha de fin del ciclo escolar antes de archivarlo."}
+                </p>
+                <div className="gp-two">
+                  <button type="button" className="gp-btn" onClick={() => setConfirm(false)} autoFocus>
+                    Entendido
+                  </button>
+                  <button type="button" className="gp-btn is-danger" disabled>
+                    Archivar ciclo
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="barro-confirm-impact">
+                  El ciclo quedará en solo lectura: no podrás capturar asistencia, anexos ni calificaciones. Los registros de USAER/BAP se borran al momento, y el grupo archivado se elimina automáticamente tras 1 año.
+                </p>
+                <p className="barro-confirm-warning" role="note">
+                  Esta acción es irreversible y no admite Deshacer.
+                </p>
+                <label className="barro-archive-check" htmlFor={archiveAckId}>
+                  <input
+                    id={archiveAckId}
+                    type="checkbox"
+                    checked={archiveAck}
+                    onChange={(e) => setArchiveAck(e.target.checked)}
+                  />
+                  <span>Entiendo que archivar no se puede deshacer y borrará USAER/BAP de inmediato.</span>
+                </label>
+                <div className="gp-two">
+                  <button type="button" className="gp-btn" onClick={() => setConfirm(false)} autoFocus>
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="gp-btn is-danger"
+                    disabled={!archiveAck}
+                    onClick={() => {
+                      repo.archiveSchoolYear();
+                      setConfirm(false);
+                    }}
+                  >
+                    Archivar ciclo
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </Dialog>
       )}

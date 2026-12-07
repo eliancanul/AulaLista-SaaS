@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
+import { ExactConfirmDialog } from "../ExactConfirmDialog";
 import { Dialog } from "../ui";
 import {
   NOTEBOOKS_LABELS,
@@ -22,8 +23,10 @@ import {
 import { PageHead, SavedPill, pct, useGroup } from "./shared";
 
 export function StudentsView() {
-  const { state, readOnly } = useGroup();
-  const [dialog, setDialog] = useState<null | "add" | { withdraw: string } | { profile: string }>(null);
+  const { state, repo, readOnly } = useGroup();
+  const [dialog, setDialog] = useState<
+    null | "add" | { withdraw: string } | { profile: string } | { remove: Student }
+  >(null);
   const range = {
     start: state.schoolYear.start,
     end: state.today < state.schoolYear.end ? state.today : state.schoolYear.end,
@@ -93,6 +96,16 @@ export function StudentsView() {
               aria-label={`Dar de baja a ${s.name}`}
             >
               Dar de baja
+            </button>
+          )}
+          {!readOnly && repo.deleteStudent && (
+            <button
+              type="button"
+              className="gp-link is-danger"
+              onClick={() => setDialog({ remove: s })}
+              aria-label={`Eliminar a ${s.name}`}
+            >
+              Eliminar
             </button>
           )}
         </td>
@@ -191,6 +204,26 @@ export function StudentsView() {
       )}
       {dialog && typeof dialog === "object" && "profile" in dialog && (
         <StudentProfileDialog studentId={dialog.profile} onClose={() => setDialog(null)} />
+      )}
+      {dialog && typeof dialog === "object" && "remove" in dialog && repo.deleteStudent && (
+        <ExactConfirmDialog
+          title="Eliminar alumno"
+          entityName={dialog.remove.name}
+          impactSummary="Dar de baja conserva el historial; eliminar borra al alumno, toda su asistencia, anexos, conducta, evaluaciones, USAER/BAP y su historial."
+          confirmLabel="Eliminar alumno"
+          onConfirm={async (typed) => {
+            try {
+              await repo.deleteStudent!(dialog.remove.id, typed);
+              return { ok: true };
+            } catch (err) {
+              return {
+                ok: false,
+                error: err instanceof Error ? err.message : "No se pudo eliminar al alumno.",
+              };
+            }
+          }}
+          onClose={() => setDialog(null)}
+        />
       )}
     </section>
   );

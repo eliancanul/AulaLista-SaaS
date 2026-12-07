@@ -108,6 +108,25 @@ export class MemoryGroupRepository implements GroupRepository {
     });
   }
 
+  async deleteStudent(studentId: string, confirmName: string): Promise<void> {
+    const target = this.state.students.find((x) => x.id === studentId);
+    if (!target) throw new Error("El alumno no existe.");
+    if (confirmName.trim() !== target.name) {
+      throw new Error(`Escribe exactamente «${target.name}» para confirmar.`);
+    }
+    this.write((s) => {
+      s.students = s.students.filter((x) => x.id !== studentId);
+      s.attendance = s.attendance.filter((r) => r.studentId !== studentId);
+      s.participation = s.participation.filter((r) => r.studentId !== studentId);
+      s.behavior = s.behavior.filter((r) => r.studentId !== studentId);
+      s.annexMarks = s.annexMarks.filter((r) => r.studentId !== studentId);
+      s.grades = s.grades.filter((r) => r.studentId !== studentId);
+      for (const k of Object.keys(s.savedComments)) {
+        if (k.endsWith(`:${studentId}`)) delete s.savedComments[k];
+      }
+    });
+  }
+
   completeAttendance(date: ISODate) {
     this.write((s) => {
       const taken = s.attendanceTaken ?? [];
