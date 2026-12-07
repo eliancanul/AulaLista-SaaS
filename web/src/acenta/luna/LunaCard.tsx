@@ -23,6 +23,7 @@ import {
   computeRezagoSnapshot,
   fichaToPlainText,
   fichaToPrintHtml,
+  formatLevelAverageSupport,
   printUnbrandedDocument,
   rezagoToPlainText,
   rezagoToPrintHtml,
@@ -982,59 +983,113 @@ function FichaCardBody({
         ))}
       </div>
 
-      {/* Inline ochre quick-capture for missing SISAT / Oral counts (oscuro/14) */}
+      {/* Inline ochre quick-capture: solo pide lo que realmente falta en Alumnos (oscuro/14) */}
       <div className="luna-ficha-quick">
         <div className="luna-ficha-quick-head">
           <strong>Datos pendientes que solo tú tienes</strong>
-          <small>Producción de textos (SISAT) · ¿cuántos alumnos en cada rango?</small>
+          <small>
+            {!snap.sisatProduccion.fromAlumnos
+              ? "Producción de textos (SISAT) · ¿cuántos alumnos en cada rango?"
+              : "Expresión oral · ¿cuántos alumnos en cada rango?"}
+          </small>
         </div>
-        <div className="luna-triplet-grid">
-          <label className="luna-field">
-            <span>1 a 10 · Requiere apoyo</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="0"
-              value={payload.sisatProduccion.apoyo}
-              onChange={(e) =>
-                patch((p) => ({
-                  ...p,
-                  sisatProduccion: { ...p.sisatProduccion, apoyo: e.target.value },
-                }))
-              }
-            />
-          </label>
-          <label className="luna-field">
-            <span>11 a 15 · En desarrollo</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="0"
-              value={payload.sisatProduccion.desarrollo}
-              onChange={(e) =>
-                patch((p) => ({
-                  ...p,
-                  sisatProduccion: { ...p.sisatProduccion, desarrollo: e.target.value },
-                }))
-              }
-            />
-          </label>
-          <label className="luna-field">
-            <span>16 a 18 · Esperado</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="0"
-              value={payload.sisatProduccion.esperado}
-              onChange={(e) =>
-                patch((p) => ({
-                  ...p,
-                  sisatProduccion: { ...p.sisatProduccion, esperado: e.target.value },
-                }))
-              }
-            />
-          </label>
-        </div>
+        {!snap.sisatProduccion.fromAlumnos ? (
+          <div className="luna-triplet-grid">
+            <label className="luna-field">
+              <span>1 a 10 · Requiere apoyo</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={payload.sisatProduccion.apoyo}
+                onChange={(e) =>
+                  patch((p) => ({
+                    ...p,
+                    sisatProduccion: { ...p.sisatProduccion, apoyo: e.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label className="luna-field">
+              <span>11 a 15 · En desarrollo</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={payload.sisatProduccion.desarrollo}
+                onChange={(e) =>
+                  patch((p) => ({
+                    ...p,
+                    sisatProduccion: { ...p.sisatProduccion, desarrollo: e.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label className="luna-field">
+              <span>16 a 18 · Esperado</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={payload.sisatProduccion.esperado}
+                onChange={(e) =>
+                  patch((p) => ({
+                    ...p,
+                    sisatProduccion: { ...p.sisatProduccion, esperado: e.target.value },
+                  }))
+                }
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="luna-triplet-grid">
+            <label className="luna-field">
+              <span>Expresión oral · Requiere apoyo</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={payload.expresionOral.apoyo}
+                onChange={(e) =>
+                  patch((p) => ({
+                    ...p,
+                    expresionOral: { ...p.expresionOral, apoyo: e.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label className="luna-field">
+              <span>Expresión oral · En desarrollo</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={payload.expresionOral.desarrollo}
+                onChange={(e) =>
+                  patch((p) => ({
+                    ...p,
+                    expresionOral: { ...p.expresionOral, desarrollo: e.target.value },
+                  }))
+                }
+              />
+            </label>
+            <label className="luna-field">
+              <span>Expresión oral · Esperado</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={payload.expresionOral.esperado}
+                onChange={(e) =>
+                  patch((p) => ({
+                    ...p,
+                    expresionOral: { ...p.expresionOral, esperado: e.target.value },
+                  }))
+                }
+              />
+            </label>
+          </div>
+        )}
 
         {snap.writingCaptured === 0 && (() => {
           const empty = { alfabetico: "", silabicoAlfabetico: "", silabico: "", presilabico: "" };
@@ -1116,114 +1171,122 @@ function FichaCardBody({
 
       {expanded && (
         <div className="luna-ficha-full">
-          <section className="luna-ficha-section">
-            <h4>Cálculo mental (SISAT) y Expresión oral</h4>
-            <div className="luna-triplet-grid">
-              <label className="luna-field">
-                <span>Cálculo · Requiere apoyo</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={payload.sisatCalculo.apoyo}
-                  onChange={(e) =>
-                    patch((p) => ({
-                      ...p,
-                      sisatCalculo: { ...p.sisatCalculo, apoyo: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-              <label className="luna-field">
-                <span>Cálculo · En desarrollo</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={payload.sisatCalculo.desarrollo}
-                  onChange={(e) =>
-                    patch((p) => ({
-                      ...p,
-                      sisatCalculo: { ...p.sisatCalculo, desarrollo: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-              <label className="luna-field">
-                <span>Cálculo · Esperado</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={payload.sisatCalculo.esperado}
-                  onChange={(e) =>
-                    patch((p) => ({
-                      ...p,
-                      sisatCalculo: { ...p.sisatCalculo, esperado: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-            </div>
-            <div className="luna-triplet-grid">
-              <label className="luna-field">
-                <span>Expresión oral · Apoyo</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={payload.expresionOral.apoyo}
-                  onChange={(e) =>
-                    patch((p) => ({
-                      ...p,
-                      expresionOral: { ...p.expresionOral, apoyo: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-              <label className="luna-field">
-                <span>Expresión oral · Desarrollo</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={payload.expresionOral.desarrollo}
-                  onChange={(e) =>
-                    patch((p) => ({
-                      ...p,
-                      expresionOral: { ...p.expresionOral, desarrollo: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-              <label className="luna-field">
-                <span>Expresión oral · Esperado</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={payload.expresionOral.esperado}
-                  onChange={(e) =>
-                    patch((p) => ({
-                      ...p,
-                      expresionOral: { ...p.expresionOral, esperado: e.target.value },
-                    }))
-                  }
-                />
-              </label>
-            </div>
-          </section>
+          {(!snap.sisatCalculo.fromAlumnos || !snap.sisatProduccion.fromAlumnos) && (
+            <section className="luna-ficha-section">
+              <h4>SISAT pendiente de captura</h4>
+              {!snap.sisatCalculo.fromAlumnos && (
+                <div className="luna-triplet-grid">
+                  <label className="luna-field">
+                    <span>Cálculo · Requiere apoyo</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={payload.sisatCalculo.apoyo}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          sisatCalculo: { ...p.sisatCalculo, apoyo: e.target.value },
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="luna-field">
+                    <span>Cálculo · En desarrollo</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={payload.sisatCalculo.desarrollo}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          sisatCalculo: { ...p.sisatCalculo, desarrollo: e.target.value },
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="luna-field">
+                    <span>Cálculo · Esperado</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={payload.sisatCalculo.esperado}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          sisatCalculo: { ...p.sisatCalculo, esperado: e.target.value },
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+              {!snap.sisatProduccion.fromAlumnos && (
+                <div className="luna-triplet-grid">
+                  <label className="luna-field">
+                    <span>Expresión oral · Apoyo</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={payload.expresionOral.apoyo}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          expresionOral: { ...p.expresionOral, apoyo: e.target.value },
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="luna-field">
+                    <span>Expresión oral · Desarrollo</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={payload.expresionOral.desarrollo}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          expresionOral: { ...p.expresionOral, desarrollo: e.target.value },
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="luna-field">
+                    <span>Expresión oral · Esperado</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={payload.expresionOral.esperado}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          expresionOral: { ...p.expresionOral, esperado: e.target.value },
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="luna-ficha-section">
             <h4>Calificaciones por campo formativo ({snap.trimesterLabel})</h4>
             <p className="luna-muted luna-note">
-              Captura manual en rangos 5–6, 7–8 y 9–10. Los niveles cualitativos 1–4 nunca se convierten automáticamente.
+              Captura manual en rangos 5–6, 7–8 y 9–10. El promedio de niveles cualitativos 1–4 se
+              muestra solo como apoyo y nunca se convierte automáticamente.
             </p>
             <div className="luna-grades-table-wrap">
               <table className="luna-grades-table">
                 <thead>
                   <tr>
                     <th>Campo formativo</th>
+                    <th>Prom. niveles (1–4 · apoyo)</th>
                     <th>5–6</th>
                     <th>7–8</th>
                     <th>9–10</th>
@@ -1232,9 +1295,11 @@ function FichaCardBody({
                 <tbody>
                   {FIELDS.map((field) => {
                     const row = payload.gradesByField[field.id];
+                    const levelAvg = formatLevelAverageSupport(snap.levelAveragesByField[field.id]);
                     return (
                       <tr key={field.id}>
                         <td>{field.short}</td>
+                        <td className="luna-muted">{levelAvg}</td>
                         {(["r56", "r78", "r910"] as const).map((col) => (
                           <td key={col}>
                             <input
@@ -1266,27 +1331,37 @@ function FichaCardBody({
           <section className="luna-ficha-section">
             <h4>Alumnos en riesgo y apoyo requerido ({snap.riskStudents.length})</h4>
             <ul className="luna-risk-list">
-              {snap.riskStudents.map((r) => (
-                <li key={r.studentId} className="luna-risk-item">
-                  <div className="luna-risk-head">
-                    <strong>
-                      N.º {r.listNumber} · {r.name}
-                    </strong>
-                    <span className="luna-pill is-wait">{r.reasons.join(" · ")}</span>
-                  </div>
-                  <input
-                    type="text"
-                    aria-label={`Apoyo requerido para ${r.name}`}
-                    value={payload.riskSupportNotes[r.studentId] ?? r.suggestedSupport}
-                    onChange={(e) =>
-                      patch((p) => ({
-                        ...p,
-                        riskSupportNotes: { ...p.riskSupportNotes, [r.studentId]: e.target.value },
-                      }))
-                    }
-                  />
-                </li>
-              ))}
+              {snap.riskStudents.map((r) => {
+                const hasCustomSupport = Object.prototype.hasOwnProperty.call(
+                  payload.riskSupportNotes,
+                  r.studentId,
+                );
+                const supportValue = hasCustomSupport
+                  ? payload.riskSupportNotes[r.studentId]!
+                  : r.suggestedSupport;
+                return (
+                  <li key={r.studentId} className="luna-risk-item">
+                    <div className="luna-risk-head">
+                      <strong>
+                        N.º {r.listNumber} · {r.name}
+                      </strong>
+                      <span className="luna-pill is-wait">{r.reasons.join(" · ")}</span>
+                    </div>
+                    <input
+                      type="text"
+                      aria-label={`Apoyo requerido para ${r.name}`}
+                      placeholder="Escribe el apoyo requerido…"
+                      value={supportValue}
+                      onChange={(e) =>
+                        patch((p) => ({
+                          ...p,
+                          riskSupportNotes: { ...p.riskSupportNotes, [r.studentId]: e.target.value },
+                        }))
+                      }
+                    />
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
@@ -1421,7 +1496,8 @@ function RezagoCardBody({
           <header className="luna-paper-head">
             <h4>Informe de rezago académico</h4>
             <p>
-              {snap.schoolLabel} · {snap.groupLabel} · corte al {snap.cutoffDate}
+              {snap.schoolLabel} · {snap.groupLabel} · Periodo: {snap.periodLabel} · corte al{" "}
+              {snap.cutoffDate}
             </p>
           </header>
 
@@ -1434,9 +1510,13 @@ function RezagoCardBody({
 
           <section className="luna-paper-sec">
             <h5>Escritura</h5>
-            <p>
-              {snap.escrituraParagraph} <CiteButton id={snap.sourceIds.escritura} />
-            </p>
+            {snap.sourceIds.escritura !== null ? (
+              <p>
+                {snap.escrituraParagraph} <CiteButton id={snap.sourceIds.escritura} />
+              </p>
+            ) : (
+              <p className="luna-paper-gap-note">{snap.escrituraParagraph}</p>
+            )}
           </section>
 
           <section className="luna-paper-sec">

@@ -546,10 +546,21 @@ def render_annex_pdf(annex_doc: dict[str, Any], *, copies: int = 1) -> bytes:
     usable_width = letter[0] - 2 * margin
     styles = _build_styles()
     content = annex_doc.get("content") or {}
-    footer_note = (
-        content.get("footer_note")
-        or f"{annex_doc.get('subject', '')} · {annex_doc.get('grade', '')}"
+    raw_footer = str(content.get("footer_note") or "").strip()
+    cleaned_footer_parts = [
+        part.strip()
+        for part in re.split(r"\s*[·—–-]\s*", raw_footer)
+        if part.strip() and not re.search(r"acenta|aulalista", part, re.IGNORECASE)
+    ]
+    default_footer = " · ".join(
+        p
+        for p in (
+            str(annex_doc.get("subject", "")).strip(),
+            str(annex_doc.get("grade", "")).strip(),
+        )
+        if p
     )
+    footer_note = " · ".join(cleaned_footer_parts) or default_footer
 
     buf = BytesIO()
     doc = SimpleDocTemplate(
