@@ -37,6 +37,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aulalista_api.group_ops_bitacora import BITACORA_HANDLERS, BitacoraStep
+from aulalista_api.group_ops_documentos import DOCUMENTOS_HANDLERS, DocumentosStep
 from aulalista_api.group_ops_evaluar import EVALUAR_ENTREGA_HANDLERS, EvaluarEntregaStep
 from aulalista_api.group_records import (
     AnnexMark,
@@ -243,7 +244,8 @@ OperationStep = Annotated[
     | NonClassDaySetStep
     | SchoolYearArchiveStep
     | BitacoraStep
-    | EvaluarEntregaStep,
+    | EvaluarEntregaStep
+    | DocumentosStep,
     Field(discriminator="type"),
 ]
 
@@ -871,6 +873,7 @@ _STEP_HANDLERS: dict[str, Callable[[_OpContext, Any], None]] = {
     "school_year.archive": _apply_school_year_archive,
     **BITACORA_HANDLERS,
     **EVALUAR_ENTREGA_HANDLERS,
+    **DOCUMENTOS_HANDLERS,
 }
 
 
