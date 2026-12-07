@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "VITE_ACENTA_DEMO=true tsc --noEmit && VITE_ACENTA_DEMO=true vite build --outDir dist-demo",
     "test": "vitest run",
     "test:browser": "playwright test",
     "test:integration": "playwright test --config playwright.integration.config.ts"
