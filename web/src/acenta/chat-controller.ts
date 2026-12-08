@@ -36,8 +36,10 @@ export class ChatController {
   private epoch = 0;
   private readGeneration = new Map<string, number>();
   private activeGeneration = 0;
+  private activeInFlight: Promise<void> | null = null;
   private listGeneration = 0;
   private capabilityGeneration = 0;
+  private availabilityInFlight: Promise<boolean> | null = null;
   private suspended = false;
   private closed = false;
   constructor(private api: AcentaApi, private created: (id: string) => void = () => {}) {}
@@ -57,23 +59,31 @@ export class ChatController {
     this.emit({threads: Object.fromEntries(Object.entries(this.state.threads).map(([key, thread]) => [key, {...thread, draft: "", contextDraft: null, error: ""}]))});
     return true;
   }
-  async openActive() {
+  async openActive(force = false) {
     if (!this.live()) return;
     this.emit({activeId: this.state.primaryId});
     if (this.state.activeLoaded) return;
+    if (!force && (this.state.availability === "unavailable" || this.state.availability === "loading")) return;
+    if (this.activeInFlight) return this.activeInFlight;
     const epoch = this.epoch, generation = ++this.activeGeneration;
     this.thread("new", {status: "loading", error: ""});
-    try {
-      const doc = await this.api.activeConversation();
-      if (!this.live(epoch) || generation !== this.activeGeneration) return;
-      this.adopt(doc);
-      this.emit({activeLoaded: true});
-    } catch (error) {
-      if (!this.live(epoch) || generation !== this.activeGeneration) return;
-      const absent = error instanceof ApiError && error.status === 404;
-      this.emit({activeLoaded: absent});
-      this.thread("new", {status: absent ? "idle" : "error", error: absent ? "" : "No pudimos recuperar tu chat. Vuelve a consultar antes de enviar."});
-    }
+    const run = (async () => {
+      try {
+        const doc = await this.api.activeConversation();
+        if (!this.live(epoch) || generation !== this.activeGeneration) return;
+        this.adopt(doc);
+        this.emit({activeLoaded: true});
+      } catch (error) {
+        if (!this.live(epoch) || generation !== this.activeGeneration) return;
+        const absent = error instanceof ApiError && error.status === 404;
+        this.emit({activeLoaded: absent});
+        this.thread("new", {status: absent ? "idle" : "error", error: absent ? "" : "No pudimos recuperar tu chat. Vuelve a consultar antes de enviar."});
+      } finally {
+        if (generation === this.activeGeneration) this.activeInFlight = null;
+      }
+    })();
+    this.activeInFlight = run;
+    return run;
   }
   setDraft(draft: string) {
     if (!this.live() || this.isArchive() || this.current().pending) return false;
@@ -96,13 +106,20 @@ export class ChatController {
   discardContextDraft() {
     if (this.live() && !this.current().pending) this.thread(slot(this.state.activeId), {contextDraft: null, error: ""});
   }
-  async loadAvailability() {
-    if (!this.live()) return;
+  async loadAvailability(): Promise<boolean> {
+    if (!this.live()) return false;
+    if (this.availabilityInFlight) return this.availabilityInFlight;
     const epoch = this.epoch, generation = ++this.capabilityGeneration;
     this.emit({availability: "loading"});
-    let available = false;
-    try { available = await this.api.chatAvailable(); } catch { /* Fail closed; history remains readable. */ }
-    if (this.live(epoch) && generation === this.capabilityGeneration) this.emit({availability: available ? "available" : "unavailable"});
+    const run = (async () => {
+      let available = false;
+      try { available = await this.api.chatAvailable(); } catch { /* Fail closed; history remains readable. */ }
+      if (this.live(epoch) && generation === this.capabilityGeneration) this.emit({availability: available ? "available" : "unavailable"});
+      if (generation === this.capabilityGeneration) this.availabilityInFlight = null;
+      return available;
+    })();
+    this.availabilityInFlight = run;
+    return run;
   }
   async list(more = false) {
     if (!this.live() || this.state.listStatus === "loading" || (more && !this.state.cursor)) return;
@@ -261,11 +278,13 @@ export class ChatController {
     if (this.closed) return;
     this.suspended = true;
     this.epoch++;
+    this.activeInFlight = null;
+    this.availabilityInFlight = null;
     this.emit({listStatus: this.state.listStatus === "loading" ? "idle" : this.state.listStatus,
       availability: this.state.availability === "loading" ? "idle" : this.state.availability,
       threads: Object.fromEntries(Object.entries(this.state.threads).map(([key, thread]) => [key, {...thread,
         status: thread.pending ? "unknown" : thread.status === "loading" ? "idle" : thread.status}]))});
   }
   resume() { if (!this.closed) this.suspended = false; }
-  close() { this.closed = true; this.epoch++; this.readGeneration.clear(); this.emit(fresh()); }
+  close() { this.closed = true; this.epoch++; this.activeInFlight = null; this.availabilityInFlight = null; this.readGeneration.clear(); this.emit(fresh()); }
 }

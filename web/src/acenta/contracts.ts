@@ -4,6 +4,7 @@ import type { AnalyticSectionDocument } from "./analytic-sections";
 export interface Session {
   actorId: string;
   scopeId: string;
+  email?: string;
 }
 export interface SourceReceipt {
   source_id: string;

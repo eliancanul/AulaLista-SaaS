@@ -554,12 +554,50 @@ body {
   display: none !important;
 }
 
+.barro-chat-host.is-onboarding-footer {
+  flex: 0 0 auto;
+  order: 2;
+}
+
+.barro-chat-host.is-onboarding-footer .chat-panel.conversation-panel {
+  min-height: 0;
+  height: auto;
+  flex: 0 0 auto;
+}
+
+.barro-chat-host.is-onboarding-footer .chat-history-area {
+  flex: 0 0 auto;
+  padding: 0;
+  min-height: 0;
+}
+
 .barro-view-host {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 8px 28px 28px;
+}
+
+.barro-view-host[hidden] {
+  display: none !important;
+}
+
+.barro-onboarding-host {
+  align-items: center;
+  padding-top: 20px;
+  order: 1;
+}
+
+.barro-onboarding-host .chat-greeting-title {
+  text-align: center;
+  margin: 0 0 8px;
+}
+
+.barro-section-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
 }
 
 /* Placeholder / shell card for upcoming Mi grupo views */
@@ -588,109 +626,7 @@ body {
   line-height: 1.5;
 }
 
-/* Spec 0018 · Incorporación en 3 pasos y diálogos de Escuelas y grupos / confirmaciones */
-.barro-onboarding-card {
-  background: var(--surface);
-  border: 1px solid var(--stroke);
-  border-radius: 22px;
-  box-shadow: var(--sh-card);
-  padding: 24px 26px;
-  max-width: 720px;
-  width: 100%;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.barro-onboarding-card.is-compact {
-  margin: 18px auto 0;
-  padding: 20px 22px;
-}
-
-.barro-onboarding-head h2 {
-  margin: 0 0 6px;
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 24px;
-  line-height: 1.15;
-  color: var(--ink);
-}
-
-.barro-onboarding-head p {
-  margin: 0;
-  font-size: 14px;
-  color: var(--ink-3);
-  line-height: 1.48;
-}
-
-.barro-onboarding-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.barro-onboarding-step {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--hover);
-  border: 1px solid var(--stroke);
-}
-
-.barro-onboarding-step.is-current {
-  border-color: var(--clay-line);
-  background: var(--select);
-}
-
-.barro-onboarding-step.is-done {
-  opacity: 0.85;
-}
-
-.barro-onboarding-num {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--stroke-2);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-}
-
-.barro-onboarding-step.is-current .barro-onboarding-num {
-  background: var(--clay);
-  border-color: var(--clay);
-  color: var(--on-solid);
-}
-
-.barro-onboarding-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.barro-onboarding-copy strong {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.barro-onboarding-copy span {
-  font-size: 13px;
-  color: var(--ink-3);
-  line-height: 1.38;
-}
+/* Spec 0018 · Diálogos de Escuelas y grupos y confirmaciones exactas */
 
 .barro-empty-group-reply {
   margin: 12px auto 0;
@@ -944,10 +880,5 @@ body {
 
   .barro-account-menu {
     width: min(264px, calc(100vw - 36px));
-  }
-
-  .barro-onboarding-step {
-    flex-wrap: wrap;
-    align-items: flex-start;
   }
 }

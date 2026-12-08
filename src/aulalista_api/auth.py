@@ -250,6 +250,17 @@ class Auth:
         )
         if scope_id is None:
             raise AuthError(401, "unauthorized")
+        raw_email = db.scalar(
+            select(Identity.email)
+            .where(Identity.principal_id == row.principal_id)
+            .order_by(
+                Identity.email_verified.desc(),
+                Identity.issuer.asc(),
+                Identity.email.asc(),
+            )
+            .limit(1)
+        )
+        email = raw_email if isinstance(raw_email, str) and raw_email.strip() else None
         return {
             "principal_id": str(row.principal_id),
             "scope_id": str(scope_id),
@@ -257,6 +268,7 @@ class Auth:
             "recovery_context_id": str(row.recovery_context_id)
             if row.recovery_context_id
             else None,
+            "email": email,
         }
 
     def google_login(self, pre_token, credential, ip, old_token):
