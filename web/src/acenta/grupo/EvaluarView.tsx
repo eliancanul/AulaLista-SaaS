@@ -10,6 +10,7 @@ import {
   enrolledOn,
   fieldAverages,
   fieldLabel,
+  formatGroupLabel,
   formatShort,
   gradeOf,
   instrumentDates,
@@ -406,7 +407,7 @@ function InstrumentGrader({ id, go }: { id: string; go: (s: Screen) => void }) {
         crumbs={[
           { label: "Evaluar", onClick: () => go({ kind: "list" }) },
           { label: instrument.title, onClick: () => go({ kind: "edit", id }) },
-          state.group.name,
+          ...(formatGroupLabel(state.group) ? [formatGroupLabel(state.group)] : []),
         ]}
         title={
           <>
@@ -794,9 +795,11 @@ function GroupReport({ tabs }: { tabs: React.ReactNode }) {
       </div>
       <div className="gp-cols">
         <div className="gp-col">
-          <div className="gp-card">
-            <p className="gp-card-body gp-lead">{state.drafts.group}</p>
-          </div>
+          {state.drafts.group && (
+            <div className="gp-card">
+              <p className="gp-card-body gp-lead">{state.drafts.group}</p>
+            </div>
+          )}
           <div className="gp-card gp-scroll">
             <table className="gp-table">
               <thead>

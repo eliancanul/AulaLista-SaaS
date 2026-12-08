@@ -19,6 +19,8 @@ from aulalista_api.config import load_settings
 from aulalista_api.curriculum_routes import install_curriculum_routes
 from aulalista_api.database import Readiness, make_engine
 from aulalista_api.document_routes import install_document_routes
+from aulalista_api.group_operation_routes import install_group_operation_routes
+from aulalista_api.maintenance_routes import install_maintenance_routes
 from aulalista_api.material_routes import install_material_routes
 from aulalista_api.pilot import ManualPilotConfig
 from aulalista_api.planning_edit_routes import install_planning_edit_routes
@@ -75,6 +77,10 @@ def create_app(
                         await asyncio.to_thread(app.state.print_jobs.dispatch_due_jobs)
                     except Exception:
                         pass
+                    try:
+                        await asyncio.to_thread(app.state.daily_maintenance.run_daily)
+                    except Exception:
+                        pass
 
             poller_task = asyncio.create_task(_poll_loop())
         try:
@@ -121,6 +127,8 @@ def create_app(
     install_annex_routes(app, engine, generator=annex_generator)
     install_print_routes(app, engine, mail_sender=mail_sender)
     install_school_group_routes(app, engine)
+    install_group_operation_routes(app, engine)
+    install_maintenance_routes(app, engine)
     install_agent_chat_routes(app, engine, provider=agent_chat_provider)
     install_account_routes(app, engine)
     install_support_routes(app, engine)

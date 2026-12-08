@@ -474,6 +474,20 @@ body {
   padding: 0;
 }
 
+.barro-demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 6px 16px;
+  background: var(--ochre-bg, rgba(196, 138, 43, 0.16));
+  border-bottom: 1px solid var(--ochre-line, rgba(196, 138, 43, 0.35));
+  color: var(--ochre-ink, var(--ink));
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: 0.01em;
+}
+
 .barro-topbar {
   position: sticky;
   top: 0;
@@ -608,6 +622,282 @@ body {
   line-height: 1.5;
 }
 
+/* Spec 0018 · Incorporación en 3 pasos y diálogos de Escuelas y grupos / confirmaciones */
+.barro-onboarding-card {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 22px;
+  box-shadow: var(--sh-card);
+  padding: 24px 26px;
+  max-width: 720px;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.barro-onboarding-card.is-compact {
+  margin: 18px auto 0;
+  padding: 20px 22px;
+}
+
+.barro-onboarding-head h2 {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.barro-onboarding-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-3);
+  line-height: 1.48;
+}
+
+.barro-onboarding-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barro-onboarding-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--hover);
+  border: 1px solid var(--stroke);
+}
+
+.barro-onboarding-step.is-current {
+  border-color: var(--clay-line);
+  background: var(--select);
+}
+
+.barro-onboarding-step.is-done {
+  opacity: 0.85;
+}
+
+.barro-onboarding-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--stroke-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.barro-onboarding-step.is-current .barro-onboarding-num {
+  background: var(--clay);
+  border-color: var(--clay);
+  color: var(--on-solid);
+}
+
+.barro-onboarding-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.barro-onboarding-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.barro-onboarding-copy span {
+  font-size: 13px;
+  color: var(--ink-3);
+  line-height: 1.38;
+}
+
+.barro-empty-group-reply {
+  margin: 12px auto 0;
+  max-width: 680px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--ochre-bg, rgba(196, 138, 43, 0.14));
+  border: 1px solid var(--ochre-line, rgba(196, 138, 43, 0.35));
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.barro-schools-dialog {
+  width: min(560px, calc(100vw - 24px));
+}
+
+.barro-schools-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.barro-schools-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.barro-schools-dialog-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.barro-schools-kicker {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.barro-schools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barro-school-item {
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--hover);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.barro-school-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.barro-school-item-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.barro-school-item-title small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.barro-school-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barro-school-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+}
+
+.barro-school-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.barro-school-group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.barro-schools-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.barro-schools-form-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.barro-schools-mode {
+  width: auto;
+}
+
+.barro-confirm-dialog .barro-confirm-impact {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.48;
+}
+
+.barro-confirm-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(185, 56, 44, 0.12);
+  border: 1px solid rgba(185, 56, 44, 0.34);
+  color: var(--danger-ink, var(--ink));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.barro-archive-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.barro-archive-check input {
+  margin-top: 3px;
+}
+
+.gp-link.is-danger {
+  color: var(--danger-ink, #c9463b);
+}
+
 /* Animations */
 @keyframes barro-pop-in {
   from {
@@ -688,5 +978,10 @@ body {
 
   .barro-account-menu {
     width: min(264px, calc(100vw - 36px));
+  }
+
+  .barro-onboarding-step {
+    flex-wrap: wrap;
+    align-items: flex-start;
   }
 }
