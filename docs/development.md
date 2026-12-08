@@ -101,6 +101,48 @@ actualizar/eliminar/truncar versiones, cambiar propietario o desactivar triggers
 Los triggers bloquean además UPDATE/DELETE/TRUNCATE sobre historia aun cuando un
 rol tenga esos privilegios. Un administrador aún puede cambiar el esquema.
 
+### GRANT de «Mi grupo» (migración 0021, spec 0018)
+
+Después de migrar a `0021_mi_grupo`, en la misma sesión `psql` del bloque anterior.
+El runtime sólo actualiza columnas mutables y sólo borra donde la spec lo prevé
+(marcas, calificaciones, contenidos del instrumento, días sin clase, adjuntos,
+asistencia, lista cerrada y USAER/BAP). `group_operation` y `group_change` son
+sólo INSERT y, además, sus triggers rechazan UPDATE/DELETE/TRUNCATE. Eliminar un
+grupo, un alumno o todo el ámbito pasa por `purge_group`, `purge_student` y
+`purge_scope_groups` (`SECURITY DEFINER`, sin `EXECUTE` para `PUBLIC`). Requiere
+la extensión confiable `btree_gist`, que la migración crea.
+
+```sql
+GRANT SELECT, INSERT ON group_school_year, group_period, student,
+    participation, behavior_note, group_annex, custom_content, instrument,
+    student_period_comment, ficha_moment, rezago_report,
+    group_operation, group_change, maintenance_run TO aulalista_runtime;
+GRANT SELECT, INSERT, DELETE ON group_non_class_day, student_sensitive,
+    attendance_mark, attendance_day_closed, annex_mark, instrument_item,
+    grade, planning_attachment TO aulalista_runtime;
+GRANT UPDATE (start_on, end_on, status, archived_at, revision)
+    ON group_school_year TO aulalista_runtime;
+GRANT UPDATE (start_on, end_on, revision) ON group_period TO aulalista_runtime;
+GRANT UPDATE (reason, label, revision) ON group_non_class_day TO aulalista_runtime;
+GRANT UPDATE (name, left_on, voided_at, sex, repeater, own_name, writing_m1,
+    writing_m2, writing_m3, sisat_lectura, sisat_escritura, sisat_calculo,
+    notebooks, revision) ON student TO aulalista_runtime;
+GRANT UPDATE (usaer_bap, expires_on, revision) ON student_sensitive TO aulalista_runtime;
+GRANT UPDATE (status, revision) ON attendance_mark TO aulalista_runtime;
+GRANT UPDATE (count, revision) ON participation TO aulalista_runtime;
+GRANT UPDATE (title, subject, project, drive_url, printable_annex_id, revision)
+    ON group_annex TO aulalista_runtime;
+GRANT UPDATE (done, note, revision) ON annex_mark TO aulalista_runtime;
+GRANT UPDATE (kind, title, project, revision) ON instrument TO aulalista_runtime;
+GRANT UPDATE (position) ON instrument_item TO aulalista_runtime;
+GRANT UPDATE (score, on_date, revision) ON grade TO aulalista_runtime;
+GRANT UPDATE (body, revision) ON student_period_comment TO aulalista_runtime;
+GRANT UPDATE (payload, revision) ON ficha_moment, rezago_report TO aulalista_runtime;
+GRANT UPDATE (finished_at, result) ON maintenance_run TO aulalista_runtime;
+GRANT EXECUTE ON FUNCTION purge_group(uuid, uuid), purge_student(uuid, uuid),
+    purge_scope_groups(uuid) TO aulalista_runtime;
+```
+
 El arranque desactiva el access log de Uvicorn porque una URL arbitraria puede
 contener datos privados. La app no registra bodies, headers, DSN ni excepciones DB;
 sus errores de validación son genéricos. Revisar por separado proxies y cualquier
