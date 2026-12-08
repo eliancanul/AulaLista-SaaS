@@ -1074,7 +1074,10 @@ def test_session_email_isolation_and_no_store_across_accounts(auth_factory):
         assert second_session.headers["cache-control"] == "no-store"
         assert first_session.json()["email"] == "docente-a@example.test"
         assert second_session.json()["email"] == "docente-b@example.test"
-        assert first_session.json()["principal_id"] != second_session.json()["principal_id"]
+        assert (
+            first_session.json()["principal_id"]
+            != second_session.json()["principal_id"]
+        )
 
 
 def test_session_email_deterministic_tie_breaker_for_multiple_identities(
