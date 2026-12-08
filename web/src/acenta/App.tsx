@@ -1090,15 +1090,18 @@ function Workspace({
             <button type="button" className="dc-quiet" onClick={() => openPanel("resources")}>Mis recursos</button>
           </div>
         )}
-        {showOnboarding && (
+        {showOnboarding && (onboardingVisibleHere || onboardingActive) && (
           <div
             className="barro-view-host barro-onboarding-host"
             hidden={!onboardingVisibleHere}
           >
-            <h1 className="chat-greeting-title">
-              Prepara tu grupo en un minuto.
-            </h1>
+            {onboardingVisibleHere && (
+              <h1 className="chat-greeting-title">
+                Prepara tu grupo en un minuto.
+              </h1>
+            )}
             <BarroOnboardingWizard
+              visible={onboardingVisibleHere}
               compact={s.view === "home"}
               api={controller.api}
               schools={controller.schools}

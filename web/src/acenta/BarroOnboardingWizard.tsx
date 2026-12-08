@@ -411,6 +411,7 @@ function SchoolEditorFields({
 export function BarroOnboardingWizard({
   api,
   schools,
+  visible = true,
   compact = false,
   onStepStarted,
   onOpenSchools,
@@ -418,6 +419,7 @@ export function BarroOnboardingWizard({
 }: {
   api: AcentaApi;
   schools: SchoolContextStore;
+  visible?: boolean;
   compact?: boolean;
   onStepStarted?: () => void;
   onOpenSchools?: () => void;
@@ -716,6 +718,8 @@ export function BarroOnboardingWizard({
     cycle.startOn && cycle.endOn
       ? `${cycle.startOn.slice(0, 4)}–${cycle.endOn.slice(0, 4)}`
       : "Ciclo escolar";
+
+  if (!visible) return null;
 
   return (
     <section
