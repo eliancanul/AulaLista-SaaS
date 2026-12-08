@@ -13,6 +13,40 @@ from aulalista_api.database import PersonalScope, Principal, make_engine
 TEST_URL = "postgresql+psycopg://aulalista_test@127.0.0.1:55432/aulalista_test"
 DISPOSABLE_MARKER = "AulaLista disposable integration tests"
 
+# Migración 0021 (spec 0018, decisión 16): sólo columnas mutables y DELETE donde el
+# contrato lo prevé. El historial es sólo INSERT; borrar grupos, alumnos o el
+# ámbito pasa por las funciones SECURITY DEFINER. Copia en docs/development.md.
+MI_GRUPO_RUNTIME_GRANTS = """
+    GRANT SELECT, INSERT ON group_school_year, student,
+        group_operation, group_change, maintenance_run TO aulalista_runtime;
+    GRANT SELECT, INSERT, DELETE ON group_period, group_non_class_day,
+        student_sensitive, attendance_mark, attendance_day_closed, participation,
+        behavior_note, group_annex, annex_mark, custom_content, instrument,
+        instrument_item, grade, planning_attachment, student_period_comment,
+        ficha_moment, rezago_report TO aulalista_runtime;
+    GRANT UPDATE (start_on, end_on, status, archived_at, revision)
+        ON group_school_year TO aulalista_runtime;
+    GRANT UPDATE (start_on, end_on, revision) ON group_period TO aulalista_runtime;
+    GRANT UPDATE (reason, label, revision) ON group_non_class_day TO aulalista_runtime;
+    GRANT UPDATE (name, left_on, voided_at, sex, repeater, own_name, writing_m1,
+        writing_m2, writing_m3, sisat_lectura, sisat_escritura, sisat_calculo,
+        notebooks, revision) ON student TO aulalista_runtime;
+    GRANT UPDATE (usaer_bap, expires_on, revision) ON student_sensitive TO aulalista_runtime;
+    GRANT UPDATE (status, revision) ON attendance_mark TO aulalista_runtime;
+    GRANT UPDATE (count, revision) ON participation TO aulalista_runtime;
+    GRANT UPDATE (title, subject, project, drive_url, printable_annex_id, revision)
+        ON group_annex TO aulalista_runtime;
+    GRANT UPDATE (done, note, revision) ON annex_mark TO aulalista_runtime;
+    GRANT UPDATE (kind, title, project, revision) ON instrument TO aulalista_runtime;
+    GRANT UPDATE (position) ON instrument_item TO aulalista_runtime;
+    GRANT UPDATE (score, on_date, revision) ON grade TO aulalista_runtime;
+    GRANT UPDATE (body, revision) ON student_period_comment TO aulalista_runtime;
+    GRANT UPDATE (payload, revision) ON ficha_moment, rezago_report TO aulalista_runtime;
+    GRANT UPDATE (finished_at, result) ON maintenance_run TO aulalista_runtime;
+    GRANT EXECUTE ON FUNCTION purge_group(uuid, uuid), purge_student(uuid, uuid),
+        purge_scope_groups(uuid) TO aulalista_runtime
+"""
+
 
 @pytest.fixture(autouse=True)
 def explicit_unit_configuration(monkeypatch):
@@ -142,8 +176,14 @@ def runtime_database(migrated_database, actors, monkeypatch):
             GRANT UPDATE (current_revision) ON analytic_section TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE, DELETE ON annex TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON teacher_print_settings TO aulalista_runtime;
-            GRANT SELECT, INSERT, UPDATE ON teacher_school_spaces TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON agent_chat_channel, agent_chat_turn TO aulalista_runtime;
+            GRANT SELECT, INSERT, DELETE ON school, class_group, group_subject TO aulalista_runtime;
+            GRANT UPDATE (name, shift, color, revision) ON school TO aulalista_runtime;
+            GRANT UPDATE (school_id, grade, name, revision) ON class_group TO aulalista_runtime;
+            GRANT UPDATE (name, active_topic, revision) ON group_subject TO aulalista_runtime;
+            GRANT SELECT, INSERT ON workspace_selection TO aulalista_runtime;
+            GRANT UPDATE (active_group_id, active_subject_id, agent_mode, revision)
+                ON workspace_selection TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE, DELETE ON print_job TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON principal_account_preferences, account_link_challenge TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON support_ticket TO aulalista_runtime;
@@ -156,6 +196,7 @@ def runtime_database(migrated_database, actors, monkeypatch):
             GRANT SELECT, INSERT ON usage_ledger_event TO aulalista_runtime
         """)
         )
+        connection.execute(text(MI_GRUPO_RUNTIME_GRANTS))
     settings = load_settings()
     url = settings.database_url.set(username="aulalista_runtime", password=None)
     monkeypatch.setenv(

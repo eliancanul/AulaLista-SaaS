@@ -5,6 +5,7 @@ import {
   byList,
   enrolledOn,
   formatDayShort,
+  formatGroupLabel,
   formatLong,
   gradeOf,
   LEVELS,
@@ -21,6 +22,7 @@ import {
   REZAGO_GAP_LABELS,
   computeFichaSnapshot,
   computeRezagoSnapshot,
+  createInitialFichaPayload,
   fichaToPlainText,
   fichaToPrintHtml,
   printUnbrandedDocument,
@@ -76,6 +78,7 @@ export interface LunaCardHandlers {
   onSelectInstrumentContent: (turnId: string, contentId: string) => void;
   onUpdateFicha?: (turnId: string, updater: (prev: FichaCardPayload) => FichaCardPayload) => void;
   onUpdateRezago?: (turnId: string, updater: (prev: RezagoCardPayload) => RezagoCardPayload) => void;
+  onFlushDocumentFields?: () => void;
 }
 
 /** Renderiza el texto del mensaje de la docente subrayando nombres reconocidos (y en ocre los ambiguos). */
@@ -543,17 +546,17 @@ function InstrumentCardBody({
                 <div className="luna-seg" role="group" aria-label={`${s.name} en ${content?.title ?? instrument.title}`}>
                   <button
                     type="button"
-                    aria-pressed={current === 2}
-                    className={current === 2 ? "is-on is-present" : ""}
-                    onClick={() => handleScore(s.id, 2)}
+                    aria-pressed={current === 1}
+                    className={current === 1 ? "is-on is-present" : ""}
+                    onClick={() => handleScore(s.id, 1)}
                   >
                     Sí
                   </button>
                   <button
                     type="button"
-                    aria-pressed={current === 1}
-                    className={current === 1 ? "is-on is-absent" : ""}
-                    onClick={() => handleScore(s.id, 1)}
+                    aria-pressed={current === 0}
+                    className={current === 0 ? "is-on is-absent" : ""}
+                    onClick={() => handleScore(s.id, 0)}
                   >
                     No
                   </button>
@@ -939,7 +942,10 @@ function FichaCardBody({
   };
 
   return (
-    <div className="luna-body luna-ficha">
+    <div
+      className="luna-body luna-ficha"
+      onBlurCapture={() => handlers.onFlushDocumentFields?.()}
+    >
       <div className="luna-ficha-top">
         <div className="luna-tab-strip" role="tablist" aria-label="Momento CTE de la ficha">
           {(["m1", "m2", "m3"] as FichaMomentId[]).map((mId) => {
@@ -951,7 +957,22 @@ function FichaCardBody({
                 role="tab"
                 aria-selected={payload.moment === mId}
                 className={`luna-tab${payload.moment === mId ? " is-on" : ""}`}
-                onClick={() => patch((p) => ({ ...p, moment: mId }))}
+                onClick={() => {
+                  handlers.onFlushDocumentFields?.();
+                  patch((p) => {
+                    const hydrated = createInitialFichaPayload(state, mId);
+                    return {
+                      ...hydrated,
+                      moment: mId,
+                      writingManual: {
+                        ...(p.writingManual ?? hydrated.writingManual),
+                        ...(state.fichaMoments?.[mId]?.writingManual
+                          ? { [mId]: hydrated.writingManual?.[mId] }
+                          : {}),
+                      } as FichaCardPayload["writingManual"],
+                    };
+                  });
+                }}
               >
                 {m.shortLabel}
               </button>
@@ -1414,7 +1435,10 @@ function RezagoCardBody({
   );
 
   return (
-    <div className="luna-body luna-rezago">
+    <div
+      className="luna-body luna-rezago"
+      onBlurCapture={() => handlers.onFlushDocumentFields?.()}
+    >
       <div className="luna-rezago-layout">
         {/* White-paper Letter preview sheet (oscuro/16) */}
         <article className="luna-paper-sheet" aria-label="Borrador del informe de rezago">
@@ -1620,11 +1644,12 @@ export function LunaCard({
 
   const titleAndSub = useMemo((): { icon: string; title: string; subtitle: string } => {
     const p = turn.payload;
+    const groupLabel = formatGroupLabel(state.group);
     if (p.kind === "attendance") {
       return {
         icon: "users",
         title: `Asistencia · ${formatLong(p.date)}`,
-        subtitle: `${state.group.name} · ${state.group.school}`,
+        subtitle: [groupLabel, state.group.school].filter(Boolean).join(" · "),
       };
     }
     if (p.kind === "annex") {
@@ -1674,14 +1699,16 @@ export function LunaCard({
       return {
         icon: "document",
         title: "Ficha de grupo · Zona escolar",
-        subtitle: `${state.group.grade} ${state.group.name} · ciclo ${state.schoolYear.label} · ${m.periodRange}`,
+        subtitle: [groupLabel, state.schoolYear.label ? `ciclo ${state.schoolYear.label}` : "", m.periodRange]
+          .filter(Boolean)
+          .join(" · "),
       };
     }
     if (p.kind === "rezago") {
       return {
         icon: "document",
         title: `Informe de rezago · ${p.periodLabel}`,
-        subtitle: `${state.group.grade} ${state.group.name} · borrador editable con fuentes`,
+        subtitle: [groupLabel, "borrador editable con fuentes"].filter(Boolean).join(" · "),
       };
     }
     return {
@@ -1694,7 +1721,7 @@ export function LunaCard({
   const showUndo =
     !turn.hasDirectControls &&
     !turn.undone &&
-    Boolean(turn.undoSnapshot) &&
+    Boolean(turn.undoOperationId || turn.undoSnapshot) &&
     secondsLeft > 0 &&
     turn.status !== "replaced" &&
     turn.status !== "pending";
@@ -1804,6 +1831,12 @@ export function LunaCard({
             </div>
           )}
         </>
+      )}
+
+      {turn.undoError && (
+        <div className="luna-pending-banner" role="alert">
+          <span>{turn.undoError}</span>
+        </div>
       )}
 
       {(turn.openTarget || showUndo) && !isReplaced && (

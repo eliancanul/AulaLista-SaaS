@@ -47,8 +47,8 @@ export function CurricularContextPanel({
         if (!active) return;
         setCatalog(cat);
         const match =
-          profiles.find((p) => p.school_id === schoolId && p.subject_id === subjectId) ??
-          profiles.find((p) => p.school_id === schoolId && p.subject_id === "__school__");
+          profiles.find((p) => p.group_id === schoolId && p.subject_id === subjectId) ??
+          profiles.find((p) => p.group_id === schoolId && p.subject_id === "__school__");
         if (match) {
           setPhase(match.phase || "Fase 4");
           setCampo(match.campo_formativo || "");

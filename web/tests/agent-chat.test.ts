@@ -5,6 +5,7 @@ import { AcentaApi, type Transport } from "../src/acenta/api";
 import { Chat, ChatContextEditor } from "../src/acenta/Chat";
 import { AcentaController } from "../src/acenta/controller";
 import { session } from "./acenta-fixtures";
+import { seedExampleSchools } from "./school-fixtures";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -208,6 +209,7 @@ const renderContextEditor = (controller: AcentaController) =>
 it("renders unified school chat without 'Orquestador' labels and displays auto-detected subject pills", async () => {
   const server = new FakeAgentChatServer();
   const c = new AcentaController(new AcentaApi(session, server.transport));
+  seedExampleSchools(c.schools);
 
   expect(await c.agentChat.loadAvailability()).toBe(true);
   expect(c.schools.getActiveChannelKey()).toBe("orchestrator:benito");

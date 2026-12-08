@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+from test_school_spaces import make_group
 
 from aulalista_api.app import create_app
 from aulalista_api.database import PersonalScope, Principal
@@ -33,6 +34,11 @@ def test_curriculum_catalog_profile_and_agent_injection(runtime_database):
     current_actor = [principal_id]
     app.dependency_overrides[require_actor] = lambda: current_actor[0]
 
+    group = make_group(
+        runtime_database, principal_id, scope_id, subjects=("Matemáticas",)
+    )
+    G, MAT = group["id"], group["subjects"][0]["id"]
+
     with TestClient(app) as client:
         catalog = client.get(f"/scopes/{scope_id}/curriculum/catalog")
         assert catalog.status_code == 200
@@ -42,7 +48,7 @@ def test_curriculum_catalog_profile_and_agent_injection(runtime_database):
         assert len(data["ejes_articuladores"]) == 7
 
         upsert = client.put(
-            f"/scopes/{scope_id}/curriculum/profiles/escuela-1/mate",
+            f"/scopes/{scope_id}/curriculum/profiles/{G}/{MAT}",
             json={
                 "phase": "Fase 4",
                 "grade": "4° Primaria",
@@ -68,6 +74,30 @@ def test_curriculum_catalog_profile_and_agent_injection(runtime_database):
         listed = client.get(f"/scopes/{scope_id}/curriculum/profiles")
         assert listed.status_code == 200
         assert len(listed.json()["items"]) == 1
+        assert listed.json()["items"][0]["group_id"] == G
+        assert listed.json()["items"][0]["subject_id"] == MAT
+
+        # Sólo grupos y materias persistidos del ámbito; IDs de texto: 422.
+        body = {"notes": "x"}
+        assert (
+            client.put(
+                f"/scopes/{scope_id}/curriculum/profiles/{G}/{uuid4()}", json=body
+            ).status_code
+            == 404
+        )
+        assert (
+            client.put(
+                f"/scopes/{scope_id}/curriculum/profiles/{G}/mate", json=body
+            ).status_code
+            == 422
+        )
+        assert (
+            client.put(
+                f"/scopes/{scope_id}/curriculum/profiles/escuela-1/__school__",
+                json=body,
+            ).status_code
+            == 422
+        )
 
         # Cross-scope isolation must return 404
         current_actor[0] = other_principal_id
@@ -76,16 +106,13 @@ def test_curriculum_catalog_profile_and_agent_injection(runtime_database):
 
         # Agent chat prompt receives the persisted SEP/NEM curricular context
         turn = client.post(
-            f"/scopes/{scope_id}/agent-chat/channels/subject:escuela-1:mate/turns",
+            f"/scopes/{scope_id}/agent-chat/channels/subject:{G}:{MAT}/turns",
             headers={"Idempotency-Key": str(uuid4())},
             json={
                 "text": "Dame una actividad corta de fracciones",
                 "agent_kind": "subject",
-                "school_id": "escuela-1",
-                "school_name": "Primaria Juárez",
-                "subject_id": "mate",
-                "subject_name": "Matemáticas",
-                "grade": "4° Primaria",
+                "group_id": G,
+                "subject_id": MAT,
             },
         )
         assert turn.status_code == 201

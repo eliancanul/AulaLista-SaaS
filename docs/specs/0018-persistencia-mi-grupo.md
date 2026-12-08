@@ -72,14 +72,14 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
 
 | Tabla | Clave y restricciones que hace cumplir PostgreSQL |
 |---|---|
-| `school` | PK `id`; `uq(id, scope_id)`; `name` de 1–120 caracteres sin NUL; `shift`, y `color` con forma `#rrggbb`. |
+| `school` | PK `id`; `uq(id, scope_id)`; `name` de 1–120 caracteres sin NUL; `shift`, y `color` con forma `#rrggbb` en minúsculas; `created_at` ordena la lista. |
 | `class_group` | PK `id`; `uq(id, scope_id)`; FK `(school_id, scope_id)`; `grade` de 1–40 caracteres; `name` de 0–40 caracteres; `revision > 0` como contador de cambios. |
-| `group_subject` | PK `id`; FK `(group_id, scope_id)`; `name` de 1–60 caracteres; `active_topic` de 0–120 caracteres; `uq(group_id, position)`. |
-| `workspace_selection` | PK `scope_id`. Guarda `active_group_id` y `active_subject_id` con FK compuesta y `ON DELETE SET NULL`, y `agent_mode` (`orchestrator` o `subject`). |
+| `group_subject` | PK `id`; FK `(group_id, scope_id)`; `uq(id, group_id, scope_id)` para las FK que exigen materia del mismo grupo; `name` de 1–60 caracteres; `active_topic` de 0–120 caracteres; `uq(group_id, position)`. |
+| `workspace_selection` | PK `scope_id`. Guarda `active_group_id` y `active_subject_id` con FK compuesta y `ON DELETE SET NULL (columna)`, y `agent_mode` (`orchestrator` o `subject`). La materia activa es del grupo activo, y un trigger la anula cuando el grupo queda nulo. |
 | `group_school_year` | PK `group_id`; `start_on <= end_on` si ambos existen; `status IN ('active','archived')`; `archived_at` obligatorio si está archivado. |
 | `group_period` | PK `(group_id, n)`; `n BETWEEN 1 AND 3`; `start_on <= end_on`. La exclusión `EXCLUDE USING gist (group_id WITH =, daterange(start_on,end_on,'[]') WITH &&)` impide solapes y requiere `btree_gist`. |
 | `group_non_class_day` | PK `(group_id, on_date)`; `reason IN ('cte','holiday','vacation')`. |
-| `student` | PK `id`; `uq(group_id, list_number)`; `left_on > joined_on`; `voided_at` nulo; checks de dominio del perfil. |
+| `student` | PK `id`; `uq(group_id, list_number)`; `left_on > joined_on`; `voided_at` nulo salvo en un alta anulada; checks de dominio del perfil. |
 | `student_sensitive` | PK `student_id`; `usaer_bap` de 1–500 caracteres; `expires_on` obligatorio. |
 | `attendance_mark` | PK `(student_id, on_date)`; `status IN ('present','absent','late')`. |
 | `attendance_day_closed` | PK `(group_id, on_date)`. |
@@ -89,17 +89,17 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
 | `annex_mark` | PK `(annex_id, student_id)`; `done boolean NOT NULL`; `note` de 0–500 caracteres. |
 | `custom_content` | PK `id`; `field` en los 4 campos; `title` de 1–200 caracteres. |
 | `instrument` | PK `id`; `kind IN ('rubric','checklist','scale')`. |
-| `instrument_item` | `uq(instrument_id, content_key)`; `content_key` es una clave del catálogo o un `custom_content` del mismo grupo. |
+| `instrument_item` | PK `(instrument_id, content_key)`; `uq(instrument_id, position)`; `content_key` es una clave del catálogo (`c-plantas`) o `custom:<uuid>` con `custom_content_id` y FK compuesta a un `custom_content` del mismo grupo. |
 | `grade` | PK `(instrument_id, student_id, content_key)`; `score BETWEEN 0 AND 4`; un trigger exige `score <= 1` en listas de cotejo. |
 | `planning_attachment` | PK `id`; `month` con forma `YYYY-MM`; `url` `https://`. |
 | `student_period_comment` | PK `(student_id, period_n)`; texto de 0–4000 caracteres. |
 | `ficha_moment` | PK `(group_id, moment)`; `payload` JSONB de hasta 32 KiB. |
 | `rezago_report` | PK `(group_id, period_key)`; `payload` JSONB de hasta 32 KiB. |
 | `group_operation` | PK `id` (= `Idempotency-Key`); `uq(scope_id, id)`; `fingerprint` hex de 64; `actor_id`; `kind`; `group_revision`; `undoes`. |
-| `group_change` | PK `(operation_id, seq)`; `entity`, `key`, `before` y `after` en JSONB; nunca contiene USAER/BAP. |
+| `group_change` | PK `(operation_id, seq)`; `student_id` opcional con FK compuesta, para borrar las entradas de un alumno; `entity`, `key`, `before` y `after` en JSONB; un check rechaza claves `usaer_bap`/`usaerBap` a cualquier profundidad. |
 | `maintenance_run` | PK `(job, local_date)`. Garantiza que la tarea diaria corre una vez por día. |
 
-`agent_chat_channel` y `curricular_profile` cambian `school_id` y `subject_id` de texto por `group_id` y `subject_id` UUID con FK compuesta. `channel_key` queda como `subject:{group}:{subject}` u `orchestrator:{group}`.
+`agent_chat_channel` y `curricular_profile` cambian `school_id` y `subject_id` de texto por `group_id` y `group_subject_id` UUID con FK compuesta. El nombre `group_subject_id` evita chocar con la columna de texto `subject_id`, que convive hasta 0022. `channel_key` queda como `subject:{group}:{subject}` u `orchestrator:{group}`.
 
 12. **Cada fila mutable tiene `revision int > 0`.** Todas las tablas hijas del grupo se borran en cascada desde `class_group`, y el grupo desde `school`.
 13. **Lo que verifica la aplicación, con el grupo bloqueado:**
@@ -112,7 +112,7 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
     - el esquema de los JSONB es válido;
     - los límites de la decisión 10.
 
-    El trimestre dentro del ciclo y la inscripción también tienen un *constraint trigger* diferido, para que una carrera no deje datos inválidos.
+    El trimestre dentro del ciclo y la inscripción también tienen un *constraint trigger* diferido, para que una carrera no deje datos inválidos. Cada uno lee el ciclo o el alumno `FOR SHARE`, así que espera a quien mueve fechas y ve su valor confirmado. La inscripción se comprueba al escribir asistencia, participación, conducta, marcas de anexo y calificaciones; mover la baja después no invalida registros previos (decisión 14). Otros triggers hacen cumplir que un ciclo archivado no vuelve a activo y que el tipo de instrumento no cambia con calificaciones.
 14. **Mover fechas del ciclo nunca borra registros** (0016). Lo que cae fuera se conserva y se marca al leer.
     - Dejar un trimestre fuera del ciclo responde 422 `period_outside_year`.
     - Las calificaciones de un contenido que se quita del instrumento quedan en `group_change` y se recuperan con Deshacer.
@@ -125,7 +125,8 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
     - El historial sólo registra «USAER/BAP cambió», nunca el texto.
 16. **Historial inmutable para la docente.**
     - `group_operation` y `group_change` rechazan UPDATE y DELETE por trigger, como en 0002/0012.
-    - Las tablas vivas admiten DELETE sólo donde el contrato lo prevé, y el estado anterior queda en `group_change`: marca de anexo, calificación, día sin clase, contenido del instrumento y adjunto.
+    - Las tablas vivas admiten DELETE sólo donde el contrato lo prevé, y el estado anterior queda en `group_change`: marca de anexo, calificación, día sin clase, contenido del instrumento, adjunto, marca de asistencia (cambiar a «Asistió» con la lista cerrada), lista cerrada (Deshacer) y USAER/BAP (vencimiento). Deshacer el alta de una nota, un anexo, un contenido o un instrumento necesitará su propio GRANT en #181/#189.
+    - El historial no tiene FK en cascada hacia el grupo ni el alumno: borrarlos con historial sólo funciona desde las funciones de borrado.
     - El borrado por retención (decisión 21) es la única excepción. Pasa por funciones `SECURITY DEFINER` (`purge_group`, `purge_student`, `purge_scope_groups`), que son lo único con permiso para borrar el historial.
     - El rol runtime recibe sólo los GRANT de columnas y el `EXECUTE` de esas funciones, documentados en `docs/development.md`.
 
@@ -142,14 +143,18 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
        - usa `school_name`, `grade`, `shift` y `subject_name` del canal;
        - si un perfil sólo tiene IDs, el ID de texto pasa a ser el nombre.
 
+       - una materia que ya no está en el payload guardado pero tiene canal o perfil se añade al final de su grupo;
+       - sin grado se usa «Sin grado», sin turno «Matutino», y un color que no es `#rgb` ni `#rrggbb` pasa al color por defecto.
+
        Esto conserva las conversaciones de una cuenta que usó las escuelas por defecto sin guardarlas. Esas escuelas quedan como datos reales de esa cuenta, que la docente puede renombrar o eliminar.
-    3. `school_space_migration_map(scope_id, old_school_id, old_subject_id, group_id, subject_id)` registra cada correspondencia.
+       `initials`, `gradeLong` y `lastSubjectId` no se migran: se derivan o son estado de la interfaz, y el payload sigue en `teacher_school_spaces` hasta 0022.
+    3. `school_space_migration_map(scope_id, old_school_id, old_subject_id, group_id, subject_id)` registra cada correspondencia. `old_subject_id` nulo es la escuela completa: el canal orquestador y el perfil `__school__`.
     4. Con ese mapa se rellenan `group_id` y `subject_id` en `agent_chat_channel` y `curricular_profile` y se reescribe `channel_key`.
-    5. La migración aborta, y no deja nada a medias, si alguna fila queda sin `group_id` o si dos claves nuevas chocan en `uq_agent_chat_scope_channel`.
-    6. El downgrade restaura `channel_key` y los textos desde el mapa.
+    5. La migración aborta, y no deja nada a medias, si alguna fila queda sin `group_id` (o un canal de materia sin materia), si dos claves nuevas chocan en `uq_agent_chat_scope_channel` o si una clave guardada no tiene la forma canónica de sus propios IDs de texto, porque entonces el downgrade no podría restaurarla exacta.
+    6. Las columnas de texto no se modifican. El downgrade restaura `channel_key` desde el mapa y retira las columnas y tablas nuevas; aborta si un canal apunta a un grupo que no está en el mapa.
 
     Las escuelas por defecto dejan de existir en el código del backend (`default_school_spaces_payload`) y del frontend (`defaultSchools`). Una cuenta sin datos ve la incorporación de la decisión 27.
-18. **`0021_mi_grupo` crea el resto de las tablas**, sus triggers, las funciones de borrado y los GRANT. No migra datos.
+18. **`0021_mi_grupo` crea el resto de las tablas**, sus triggers y las funciones de borrado (sin `EXECUTE` para `PUBLIC`). No migra datos. Como en las migraciones anteriores, los GRANT del rol runtime no van en la migración, porque ella no crea el rol: se documentan en `docs/development.md` y los aplica la fixture `runtime_database`.
 19. **`0022_retirar_school_spaces` contrae** cuando el frontend ya usa sólo la API nueva y la migración se verificó en el despliegue real: elimina `teacher_school_spaces`, las columnas de texto y el mapa.
 20. **Antes de aplicar 0020 en el despliegue real hay un respaldo (`pg_dump`) y una comprobación de conteos.** Escuelas, materias, canales y perfiles deben coincidir antes y después. El paso se documenta en `deploy/README.md`. Las migraciones siguen corriendo en `preDeployCommand` o al arrancar el contenedor, nunca desde una solicitud.
 

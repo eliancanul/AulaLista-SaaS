@@ -38,9 +38,14 @@ from aulalista_api.openai_agent_chat import (
     detect_delegated_subject,
     load_agent_chat_provider_from_env,
 )
-from aulalista_api.school_spaces import (
-    TeacherSchoolSpaces,
-    default_school_spaces_payload,
+from aulalista_api.school_groups import (
+    ClassGroup,
+    GroupSubject,
+    School,
+    group_link_args,
+    group_subjects,
+    load_group,
+    load_subject,
 )
 
 CHANNEL_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._-]{1,179}$")
@@ -53,6 +58,7 @@ class AgentChatChannel(Base):
     __table_args__ = (
         UniqueConstraint("scope_id", "channel_key", name="uq_agent_chat_scope_channel"),
         Index("ix_agent_chat_channel_scope_school", "scope_id", "school_id"),
+        *group_link_args("agent_chat_channel"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -66,6 +72,10 @@ class AgentChatChannel(Base):
     shift: Mapped[str] = mapped_column(String(40), default="Matutino")
     subject_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     subject_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Enlace relacional de 0020: la búsqueda usa `channel_key` y estos UUID. Las
+    # columnas de texto anteriores sólo conservan nombres hasta 0022 (spec 0018).
+    group_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    group_subject_id: Mapped[UUID | None] = mapped_column(nullable=True)
     context_notes: Mapped[str] = mapped_column(Text, default="")
     through_turn: Mapped[int] = mapped_column(default=0)
     context_revision: Mapped[int] = mapped_column(default=0)
@@ -126,12 +136,8 @@ class AgentTurnRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4096)
     expected_version: StrictInt = Field(default=0, ge=0, le=2_147_483_646)
     agent_kind: Literal["orchestrator", "subject"]
-    school_id: str = Field(min_length=1, max_length=80)
-    school_name: str = Field(min_length=1, max_length=80)
-    grade: str = Field(min_length=1, max_length=40)
-    shift: str = Field(default="Matutino", min_length=1, max_length=40)
-    subject_id: str | None = Field(default=None, max_length=80)
-    subject_name: str | None = Field(default=None, max_length=80)
+    group_id: UUID
+    subject_id: UUID | None = None
 
     @field_validator("text")
     @classmethod
@@ -145,12 +151,8 @@ class AgentContextRequest(BaseModel):
     notes: str = Field(default="", max_length=4096)
     reset: bool = False
     agent_kind: Literal["orchestrator", "subject"]
-    school_id: str = Field(min_length=1, max_length=80)
-    school_name: str = Field(min_length=1, max_length=80)
-    grade: str = Field(min_length=1, max_length=40)
-    shift: str = Field(default="Matutino", min_length=1, max_length=40)
-    subject_id: str | None = Field(default=None, max_length=80)
-    subject_name: str | None = Field(default=None, max_length=80)
+    group_id: UUID
+    subject_id: UUID | None = None
 
     @field_validator("notes")
     @classmethod
@@ -158,22 +160,59 @@ class AgentContextRequest(BaseModel):
         return _validate_text(value, allow_empty=True)
 
 
+def _uuid(value: str) -> UUID:
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        raise MaterialError(422, "invalid_channel_key") from None
+    if str(parsed) != value:
+        raise MaterialError(422, "invalid_channel_key")
+    return parsed
+
+
+def channel_key_for(group_id: UUID, subject_id: UUID | None) -> str:
+    if subject_id is None:
+        return f"orchestrator:{group_id}"
+    return f"subject:{group_id}:{subject_id}"
+
+
 def parse_channel_key(
     channel_key: str,
-) -> tuple[Literal["orchestrator", "subject"], str, str | None]:
+) -> tuple[Literal["orchestrator", "subject"], UUID, UUID | None]:
+    """Sólo la forma canónica de 0020: `orchestrator:{grupo}` o `subject:{grupo}:{materia}`."""
     if not CHANNEL_KEY_RE.fullmatch(channel_key):
         raise MaterialError(422, "invalid_channel_key")
-    if channel_key.startswith("orchestrator:"):
-        school_id = channel_key.split(":", 1)[1].strip()
-        if not school_id:
-            raise MaterialError(422, "invalid_channel_key")
-        return "orchestrator", school_id, None
-    if channel_key.startswith("subject:"):
-        parts = channel_key.split(":", 2)
-        if len(parts) != 3 or not parts[1].strip() or not parts[2].strip():
-            raise MaterialError(422, "invalid_channel_key")
-        return "subject", parts[1].strip(), parts[2].strip()
+    kind, _, rest = channel_key.partition(":")
+    if kind == "orchestrator":
+        return "orchestrator", _uuid(rest), None
+    if kind == "subject":
+        group, _, subject = rest.partition(":")
+        return "subject", _uuid(group), _uuid(subject)
     raise MaterialError(422, "invalid_channel_key")
+
+
+def _check_request_target(
+    request, agent_kind: str, group_id: UUID, subject_id: UUID | None
+) -> None:
+    if (request.agent_kind, request.group_id) != (agent_kind, group_id):
+        raise MaterialError(422, "channel_context_mismatch")
+    if agent_kind == "subject" and request.subject_id != subject_id:
+        raise MaterialError(422, "channel_context_mismatch")
+
+
+class _Target:
+    """Grupo, escuela y materia persistidos del ámbito; ajeno o inexistente es 404."""
+
+    def __init__(
+        self, session: Session, scope_id: UUID, group_id: UUID, subject_id
+    ) -> None:
+        self.group: ClassGroup = load_group(session, scope_id, group_id)
+        self.school: School = session.get(School, self.group.school_id)
+        self.subject: GroupSubject | None = (
+            load_subject(session, scope_id, group_id, subject_id)
+            if subject_id is not None
+            else None
+        )
 
 
 def _channel_summary(channel: AgentChatChannel) -> dict:
@@ -181,11 +220,13 @@ def _channel_summary(channel: AgentChatChannel) -> dict:
         "id": str(channel.id),
         "channel_key": channel.channel_key,
         "agent_kind": channel.agent_kind,
-        "school_id": channel.school_id,
+        "group_id": str(channel.group_id),
+        "subject_id": (
+            str(channel.group_subject_id) if channel.group_subject_id else None
+        ),
         "school_name": channel.school_name,
         "grade": channel.grade,
         "shift": channel.shift,
-        "subject_id": channel.subject_id,
         "subject_name": channel.subject_name,
         "version": channel.version,
         "context_revision": channel.context_revision,
@@ -222,13 +263,6 @@ def _turn_payload(turn: AgentChatTurn) -> dict:
     }
 
 
-def _scope_spaces_data(session: Session, scope_id: UUID) -> dict:
-    row = session.get(TeacherSchoolSpaces, scope_id)
-    if row is not None and isinstance(row.payload, dict):
-        return row.payload
-    return default_school_spaces_payload()
-
-
 def _recent_annex_titles(
     session: Session,
     scope_id: UUID,
@@ -242,86 +276,57 @@ def _recent_annex_titles(
     return tuple(title for title in rows if title)
 
 
-def _school_subject_digests(
+def _group_subject_digests(
     session: Session,
     scope_id: UUID,
-    school_id: str,
+    group: ClassGroup,
 ) -> tuple[tuple[SubjectDigest, ...], list[tuple[str, str]], tuple[str, ...]]:
-    spaces = _scope_spaces_data(session, scope_id)
-    schools = spaces.get("schools", [])
-    target_school = next((sc for sc in schools if sc.get("id") == school_id), None)
-    other_schools = tuple(
-        f"{sc.get('shortName', '')} ({sc.get('grade', '')})"
-        for sc in schools
-        if sc.get("id") != school_id and sc.get("shortName")
-    )
+    others = session.execute(
+        select(School.name, ClassGroup.grade)
+        .join(ClassGroup, ClassGroup.school_id == School.id)
+        .where(ClassGroup.scope_id == scope_id, ClassGroup.id != group.id)
+        .order_by(ClassGroup.created_at, ClassGroup.id)
+    ).all()
+    other_schools = tuple(f"{name} ({grade})" for name, grade in others)
 
     channels = session.scalars(
         select(AgentChatChannel).where(
             AgentChatChannel.scope_id == scope_id,
-            AgentChatChannel.school_id == school_id,
+            AgentChatChannel.group_id == group.id,
             AgentChatChannel.agent_kind == "subject",
         )
     ).all()
-    by_subject = {ch.subject_id: ch for ch in channels if ch.subject_id}
+    by_subject = {ch.group_subject_id: ch for ch in channels}
 
     digests: list[SubjectDigest] = []
     subject_pairs: list[tuple[str, str]] = []
-    seen_ids: set[str] = set()
-
-    if target_school and isinstance(target_school.get("subjects"), list):
-        for sub in target_school["subjects"]:
-            sub_id = str(sub.get("id", "")).strip()
-            sub_name = str(sub.get("name", "")).strip()
-            if not sub_id or not sub_name:
-                continue
-            seen_ids.add(sub_id)
-            subject_pairs.append((sub_id, sub_name))
-            ch = by_subject.get(sub_id)
-            active_turns = max(0, (ch.version - ch.through_turn)) if ch else 0
-            digests.append(
-                SubjectDigest(
-                    subject_id=sub_id,
-                    subject_name=sub_name,
-                    turn_count=active_turns,
-                    summary_topic=ch.summary_topic if ch else "",
-                    digest=ch.digest if ch else "",
-                    recent_annexes=_recent_annex_titles(
-                        session, scope_id, sub_name, limit=3
-                    ),
-                )
+    for sub in group_subjects(session, scope_id, group.id):
+        subject_pairs.append((str(sub.id), sub.name))
+        ch = by_subject.get(sub.id)
+        digests.append(
+            SubjectDigest(
+                subject_id=str(sub.id),
+                subject_name=sub.name,
+                turn_count=max(0, ch.version - ch.through_turn) if ch else 0,
+                summary_topic=ch.summary_topic if ch else "",
+                digest=ch.digest if ch else "",
+                recent_annexes=_recent_annex_titles(
+                    session, scope_id, sub.name, limit=3
+                ),
             )
-
-    for ch in channels:
-        if ch.subject_id and ch.subject_id not in seen_ids and ch.subject_name:
-            subject_pairs.append((ch.subject_id, ch.subject_name))
-            active_turns = max(0, ch.version - ch.through_turn)
-            digests.append(
-                SubjectDigest(
-                    subject_id=ch.subject_id,
-                    subject_name=ch.subject_name,
-                    turn_count=active_turns,
-                    summary_topic=ch.summary_topic,
-                    digest=ch.digest,
-                    recent_annexes=_recent_annex_titles(
-                        session, scope_id, ch.subject_name, limit=3
-                    ),
-                )
-            )
-
+        )
     return tuple(digests), subject_pairs, other_schools
 
 
 def _orchestrator_brief_for_subject(
     session: Session,
     scope_id: UUID,
-    school_id: str,
+    group_id: UUID,
 ) -> str:
-    orch_key = f"orchestrator:{school_id}"
     orch = session.scalar(
         select(AgentChatChannel).where(
             AgentChatChannel.scope_id == scope_id,
-            AgentChatChannel.channel_key == orch_key,
+            AgentChatChannel.channel_key == channel_key_for(group_id, None),
         )
     )
     if orch is None:
@@ -362,15 +367,15 @@ class AgentChatService:
         actor: UUID,
         scope_id: UUID,
         *,
-        school_id: str | None = None,
+        group_id: UUID | None = None,
     ) -> dict:
         with Session(self.engine) as session:
             authorize(session, actor, scope_id)
             query = select(AgentChatChannel).where(
                 AgentChatChannel.scope_id == scope_id
             )
-            if school_id:
-                query = query.where(AgentChatChannel.school_id == school_id)
+            if group_id is not None:
+                query = query.where(AgentChatChannel.group_id == group_id)
             rows = session.scalars(
                 query.order_by(AgentChatChannel.updated_at.desc())
             ).all()
@@ -382,9 +387,10 @@ class AgentChatService:
         scope_id: UUID,
         channel_key: str,
     ) -> dict:
-        agent_kind, school_id, subject_id = parse_channel_key(channel_key)
+        agent_kind, group_id, subject_id = parse_channel_key(channel_key)
         with Session(self.engine) as session:
             authorize(session, actor, scope_id)
+            target = _Target(session, scope_id, group_id, subject_id)
             channel = session.scalar(
                 select(AgentChatChannel).where(
                     AgentChatChannel.scope_id == scope_id,
@@ -394,7 +400,7 @@ class AgentChatService:
             subject_digests_data: list[dict] = []
             orchestrator_brief = ""
             if agent_kind == "orchestrator":
-                digests, _, _ = _school_subject_digests(session, scope_id, school_id)
+                digests, _, _ = _group_subject_digests(session, scope_id, target.group)
                 subject_digests_data = [
                     {
                         "subject_id": d.subject_id,
@@ -407,7 +413,7 @@ class AgentChatService:
                 ]
             else:
                 orchestrator_brief = _orchestrator_brief_for_subject(
-                    session, scope_id, school_id
+                    session, scope_id, group_id
                 )
 
             if channel is None:
@@ -416,12 +422,12 @@ class AgentChatService:
                         "id": None,
                         "channel_key": channel_key,
                         "agent_kind": agent_kind,
-                        "school_id": school_id,
-                        "school_name": "",
-                        "grade": "",
-                        "shift": "Matutino",
-                        "subject_id": subject_id,
-                        "subject_name": None,
+                        "group_id": str(group_id),
+                        "subject_id": str(subject_id) if subject_id else None,
+                        "school_name": target.school.name,
+                        "grade": target.group.grade,
+                        "shift": target.school.shift,
+                        "subject_name": target.subject.name if target.subject else None,
                         "version": 0,
                         "context_revision": 0,
                         "through_turn": 0,
@@ -457,29 +463,18 @@ class AgentChatService:
         operation_id: UUID,
         request: AgentContextRequest,
     ) -> dict:
-        agent_kind, school_id, subject_id = parse_channel_key(channel_key)
-        if request.agent_kind != agent_kind or request.school_id != school_id:
-            raise MaterialError(422, "channel_context_mismatch")
-        if agent_kind == "subject" and request.subject_id != subject_id:
-            raise MaterialError(422, "channel_context_mismatch")
+        agent_kind, group_id, subject_id = parse_channel_key(channel_key)
+        _check_request_target(request, agent_kind, group_id, subject_id)
 
         now = datetime.now(UTC)
         with Session(self.engine) as session, session.begin():
             principal = authorize(session, actor, scope_id)
+            target = _Target(session, scope_id, group_id, subject_id)
             channel = self._get_or_create_channel(
                 session,
                 principal=principal,
                 scope_id=scope_id,
-                channel_key=channel_key,
-                agent_kind=agent_kind,
-                school_id=school_id,
-                school_name=request.school_name.strip(),
-                grade=request.grade.strip(),
-                shift=request.shift.strip(),
-                subject_id=subject_id,
-                subject_name=request.subject_name.strip()
-                if request.subject_name
-                else None,
+                target=target,
                 now=now,
             )
             channel.context_revision += 1
@@ -505,13 +500,8 @@ class AgentChatService:
         operation_id: UUID,
         request: AgentTurnRequest,
     ) -> dict:
-        agent_kind, school_id, subject_id = parse_channel_key(channel_key)
-        if request.agent_kind != agent_kind or request.school_id != school_id:
-            raise MaterialError(422, "channel_context_mismatch")
-        if agent_kind == "subject" and (
-            request.subject_id != subject_id or not request.subject_name
-        ):
-            raise MaterialError(422, "channel_context_mismatch")
+        agent_kind, group_id, subject_id = parse_channel_key(channel_key)
+        _check_request_target(request, agent_kind, group_id, subject_id)
 
         provider = self._provider()
         lock_key = int.from_bytes(
@@ -527,6 +517,7 @@ class AgentChatService:
         messages: list[dict[str, str]] = []
         subject_pairs: list[tuple[str, str]] = []
         routed_subject: tuple[str, str] | None = None
+        target: _Target | None = None
 
         with Session(self.engine) as session, session.begin():
             principal = authorize(session, actor, scope_id)
@@ -559,20 +550,12 @@ class AgentChatService:
                 raise MaterialError(429, "chat_budget_exhausted")
 
             now = datetime.now(UTC)
+            target = _Target(session, scope_id, group_id, subject_id)
             channel = self._get_or_create_channel(
                 session,
                 principal=principal,
                 scope_id=scope_id,
-                channel_key=channel_key,
-                agent_kind=agent_kind,
-                school_id=school_id,
-                school_name=request.school_name.strip(),
-                grade=request.grade.strip(),
-                shift=request.shift.strip(),
-                subject_id=subject_id,
-                subject_name=request.subject_name.strip()
-                if request.subject_name
-                else None,
+                target=target,
                 now=now,
             )
             if request.expected_version != channel.version:
@@ -581,15 +564,21 @@ class AgentChatService:
             from aulalista_api.curriculum import resolve_curricular_context_text
 
             if agent_kind == "orchestrator":
-                digests, subject_pairs, other_schools = _school_subject_digests(
-                    session, scope_id, school_id
+                digests, subject_pairs, other_schools = _group_subject_digests(
+                    session, scope_id, target.group
                 )
                 routed_subject = classify_message_subject(
-                    request.text, subject_pairs, school_id
+                    request.text, subject_pairs, str(group_id)
                 )
+                # Sólo se enruta a una materia persistida del grupo: Luna no crea
+                # materias que la docente no dio de alta.
+                if routed_subject is not None and routed_subject[0] not in {
+                    sid for sid, _ in subject_pairs
+                }:
+                    routed_subject = None
                 if routed_subject is not None:
                     routed_sub_id, routed_sub_name = routed_subject
-                    sub_key = f"subject:{school_id}:{routed_sub_id}"
+                    sub_key = channel_key_for(group_id, UUID(routed_sub_id))
                     sub_channel = session.scalar(
                         select(AgentChatChannel).where(
                             AgentChatChannel.scope_id == scope_id,
@@ -622,7 +611,7 @@ class AgentChatService:
                     messages.append({"role": "user", "content": request.text})
 
                     curricular_summary = resolve_curricular_context_text(
-                        session, scope_id, school_id, routed_sub_id
+                        session, scope_id, group_id, UUID(routed_sub_id)
                     )
                     sub_notes = sub_channel.context_notes if sub_channel else ""
                     combined_notes = "\n\n".join(
@@ -638,7 +627,7 @@ class AgentChatService:
                         subject_name=routed_sub_name,
                         context_notes=combined_notes,
                         orchestrator_brief=_orchestrator_brief_for_subject(
-                            session, scope_id, school_id
+                            session, scope_id, group_id
                         ),
                         recent_subject_annexes=_recent_annex_titles(
                             session, scope_id, routed_sub_name, limit=5
@@ -673,7 +662,7 @@ class AgentChatService:
                     messages.append({"role": "user", "content": request.text})
 
                     curricular_summary = resolve_curricular_context_text(
-                        session, scope_id, school_id, None
+                        session, scope_id, group_id, None
                     )
                     combined_notes = "\n\n".join(
                         part
@@ -711,7 +700,7 @@ class AgentChatService:
                 messages.append({"role": "user", "content": request.text})
 
                 curricular_summary = resolve_curricular_context_text(
-                    session, scope_id, school_id, channel.subject_id
+                    session, scope_id, group_id, subject_id
                 )
                 combined_notes = "\n\n".join(
                     part
@@ -726,7 +715,7 @@ class AgentChatService:
                     subject_name=channel.subject_name,
                     context_notes=combined_notes,
                     orchestrator_brief=_orchestrator_brief_for_subject(
-                        session, scope_id, school_id
+                        session, scope_id, group_id
                     ),
                     recent_subject_annexes=_recent_annex_titles(
                         session, scope_id, channel.subject_name, limit=5
@@ -755,6 +744,7 @@ class AgentChatService:
         # Execute external OpenAI request outside any DB transaction/lock.
         assert (
             prompt_context is not None
+            and target is not None
             and turn_id is not None
             and channel_id is not None
             and principal_id is not None
@@ -784,7 +774,10 @@ class AgentChatService:
             authorize(session, actor, scope_id)
             turn = session.get(AgentChatTurn, turn_id, with_for_update=True)
             channel = session.get(AgentChatChannel, channel_id, with_for_update=True)
-            assert turn is not None and channel is not None
+            if turn is None or channel is None:
+                # El grupo se eliminó mientras Luna respondía: la cascada ya borró
+                # el canal y su turno, y no se recrea nada.
+                raise MaterialError(404, "not_found")
             turn.state = "succeeded"
             turn.assistant_text = reply.text
             turn.model = reply.model
@@ -802,14 +795,7 @@ class AgentChatService:
                     session,
                     principal=principal_id,
                     scope_id=scope_id,
-                    channel_key=f"subject:{school_id}:{routed_sub_id}",
-                    agent_kind="subject",
-                    school_id=school_id,
-                    school_name=channel.school_name,
-                    grade=channel.grade,
-                    shift=channel.shift,
-                    subject_id=routed_sub_id,
-                    subject_name=routed_sub_name,
+                    target=_Target(session, scope_id, group_id, UUID(routed_sub_id)),
                     now=finished,
                 )
                 sub_channel.version += 1
@@ -869,16 +855,16 @@ class AgentChatService:
         *,
         principal: UUID,
         scope_id: UUID,
-        channel_key: str,
-        agent_kind: str,
-        school_id: str,
-        school_name: str,
-        grade: str,
-        shift: str,
-        subject_id: str | None,
-        subject_name: str | None,
+        target: _Target,
         now: datetime,
     ) -> AgentChatChannel:
+        """Busca por la clave canónica de UUID; los nombres vienen del grupo persistido.
+
+        Las columnas de texto `school_id`/`subject_id` reciben el UUID en texto
+        para cumplir NOT NULL hasta que 0022 las retire; nadie las consulta.
+        """
+        subject = target.subject
+        channel_key = channel_key_for(target.group.id, subject.id if subject else None)
         channel = session.scalar(
             select(AgentChatChannel)
             .where(
@@ -887,18 +873,22 @@ class AgentChatService:
             )
             .with_for_update()
         )
+        names = {
+            "school_name": target.school.name[:80],
+            "grade": target.group.grade,
+            "shift": target.school.shift,
+        }
         if channel is None:
             channel = AgentChatChannel(
                 scope_id=scope_id,
                 actor_id=principal,
                 channel_key=channel_key,
-                agent_kind=agent_kind,
-                school_id=school_id,
-                school_name=school_name,
-                grade=grade,
-                shift=shift,
-                subject_id=subject_id,
-                subject_name=subject_name,
+                agent_kind="subject" if subject else "orchestrator",
+                school_id=str(target.group.id),
+                subject_id=str(subject.id) if subject else None,
+                subject_name=subject.name if subject else None,
+                group_id=target.group.id,
+                group_subject_id=subject.id if subject else None,
                 context_notes="",
                 through_turn=0,
                 context_revision=0,
@@ -907,13 +897,13 @@ class AgentChatService:
                 version=0,
                 created_at=now,
                 updated_at=now,
+                **names,
             )
             session.add(channel)
             session.flush()
         else:
-            channel.school_name = school_name
-            channel.grade = grade
-            channel.shift = shift
-            if subject_name:
-                channel.subject_name = subject_name
+            for attr, value in names.items():
+                setattr(channel, attr, value)
+            if subject is not None:
+                channel.subject_name = subject.name
         return channel

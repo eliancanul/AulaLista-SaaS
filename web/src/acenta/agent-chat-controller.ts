@@ -7,7 +7,7 @@ export interface AgentChannelSummary {
   id: string | null;
   channel_key: string;
   agent_kind: "orchestrator" | "subject";
-  school_id: string;
+  group_id: string;
   school_name: string;
   grade: string;
   shift: string;
@@ -62,6 +62,7 @@ export interface AgentChannelThread {
   loaded: boolean;
 }
 
+/** `schoolId` es el UUID del grupo y `subjectId` el de su materia (spec 0018). */
 export interface ActiveAgentTarget {
   channelKey: string;
   agentKind: "orchestrator" | "subject";
@@ -255,7 +256,7 @@ export class AgentChatController {
     if (!this.live()) return;
     const epoch = this.epoch;
     try {
-      const qs = schoolId ? `?school_id=${encodeURIComponent(schoolId)}` : "";
+      const qs = schoolId ? `?group_id=${encodeURIComponent(schoolId)}` : "";
       const res = (await this.api.scopedJson(`agent-chat/channels${qs}`, "GET", undefined, 10000)) as {
         items?: AgentChannelSummary[];
       };
@@ -338,12 +339,8 @@ export class AgentChatController {
           text,
           expected_version: expectedVersion,
           agent_kind: target.agentKind,
-          school_id: target.schoolId,
-          school_name: target.schoolName,
-          grade: target.grade,
-          shift: target.shift,
+          group_id: target.schoolId,
           subject_id: target.subjectId,
-          subject_name: target.subjectName,
         },
         55000,
         operationId,
@@ -408,12 +405,8 @@ export class AgentChatController {
           notes,
           reset,
           agent_kind: target.agentKind,
-          school_id: target.schoolId,
-          school_name: target.schoolName,
-          grade: target.grade,
-          shift: target.shift,
+          group_id: target.schoolId,
           subject_id: target.subjectId,
-          subject_name: target.subjectName,
         },
         15000,
         crypto.randomUUID(),
