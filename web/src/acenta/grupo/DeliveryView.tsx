@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Dialog, UiIcon } from "../ui";
-import { monthLabel, monthName, monthOf, monthlyDelivery, monthsIn, type MonthKey } from "./model";
+import { formatGroupLabel, monthLabel, monthName, monthOf, monthlyDelivery, monthsIn, type MonthKey } from "./model";
 import { DeliverySectionView, SECTION_TITLES, printDelivery, type DeliveryInput, type DeliverySection } from "./DeliveryDocument";
 import { useGroup, useKept } from "./shared";
 import "./entrega.css";
@@ -112,7 +112,9 @@ export function DeliveryView({ topbarSlot }: { topbarSlot?: HTMLElement | null }
               Entrega de {monthName(month).toLowerCase()}
             </h1>
             <p>
-              {state.group.name} · Se arma sola con lo que registraste. Revisa y descarga.
+              {[formatGroupLabel(state.group), "Se arma sola con lo que registraste. Revisa y descarga."]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </header>
           <ol className="en-card en-list" aria-label="Secciones de la entrega">

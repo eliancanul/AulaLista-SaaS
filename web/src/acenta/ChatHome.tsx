@@ -140,7 +140,7 @@ export function HomeSuggestions({
   onUpload,
 }: {
   onSend: (prompt: string) => void;
-  onUpload: () => void;
+  onUpload?: () => void;
 }) {
   return (
     <div className="chat-suggestions" role="group" aria-label="Sugerencias para empezar">
@@ -149,10 +149,12 @@ export function HomeSuggestions({
           {s.label}
         </button>
       ))}
-      <button type="button" className="chat-suggestion" onClick={onUpload}>
-        <UiIcon name="upload" size={15} />
-        <span>Sube tu planeación</span>
-      </button>
+      {onUpload && (
+        <button type="button" className="chat-suggestion" onClick={onUpload}>
+          <UiIcon name="upload" size={15} />
+          <span>Sube tu planeación</span>
+        </button>
+      )}
     </div>
   );
 }

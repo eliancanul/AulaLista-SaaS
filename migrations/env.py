@@ -5,10 +5,13 @@ from alembic import context
 from aulalista_api import (  # noqa: F401 -- register persisted models
     analytic_sections,
     chat_models,
+    group_records,
     materials,
     planning_edits,
     planning_generation,
     plannings,
+    school_groups,
+    school_spaces,
 )
 from aulalista_api.config import load_settings
 from aulalista_api.database import Base, make_engine

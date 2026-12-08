@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { buildTodayCards, greetingFor, homeDateLine } from "../src/acenta/ChatHome";
-import { buildGroupState, type GroupState } from "../src/acenta/grupo";
+import type { GroupState } from "../src/acenta/grupo";
+import { buildGroupState } from "../src/acenta/grupo/demo";
 
 it("saluda según la hora local", () => {
   expect(greetingFor(8)).toBe("Buenos días.");

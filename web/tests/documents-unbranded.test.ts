@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 import { PlanningPrintDocument } from "../src/acenta/PlanningPrintDocument";
 import { DeliveryDocument } from "../src/acenta/grupo/DeliveryDocument";
 import {
-  MemoryGroupRepository,
-  buildGroupState,
   monthlyDelivery,
   type GroupState,
   type Student,
 } from "../src/acenta/grupo";
+import { MemoryGroupRepository, buildGroupState } from "../src/acenta/grupo/demo";
 import {
   DEFAULT_PRINTER_PREFS,
   LunaCard,

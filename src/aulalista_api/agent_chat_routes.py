@@ -46,11 +46,9 @@ def install_agent_chat_routes(app: FastAPI, engine, *, provider=None) -> None:
     def list_agent_channels(
         scope_id: UUID,
         actor: Actor,
-        school_id: str | None = Query(default=None, max_length=80),
+        group_id: UUID | None = Query(default=None),
     ):
-        return _json_response(
-            service.list_channels(actor, scope_id, school_id=school_id)
-        )
+        return _json_response(service.list_channels(actor, scope_id, group_id=group_id))
 
     @app.get("/scopes/{scope_id}/agent-chat/channels/{channel_key}")
     def read_agent_channel(scope_id: UUID, channel_key: str, actor: Actor):

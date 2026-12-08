@@ -48,3 +48,18 @@ def test_missing_frontend_is_an_explicit_build_failure(packager):
     (packager.SOURCE / "index.html").unlink()
     with pytest.raises(ValueError, match="production frontend"):
         packager.package()
+
+
+def test_check_web_artifact_rejects_every_demo_fixture_marker():
+    spec = importlib.util.spec_from_file_location(
+        "check_web_artifact",
+        Path(__file__).resolve().parents[1] / "tests/check_web_artifact.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.assert_no_demo_markers(
+        "console.log('clean production bundle');", "assets/index.js"
+    )
+    for marker in module.FORBIDDEN_DEMO_MARKERS:
+        with pytest.raises(AssertionError, match="forbidden demo/fixture markers"):
+            module.assert_no_demo_markers(f"const x = {marker!r};", "assets/index.js")

@@ -6,6 +6,7 @@ import { AnnexesView } from "../src/acenta/AnnexesView";
 import { AcentaApi } from "../src/acenta/api";
 import { AcentaController } from "../src/acenta/controller";
 import { json, session } from "./acenta-fixtures";
+import { seedExampleSchools } from "./school-fixtures";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -70,9 +71,11 @@ function sampleSettings(
 }
 
 function makeController() {
-  return new AcentaController(
+  const controller = new AcentaController(
     new AcentaApi(session, () => Promise.resolve(json({}))),
   );
+  seedExampleSchools(controller.schools);
+  return controller;
 }
 
 it("defaults to live Carta preview with minimal print dock and zero legacy workflow bloat", () => {

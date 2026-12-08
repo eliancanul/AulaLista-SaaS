@@ -176,7 +176,7 @@ export function AuthAccessView({ auth }: { auth: AuthController }) {
           </div>
         </div>
         <p className="barro-access-footnote">
-          Datos de ejemplo. Tus alumnos solo los ves tú.
+          Vista ilustrativa. Tus alumnos solo los ves tú.
         </p>
       </div>
       <div className="barro-access-panel">

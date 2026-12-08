@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  MemoryGroupRepository,
-  TODAY,
   attendanceMarkOf,
   attendanceStatusOf,
   attendanceTotals,
-  buildGroupState,
   canSaveUsaerBap,
   classDaysIn,
   fieldAverages,
@@ -17,6 +14,7 @@ import {
   periodOf,
   recordsOnNonClassDays,
 } from "../src/acenta/grupo";
+import { MemoryGroupRepository, TODAY, buildGroupState } from "../src/acenta/grupo/demo";
 
 describe("Mi grupo — modelo, ciclo escolar (#158) y pantallas (#159)", () => {
   it("calculates class days, trimestres, and preserves flagged records when marking a day non-class", () => {

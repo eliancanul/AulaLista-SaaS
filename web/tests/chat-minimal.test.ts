@@ -6,6 +6,7 @@ import { Chat } from "../src/acenta/Chat";
 import { AcentaController } from "../src/acenta/controller";
 import { session } from "./acenta-fixtures";
 import { appendTurn, chatDocument, chatId, ChatServer } from "./chat-fixtures";
+import { seedExampleSchools } from "./school-fixtures";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -25,6 +26,7 @@ it("shows borderless school context and contextual composer placeholder", () => 
   const c = new AcentaController(
     new AcentaApi(session, new ChatServer().transport),
   );
+  seedExampleSchools(c.schools);
   let html = renderChat(c);
   expect(html).toContain("Benito Juárez · 4.º A");
   expect(html).toContain(">¿Qué preparamos hoy?</h1>");

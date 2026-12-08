@@ -6,6 +6,7 @@ import { AcentaApi } from "../src/acenta/api";
 import { AcentaController } from "../src/acenta/controller";
 import { PrintSettingsView } from "../src/acenta/PrintSettingsView";
 import { json, session } from "./acenta-fixtures";
+import { seedExampleSchools } from "./school-fixtures";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -53,9 +54,11 @@ function sampleJob(overrides: Partial<PrintJob> = {}): PrintJob {
 }
 
 function makeController() {
-  return new AcentaController(
+  const controller = new AcentaController(
     new AcentaApi(session, () => Promise.resolve(json({}))),
   );
+  seedExampleSchools(controller.schools);
+  return controller;
 }
 
 it("renders minimalist printer page without hero metric boxes and with clean hairline queue rows", () => {

@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from test_auth_integration import ORIGIN, login
 from test_auth_integration import auth_factory as auth_factory
+from test_school_spaces import make_group
 
 from aulalista_api.agent_chat import (
     AgentChatService,
@@ -48,6 +49,9 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     actor_b, scope_b = actors[1]
     fake = FakeAgentChatProvider()
     service = AgentChatService(runtime_database, provider=fake)
+    group = make_group(runtime_database, actor_a, scope_a)
+    G = group["id"]
+    MAT, ESP = (s["id"] for s in group["subjects"])
 
     assert service.capability(actor_a, scope_a) == {
         "available": True,
@@ -59,18 +63,14 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     mat_reply = service.send_turn(
         actor_a,
         scope_a,
-        "subject:benito:benito-mat",
+        f"subject:{G}:{MAT}",
         uuid4(),
         AgentTurnRequest(
             text="Necesito ejercicios de fracciones equivalentes con regletas Cuisenaire",
             expected_version=0,
             agent_kind="subject",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
-            subject_id="benito-mat",
-            subject_name="Matemáticas",
+            group_id=G,
+            subject_id=MAT,
         ),
     )
     assert mat_reply["turn"]["state"] == "succeeded"
@@ -82,18 +82,14 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     esp_reply = service.send_turn(
         actor_a,
         scope_a,
-        "subject:benito:benito-esp",
+        f"subject:{G}:{ESP}",
         uuid4(),
         AgentTurnRequest(
             text="Prepara una lectura de fábula de Esopo con moraleja",
             expected_version=0,
             agent_kind="subject",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
-            subject_id="benito-esp",
-            subject_name="Español",
+            group_id=G,
+            subject_id=ESP,
         ),
     )
     assert esp_reply["turn"]["number"] == 1
@@ -108,20 +104,17 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     orch_reply = service.send_turn(
         actor_a,
         scope_a,
-        "orchestrator:benito",
+        f"orchestrator:{G}",
         uuid4(),
         AgentTurnRequest(
             text="¿Cómo vamos en Matemáticas esta semana?",
             expected_version=0,
             agent_kind="orchestrator",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
+            group_id=G,
         ),
     )
     assert orch_reply["turn"]["state"] == "succeeded"
-    assert orch_reply["turn"]["delegated_subject_id"] == "benito-mat"
+    assert orch_reply["turn"]["delegated_subject_id"] == MAT
     orch_ctx, orch_messages = fake.calls[-1]
     assert orch_ctx.agent_kind == "orchestrator"
     assert len(orch_messages) == 1
@@ -135,19 +128,16 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     service.update_context(
         actor_a,
         scope_a,
-        "orchestrator:benito",
+        f"orchestrator:{G}",
         uuid4(),
         AgentContextRequest(
             notes="Esta semana tenemos consejo técnico el viernes.",
             reset=False,
             agent_kind="orchestrator",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
+            group_id=G,
         ),
     )
-    mat_doc = service.get_channel(actor_a, scope_a, "subject:benito:benito-mat")
+    mat_doc = service.get_channel(actor_a, scope_a, f"subject:{G}:{MAT}")
     assert "consejo técnico" in mat_doc["orchestrator_brief"]
     assert len(mat_doc["turns"]) == 1
 
@@ -155,23 +145,19 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     reset_res = service.update_context(
         actor_a,
         scope_a,
-        "subject:benito:benito-mat",
+        f"subject:{G}:{MAT}",
         uuid4(),
         AgentContextRequest(
             notes="",
             reset=True,
             agent_kind="subject",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
-            subject_id="benito-mat",
-            subject_name="Matemáticas",
+            group_id=G,
+            subject_id=MAT,
         ),
     )
     assert reset_res["channel"]["through_turn"] == 1
     assert reset_res["channel"]["digest"] == ""
-    esp_doc = service.get_channel(actor_a, scope_a, "subject:benito:benito-esp")
+    esp_doc = service.get_channel(actor_a, scope_a, f"subject:{G}:{ESP}")
     assert esp_doc["channel"]["through_turn"] == 0
     assert esp_doc["channel"]["digest"] != ""
 
@@ -179,7 +165,7 @@ def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     b_channels = service.list_channels(actor_b, scope_b)
     assert b_channels["items"] == []
     with pytest.raises(MaterialError) as err:
-        service.get_channel(actor_b, scope_a, "subject:benito:benito-mat")
+        service.get_channel(actor_b, scope_a, f"subject:{G}:{MAT}")
     assert err.value.status == 404
 
 
@@ -188,18 +174,19 @@ def test_idempotency_conflict_and_per_scope_budget(runtime_database, actors):
     actor_b, scope_b = actors[1]
     fake = FakeAgentChatProvider(scope_budget_usd=Decimal("0.000044"))
     service = AgentChatService(runtime_database, provider=fake)
+    group = make_group(runtime_database, actor_a, scope_a)
+    G = group["id"]
+    MAT, ESP = (s["id"] for s in group["subjects"])
 
     op = uuid4()
     req = AgentTurnRequest(
         text="Hola Luna",
         expected_version=0,
         agent_kind="orchestrator",
-        school_id="benito",
-        school_name="Benito Juárez",
-        grade="4.º A",
+        group_id=G,
     )
-    first = service.send_turn(actor_a, scope_a, "orchestrator:benito", op, req)
-    replay = service.send_turn(actor_a, scope_a, "orchestrator:benito", op, req)
+    first = service.send_turn(actor_a, scope_a, f"orchestrator:{G}", op, req)
+    replay = service.send_turn(actor_a, scope_a, f"orchestrator:{G}", op, req)
     assert replay == first
     assert len(fake.calls) == 1
 
@@ -208,22 +195,30 @@ def test_idempotency_conflict_and_per_scope_budget(runtime_database, actors):
         service.send_turn(
             actor_a,
             scope_a,
-            "orchestrator:benito",
+            f"orchestrator:{G}",
             uuid4(),
             AgentTurnRequest(
                 text="Segundo mensaje",
                 expected_version=1,
                 agent_kind="orchestrator",
-                school_id="benito",
-                school_name="Benito Juárez",
-                grade="4.º A",
+                group_id=G,
             ),
         )
     assert exhausted.value.status == 429
     assert exhausted.value.detail == "chat_budget_exhausted"
 
-    # ...while teacher B still has full budget!
-    b_first = service.send_turn(actor_b, scope_b, "orchestrator:benito", uuid4(), req)
+    # ...while teacher B still has full budget, and never reaches A's group.
+    b_group = make_group(runtime_database, actor_b, scope_b)["id"]
+    with pytest.raises(MaterialError) as foreign:
+        service.send_turn(actor_b, scope_b, f"orchestrator:{G}", uuid4(), req)
+    assert foreign.value.status == 404
+    b_first = service.send_turn(
+        actor_b,
+        scope_b,
+        f"orchestrator:{b_group}",
+        uuid4(),
+        AgentTurnRequest(text="Hola Luna", agent_kind="orchestrator", group_id=b_group),
+    )
     assert b_first["turn"]["state"] == "succeeded"
 
 
@@ -238,33 +233,58 @@ def test_agent_chat_http_routes_with_auth_and_csrf(auth_factory, runtime_databas
         assert cap.status_code == 200
         assert cap.json() == {"available": True, "model": "fake-luna-agent"}
 
-        empty = client.get(f"/scopes/{scope}/agent-chat/channels/orchestrator:benito")
+        base = f"/scopes/{scope}"
+        school = client.post(
+            f"{base}/schools",
+            json={"name": "Escuela Sintética"},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        ).json()
+        group = client.post(
+            f"{base}/groups",
+            json={"school_id": school["id"], "grade": "4.º A", "subjects": ["Mate"]},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        ).json()
+        G, MAT = group["id"], group["subjects"][0]["id"]
+
+        empty = client.get(f"{base}/agent-chat/channels/orchestrator:{G}")
         assert empty.status_code == 200
         assert empty.json()["turns"] == []
         assert empty.json()["channel"]["agent_kind"] == "orchestrator"
+        assert empty.json()["channel"]["school_name"] == "Escuela Sintética"
 
+        # Claves de texto anteriores, o UUID ajenos o inventados: nunca hay canal.
+        old_key = client.get(f"{base}/agent-chat/channels/orchestrator:benito")
+        assert old_key.status_code == 422
+        unknown = client.get(f"{base}/agent-chat/channels/orchestrator:{uuid4()}")
+        assert unknown.status_code == 404
+
+        turn_body = {
+            "text": "Plan rápido de multiplicaciones",
+            "expected_version": 0,
+            "agent_kind": "subject",
+            "group_id": G,
+            "subject_id": MAT,
+        }
+        no_csrf = client.post(
+            f"{base}/agent-chat/channels/subject:{G}:{MAT}/turns",
+            json=turn_body,
+            headers={"Origin": ORIGIN, "Idempotency-Key": str(uuid4())},
+        )
+        assert no_csrf.status_code == 403
         sent = client.post(
-            f"/scopes/{scope}/agent-chat/channels/subject:benito:benito-mat/turns",
-            json={
-                "text": "Plan rápido de multiplicaciones",
-                "expected_version": 0,
-                "agent_kind": "subject",
-                "school_id": "benito",
-                "school_name": "Benito Juárez",
-                "grade": "4.º A",
-                "shift": "Matutino",
-                "subject_id": "benito-mat",
-                "subject_name": "Matemáticas",
-            },
+            f"{base}/agent-chat/channels/subject:{G}:{MAT}/turns",
+            json=turn_body,
             headers={**headers, "Idempotency-Key": str(uuid4())},
         )
         assert sent.status_code == 201
         assert sent.json()["turn"]["state"] == "succeeded"
+        assert sent.json()["channel"]["subject_name"] == "Mate"
 
-        listed = client.get(f"/scopes/{scope}/agent-chat/channels?school_id=benito")
+        listed = client.get(f"{base}/agent-chat/channels?group_id={G}")
         assert listed.status_code == 200
         assert len(listed.json()["items"]) == 1
-        assert listed.json()["items"][0]["subject_id"] == "benito-mat"
+        assert listed.json()["items"][0]["subject_id"] == MAT
+        assert listed.json()["items"][0]["group_id"] == G
 
 
 def test_openai_agent_chat_provider_payload_and_response_parsing():
@@ -307,7 +327,7 @@ def test_openai_agent_chat_provider_payload_and_response_parsing():
     )
     ctx = AgentPromptContext(
         agent_kind="subject",
-        school_name="Benito Juárez",
+        school_name="Escuela Sintética",
         grade="4.º A",
         shift="Matutino",
         subject_name="Matemáticas",
@@ -359,25 +379,25 @@ def test_unified_chat_auto_routes_subjects_and_keeps_contexts_isolated(
     # Budget allows exactly 3 calls (0.000044 * 3 = 0.000132) — mirroring must NOT double-count!
     fake = FakeAgentChatProvider(scope_budget_usd=Decimal("0.000132"))
     service = AgentChatService(runtime_database, provider=fake)
+    group = make_group(runtime_database, actor_a, scope_a)
+    G = group["id"]
+    MAT, ESP = (s["id"] for s in group["subjects"])
 
     # 1. Message about fractions on unified school chat auto-routes to Matemáticas
     t1 = service.send_turn(
         actor_a,
         scope_a,
-        "orchestrator:benito",
+        f"orchestrator:{G}",
         uuid4(),
         AgentTurnRequest(
             text="Dame ejercicios de fracciones equivalentes con regletas Cuisenaire",
             expected_version=0,
             agent_kind="orchestrator",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
+            group_id=G,
         ),
     )
     assert t1["turn"]["state"] == "succeeded"
-    assert t1["turn"]["delegated_subject_id"] == "benito-mat"
+    assert t1["turn"]["delegated_subject_id"] == MAT
     ctx1, msgs1 = fake.calls[-1]
     assert ctx1.agent_kind == "subject"
     assert ctx1.subject_name == "Matemáticas"
@@ -387,19 +407,16 @@ def test_unified_chat_auto_routes_subjects_and_keeps_contexts_isolated(
     t2 = service.send_turn(
         actor_a,
         scope_a,
-        "orchestrator:benito",
+        f"orchestrator:{G}",
         uuid4(),
         AgentTurnRequest(
             text="Prepara una actividad de ortografía con un cuento breve",
             expected_version=1,
             agent_kind="orchestrator",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
+            group_id=G,
         ),
     )
-    assert t2["turn"]["delegated_subject_id"] == "benito-esp"
+    assert t2["turn"]["delegated_subject_id"] == ESP
     ctx2, msgs2 = fake.calls[-1]
     assert ctx2.agent_kind == "subject"
     assert ctx2.subject_name == "Español"
@@ -410,16 +427,13 @@ def test_unified_chat_auto_routes_subjects_and_keeps_contexts_isolated(
     t3 = service.send_turn(
         actor_a,
         scope_a,
-        "orchestrator:benito",
+        f"orchestrator:{G}",
         uuid4(),
         AgentTurnRequest(
             text="Organiza la semana del grupo considerando lo que ya trabajamos",
             expected_version=2,
             agent_kind="orchestrator",
-            school_id="benito",
-            school_name="Benito Juárez",
-            grade="4.º A",
-            shift="Matutino",
+            group_id=G,
         ),
     )
     assert t3["turn"]["delegated_subject_id"] is None

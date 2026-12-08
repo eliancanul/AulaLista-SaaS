@@ -1,19 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  MemoryGroupRepository,
-  TODAY,
-  attendanceStatusOf,
-  buildGroupState,
-} from "../src/acenta/grupo";
+import { attendanceStatusOf } from "../src/acenta/grupo";
+import { MemoryGroupRepository, TODAY, buildGroupState } from "../src/acenta/grupo/demo";
 import {
   DEFAULT_PRINTER_PREFS,
-  buildImportPlanningTurn,
   extractAutocompleteWord,
   normalizeText,
   resolveStudentsInText,
   runLunaCommand,
   suggestStudents,
 } from "../src/acenta/luna";
+import { buildImportPlanningTurn } from "../src/acenta/luna/demo-import";
 
 describe("Luna simulada — reglas locales, desambiguación e importación (#151–#154)", () => {
   it("normalizes accents/case and resolves students by given name, surname, and list number", () => {

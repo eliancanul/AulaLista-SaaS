@@ -1,11 +1,10 @@
 import {
-  TODAY,
   attendanceStatusOf,
   attendanceTotals,
   byList,
   enrolledOn,
   isClassDay,
-  previousClassDay,
+  localTodayISO,
   schoolYearRange,
   type AttendanceStatus,
   type GroupRepository,
@@ -17,8 +16,6 @@ import {
 import type {
   DisambiguationChoice,
   FichaMomentId,
-  ImportCardPayload,
-  ImportedProject,
   LunaTurn,
   PrinterPrefs,
   QuickToolAction,
@@ -91,7 +88,7 @@ export function displayShortStudent(student: Student): string {
 export function suggestStudents(
   queryFragment: string,
   students: Student[],
-  today: ISODate = TODAY,
+  today: ISODate = localTodayISO(),
 ): Student[] {
   const cleaned = normalizeText(queryFragment.replace(/^#/, ""));
   if (cleaned.length < 2 && !/^\d+$/.test(cleaned)) return [];
@@ -321,7 +318,6 @@ export function matchesLunaRule(rawText: string): boolean {
     /\b(quien lleva mas faltas|mas faltas|faltas del grupo|asistencia del grupo|asistencia en el ciclo)\b/.test(n) ||
     /\b\d+\s*copias?\b/.test(n) ||
     /\ba las\s*\d{1,2}(?::\d{2})?\b/.test(n) ||
-    /\b(importa|importar|cronograma|planeacion.*\.pdf)\b/.test(n) ||
     /\b(ficha de grupo|arma la ficha)\b/.test(n) ||
     /\b(informe de rezago|rezago de)\b/.test(n) ||
     /\b(whatsapp|envia.*correo|manda.*papas|manda.*familias|manda.*mensaje|convierte.*calificacion(?:es)?|boleta automatica)\b/.test(n)
@@ -404,184 +400,6 @@ export function buildAbsencesQueryTurn(
   };
 }
 
-/** Construye una tarjeta de importación de planeación (importar/01–08) respetando decisión 9 y ciclo escolar. */
-export function buildImportPlanningTurn(
-  state: GroupState,
-  scenario: ImportCardPayload["scenario"],
-  fileName: string,
-  userText: string | null,
-  previousSnapshot?: GroupState,
-): LunaTurn {
-  const baseProjects: ImportedProject[] = [
-    {
-      id: "pj-1",
-      title: "Periódico mural de mi comunidad",
-      field: "Lenguajes",
-      product: "Periódico mural",
-      dateRange: "30 nov – 4 dic",
-      instrumentLabel: "Rúbrica · 4 niveles",
-      instrumentKind: "rubric",
-      isCurrent: true,
-      todayAnnexes: [10, 11, 12],
-      signals: [],
-    },
-    {
-      id: "pj-2",
-      title: "Fuerzas y rampas en la escuela",
-      field: "Saberes y pensamiento científico",
-      product: "Rampa experimental",
-      dateRange: "7 – 11 dic",
-      instrumentLabel: "Rúbrica y escala valorativa",
-      instrumentKind: "scale",
-      signals: [],
-    },
-    {
-      id: "pj-3",
-      title: "Obra artística comunitaria",
-      field: "Ética, naturaleza y sociedades",
-      product: "Obra artística",
-      dateRange: "14 – 17 dic",
-      instrumentLabel: "Lista de cotejo",
-      instrumentKind: "checklist",
-      signals: [],
-    },
-  ];
-
-  // Detect real calendar collision from schoolYear (e.g., Dec 18 or any CTE/holiday in December)
-  const dec18: ISODate = "2026-12-18";
-  const collisionDate = !isClassDay(dec18, state.schoolYear)
-    ? dec18
-    : state.schoolYear.nonClassDays.find((d) => d.date.startsWith("2026-12"))?.date ?? "2026-12-18";
-  const movedTo = previousClassDay(collisionDate, state.schoolYear) ?? "2026-12-17";
-
-  if (scenario === "unreadable") {
-    return {
-      id: nextTurnId(),
-      createdAt: formatClock(),
-      userText,
-      mentions: [],
-      assistantText:
-        "No pude leer las fechas ni los anexos del archivo, así que no guardé nada. Puedes adjuntar el PDF original o escribir las fechas en Planeación.",
-      status: "pending",
-      hasDirectControls: false,
-      payload: {
-        kind: "import",
-        scenario: "unreadable",
-        fileName,
-        periodLabel: "No se guardó",
-        classDaysCount: 0,
-        instrumentsCount: 0,
-        instrumentsTotal: 0,
-        projects: [],
-        errorSummary: "Encontré 3 títulos de proyecto, pero ninguna fecha ni anexo legible.",
-        errorHint: "Una foto más cercana o el PDF original suelen funcionar.",
-      },
-    };
-  }
-
-  if (scenario === "reading") {
-    return {
-      id: nextTurnId(),
-      createdAt: formatClock(),
-      userText,
-      mentions: [],
-      assistantText: "Leyendo tu planeación… Los proyectos aparecen conforme los leo; puedes seguir escribiendo o cancelar.",
-      status: "query",
-      hasDirectControls: false,
-      payload: {
-        kind: "import",
-        scenario: "reading",
-        fileName,
-        periodLabel: "Cronograma listo · instrumentos 5 de 8",
-        classDaysCount: 14,
-        instrumentsCount: 5,
-        instrumentsTotal: 8,
-        projects: baseProjects.slice(0, 2),
-        progressText: "Leyendo instrumentos de los 3 proyectos…",
-      },
-    };
-  }
-
-  let status: LunaTurn["status"] = "saved";
-  let assistantText =
-    "Guardé tu planeación de diciembre en el ciclo escolar. Hoy jueves 3 de diciembre tocan los anexos 10, 11 y 12.";
-  let instrumentsCount = 8;
-  let replacesLabel: string | undefined;
-  let changesCount: number | undefined;
-
-  if (scenario === "doubtful-date") {
-    status = "suggestion";
-    assistantText =
-      "Guardé la planeación. El cronograma no precisaba el día del anexo 13, así que lo acomodé el viernes 4 de diciembre; puedes moverlo desde su fila.";
-    baseProjects[0]!.signals.push({
-      id: "sig-date",
-      kind: "doubtful-date",
-      message: "Anexo 13 asignado al viernes 4 dic",
-      detail: "El cronograma no indicaba el día exacto; queda guardado ahí.",
-      appliedDate: "2026-12-04",
-    });
-  } else if (scenario === "missing-instrument") {
-    status = "suggestion";
-    assistantText =
-      "Guardé los 3 proyectos. Al proyecto de la rampa le falta su rúbrica (no la inventé); puedes adjuntarla o elegir una en Evaluar.";
-    instrumentsCount = 7;
-    baseProjects[1]!.instrumentLabel = null;
-    baseProjects[1]!.signals.push({
-      id: "sig-inst",
-      kind: "missing-instrument",
-      message: "Falta la rúbrica de la rampa",
-      detail: "El cronograma la pide para el 11 dic. Proyecto guardado sin instrumento.",
-    });
-  } else if (scenario === "calendar-collision") {
-    status = "suggestion";
-    assistantText = `Guardé la planeación. El anexo 37 caía el ${collisionDate} (día sin clase en tu ciclo), así que lo moví al día de clase anterior (${movedTo}).`;
-    baseProjects[2]!.dateRange = `14 – ${movedTo.slice(8)} dic`;
-    baseProjects[2]!.signals.push({
-      id: "sig-cal",
-      kind: "calendar-collision",
-      message: `Anexo 37 movido de ${collisionDate} a ${movedTo}`,
-      detail: "En tu ciclo escolar ese día no hay clase; quedó guardado el día de clase anterior.",
-      originalDate: collisionDate,
-      appliedDate: movedTo,
-    });
-  } else if (scenario === "new-version") {
-    status = "corrected";
-    replacesLabel = "Reemplaza la versión del 28 nov";
-    changesCount = 2;
-    assistantText =
-      "Reemplacé la versión del 28 nov. Cambiaron 2 detalles y todos tus registros de asistencia, anexos y evaluaciones quedaron intactos.";
-    baseProjects[0]!.changedSummary = "Anexo 12 pasa del 3 dic al 4 dic";
-    baseProjects[2]!.changedSummary = "Cierre ajustado al 17 dic";
-  }
-
-  return {
-    id: nextTurnId(),
-    createdAt: formatClock(),
-    userText,
-    mentions: [],
-    assistantText,
-    status,
-    hasDirectControls: false,
-    undoSnapshot: previousSnapshot,
-    undoExpiresAt: Date.now() + 8000,
-    openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
-    payload: {
-      kind: "import",
-      scenario,
-      fileName,
-      periodLabel: replacesLabel
-        ? `Nueva versión · ${replacesLabel.toLowerCase()}`
-        : "30 nov – 17 dic · 14 días de clase",
-      classDaysCount: 14,
-      instrumentsCount,
-      instrumentsTotal: 8,
-      projects: baseProjects,
-      replacesLabel,
-      changesCount,
-    },
-  };
-}
-
 export interface LunaExecutionResult {
   turn: LunaTurn;
   /** Si esta acción corrige una tarjeta previa del mismo tipo y día, id de tipo a atenuar. */
@@ -624,7 +442,7 @@ export function runLunaCommand(
           kind: "limits",
           reason: "Luna no realiza envíos externos ni simula acciones que no puede ejecutar.",
           suggestions: [
-            { label: "Registrar asistencia de hoy", prompt: "Hoy faltaron Mateo y Ximena" },
+            { label: "Registrar asistencia de hoy", prompt: "Hoy faltaron #1 y #2" },
             { label: "Consultar faltas del ciclo", prompt: "¿Quién lleva más faltas?" },
             { label: "Ajustar impresora", prompt: "2 copias, a las 7" },
           ],
@@ -702,14 +520,19 @@ export function runLunaCommand(
   }
 
   // 4. Attendance correction: "{nombre} sí vino" / "{nombre} sí asistió"
+  const runCardBatch = (fn: () => void): string | null =>
+    repo.runBatch ? repo.runBatch(fn) : (fn(), null);
+
   if (/\b(si vino|si vinieron|si asistio|si asistieron)\b/.test(norm)) {
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "present", date });
     if (resolved.length > 0) {
       const target = resolved[0]!;
       const prevStatus = attendanceStatusOf(before.attendance, target.studentId, date);
-      if (!offline) {
-        for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "present");
-      }
+      const undoOperationId = !offline
+        ? runCardBatch(() => {
+            for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "present");
+          })
+        : null;
       const student = before.students.find((s) => s.id === target.studentId)!;
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
@@ -730,6 +553,7 @@ export function runLunaCommand(
           assistantText: `Corregí la asistencia de ${displayShortStudent(student)}: quedó como «Asistió».`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "corrected",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -749,9 +573,11 @@ export function runLunaCommand(
   if (/\b(llego tarde|llegaron tarde|retardo)\b/.test(norm)) {
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "late", date });
     if (resolved.length > 0) {
-      if (!offline) {
-        for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "late");
-      }
+      const undoOperationId = !offline
+        ? runCardBatch(() => {
+            for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "late");
+          })
+        : null;
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
         .map((r) => ({
@@ -773,6 +599,7 @@ export function runLunaCommand(
           assistantText: `Registré retardo para ${names}. Los demás siguen como estaban.`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -791,11 +618,13 @@ export function runLunaCommand(
   if (/\b(faltaron|falto|no vinieron|no vino)\b/.test(norm)) {
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "absent", date });
     if (resolved.length > 0) {
-      if (!offline) {
-        for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "absent");
-        // «Faltaron X»: el resto del grupo queda en «Asistió», así que la lista del día queda cerrada.
-        repo.completeAttendance(date);
-      }
+      const undoOperationId = !offline
+        ? runCardBatch(() => {
+            for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "absent");
+            // «Faltaron X»: el resto del grupo queda en «Asistió», así que la lista del día queda cerrada.
+            repo.completeAttendance(date);
+          })
+        : null;
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
         .map((r) => ({
@@ -820,6 +649,7 @@ export function runLunaCommand(
               : `Registré las faltas de hoy (${names}). El resto del grupo quedó en «Asistió».`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -850,9 +680,11 @@ export function runLunaCommand(
         annexId: targetAnnex.id,
       });
       if (resolved.length > 0) {
-        if (!offline) {
-          for (const r of resolved) repo.setAnnexMark(targetAnnex.id, r.studentId, true);
-        }
+        const undoOperationId = !offline
+          ? runCardBatch(() => {
+              for (const r of resolved) repo.setAnnexMark(targetAnnex.id, r.studentId, true);
+            })
+          : null;
         const firstStudent = before.students.find((s) => s.id === resolved[0]!.studentId)!;
         const numMatch = targetAnnex.title.match(/(\d+)/);
         const annexNumber = numMatch ? Number(numMatch[1]) : 10;
@@ -875,6 +707,7 @@ export function runLunaCommand(
             assistantText: `Corregí ${targetAnnex.title}: ${displayShortStudent(firstStudent)} ahora aparece como «Cumplió».`,
             status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "corrected",
             hasDirectControls: true,
+            undoOperationId,
             openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
             retryCount: offline ? 1 : undefined,
             lastAttemptAt: offline ? formatClock() : undefined,
@@ -907,26 +740,37 @@ export function runLunaCommand(
     if (!targetAnnex) {
       targetAnnex = before.annexes.find((a) => normalizeText(a.title).includes(`anexo ${annexNumber}`));
     }
+    const baseDate = targetAnnex?.date ?? date;
+    const { resolved, mentions } = resolveStudentsInText(text, before, {
+      mode: "annex-not-done",
+      date: baseDate,
+      annexId: targetAnnex?.id,
+    });
     let annexId = targetAnnex?.id ?? "";
-    if (!targetAnnex && !offline) {
-      annexId = repo.addAnnex(date, {
-        title: `Anexo ${annexNumber} · Actividad del cronograma`,
-        subject: "Lenguajes",
-        project: "Periódico mural de mi comunidad",
-      });
-    }
+    const undoOperationId = !offline
+      ? runCardBatch(() => {
+          if (!targetAnnex) {
+            const existingProject = before.annexes.find((a) => a.project)?.project ?? "";
+            annexId = repo.addAnnex(date, {
+              title: `Anexo ${annexNumber} · Actividad del cronograma`,
+              subject: "Lenguajes",
+              ...(existingProject ? { project: existingProject } : {}),
+            });
+          }
+          if (annexId) {
+            const seenExceptions = new Set<string>();
+            for (const r of resolved) {
+              if (seenExceptions.has(r.studentId)) continue;
+              seenExceptions.add(r.studentId);
+              repo.setAnnexMark(annexId, r.studentId, false);
+            }
+            repo.markAllDone(annexId);
+          }
+        })
+      : null;
     const snap = repo.snapshot();
     const resolvedAnnex = snap.annexes.find((a) => a.id === annexId) ?? snap.annexes.find((a) => a.date === date);
     if (resolvedAnnex) {
-      const { resolved, mentions } = resolveStudentsInText(text, snap, {
-        mode: "annex-not-done",
-        date: resolvedAnnex.date,
-        annexId: resolvedAnnex.id,
-      });
-      if (!offline) {
-        repo.markAllDone(resolvedAnnex.id);
-        for (const r of resolved) repo.setAnnexMark(resolvedAnnex.id, r.studentId, false);
-      }
       const disambiguations: DisambiguationChoice[] = resolved
         .filter((r) => r.ambiguous)
         .map((r) => ({
@@ -947,6 +791,7 @@ export function runLunaCommand(
             : `Abrí ${resolvedAnnex.title}. Todos los presentes quedaron en «Cumplió»; toca cualquier alumno para ajustar.`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
           retryCount: offline ? 1 : undefined,
           lastAttemptAt: offline ? formatClock() : undefined,
@@ -970,20 +815,25 @@ export function runLunaCommand(
     if (inst) {
       const defaultedYes = /\btodo en si\b/.test(norm);
       const firstContent = inst.items[0]?.contentId ?? before.contents[0]!.id;
-      if (defaultedYes && !offline) {
-        const activeStudents = before.students.filter((s) => enrolledOn(s, date));
-        for (const item of inst.items) {
-          for (const st of activeStudents) {
-            if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
-            repo.setGrade(inst.id, st.id, item.contentId, 2, date);
-          }
-        }
-        // If user also named exceptions ("menos Diego"), set them to No (1)
-        const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
-        for (const r of resolved) {
-          repo.setGrade(inst.id, r.studentId, firstContent, 1, date);
-        }
-      }
+      const undoOperationId =
+        defaultedYes && !offline
+          ? runCardBatch(() => {
+              const activeStudents = before.students.filter((s) => enrolledOn(s, date));
+              // Excepciones («menos Diego») reciben No (0) en el primer criterio y se omiten de «todo en sí» (1).
+              const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
+              const exceptionIds = new Set(resolved.map((r) => r.studentId));
+              for (const item of inst.items) {
+                for (const st of activeStudents) {
+                  if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
+                  if (item.contentId === firstContent && exceptionIds.has(st.id)) {
+                    repo.setGrade(inst.id, st.id, firstContent, 0, date);
+                    continue;
+                  }
+                  repo.setGrade(inst.id, st.id, item.contentId, 1, date);
+                }
+              }
+            })
+          : null;
       return {
         turn: {
           id: nextTurnId(),
@@ -995,6 +845,7 @@ export function runLunaCommand(
             : `Abrí ${inst.title}. Toca cualquier casilla para marcar Sí o No; cada toque se guarda al instante.`,
           status: offline ? "pending" : "saved",
           hasDirectControls: true,
+          undoOperationId,
           openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
           payload: {
             kind: "instrument",
@@ -1090,32 +941,7 @@ export function runLunaCommand(
     return { turn: buildInformeRezagoTurn(before, periodLabel, text) };
   }
 
-  // 14. Importar planeación via prompt
-  if (/\b(importa|importar|cronograma|planeacion.*\.pdf)\b/.test(norm)) {
-    const scenario: ImportCardPayload["scenario"] =
-      norm.includes("ilegible") || norm.includes("escaneado")
-        ? "unreadable"
-        : norm.includes("nueva version") || norm.includes("v2")
-          ? "new-version"
-          : norm.includes("cte") || norm.includes("calendario") || norm.includes("choca")
-            ? "calendar-collision"
-            : norm.includes("falta") || norm.includes("sin rubrica")
-              ? "missing-instrument"
-              : norm.includes("duda") || norm.includes("dudosa")
-                ? "doubtful-date"
-                : "clean";
-    return {
-      turn: buildImportPlanningTurn(
-        before,
-        scenario,
-        scenario === "unreadable" ? "Cronograma escaneado.jpg" : "Planeación de diciembre.pdf",
-        text,
-        before,
-      ),
-    };
-  }
-
-  // 15. Fallback limits response (Spec 0016: honest limits + available tools, never simulates)
+  // 14. Fallback limits response (Spec 0016: honest limits + available tools, never simulates)
   return {
     turn: {
       id: nextTurnId(),
@@ -1130,8 +956,8 @@ export function runLunaCommand(
         kind: "limits",
         reason: "Luna solo ejecuta herramientas reales del grupo y nunca simula cambios que no realizó.",
         suggestions: [
-          { label: "Pasar lista", prompt: "Hoy faltaron Mateo, Ximena y Camila" },
-          { label: "Anexo 10 del día", prompt: "El anexo 10 no lo hicieron Diego y Paula" },
+          { label: "Pasar lista", prompt: "Hoy faltaron #1 y #2" },
+          { label: "Anexo del día", prompt: "El anexo 1 no lo hicieron #3 y #4" },
           { label: "Calificar rúbrica", prompt: "Califica el periódico mural" },
           { label: "¿Quién lleva más faltas?", prompt: "¿Quién lleva más faltas?" },
           { label: "Arma la ficha de grupo", prompt: "Arma la ficha de grupo" },
@@ -1248,29 +1074,11 @@ export function runQuickTool(
   if (action === "checklist") return runLunaCommand("Lista de cotejo de obra artística", repo, printer);
   if (action === "scale") return runLunaCommand("Escala valorativa de la rampa", repo, printer);
   if (action === "query-absences") return { turn: buildAbsencesQueryTurn(state, null) };
-  if (action === "import-planning") {
-    return {
-      turn: buildImportPlanningTurn(state, "clean", "Planeación de diciembre.pdf", null, state),
-    };
-  }
   return runLunaCommand(
     action === "ficha-grupo" ? "Arma la ficha de grupo" : "Informe de rezago de diciembre",
     repo,
     printer,
   );
-}
-
-/** Verifica si el archivo adjunto corresponde a un escenario de importación reconocible. */
-export function inferImportScenario(fileName: string): ImportCardPayload["scenario"] {
-  const n = normalizeText(fileName);
-  if (/\.(jpg|jpeg|png|webp)$/.test(n) || n.includes("escaneado") || n.includes("ilegible")) {
-    return "unreadable";
-  }
-  if (n.includes("v2") || n.includes("version") || n.includes("corregida")) return "new-version";
-  if (n.includes("cte") || n.includes("calendario") || n.includes("choca")) return "calendar-collision";
-  if (n.includes("sin-rubrica") || n.includes("falta")) return "missing-instrument";
-  if (n.includes("duda")) return "doubtful-date";
-  return "clean";
 }
 
 export { schoolYearRange };

@@ -18,6 +18,7 @@ import {
   daysIn,
   enrolledOn,
   fieldAverages,
+  formatGroupLabel,
   formatLong,
   inRange,
   monthName,
@@ -267,6 +268,40 @@ function formatNameShort(s: Student): string {
   return s.name;
 }
 
+/** Clave canónica de periodo para `rezago.set` (`^[a-z0-9_-]{1,32}$`). */
+export function rezagoPeriodKey(periodLabel: string): string {
+  const cleaned = periodLabel
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  return cleaned || "periodo";
+}
+
+function hydrateTriplet(raw: unknown): FichaTriplet {
+  if (!raw || typeof raw !== "object") return { apoyo: "", desarrollo: "", esperado: "" };
+  const obj = raw as Record<string, unknown>;
+  return {
+    apoyo: typeof obj.apoyo === "string" ? obj.apoyo : "",
+    desarrollo: typeof obj.desarrollo === "string" ? obj.desarrollo : "",
+    esperado: typeof obj.esperado === "string" ? obj.esperado : "",
+  };
+}
+
+function hydrateWriting(raw: unknown): FichaWritingManual {
+  if (!raw || typeof raw !== "object") return emptyWritingManual();
+  const obj = raw as Record<string, unknown>;
+  return {
+    alfabetico: typeof obj.alfabetico === "string" ? obj.alfabetico : "",
+    silabicoAlfabetico: typeof obj.silabicoAlfabetico === "string" ? obj.silabicoAlfabetico : "",
+    silabico: typeof obj.silabico === "string" ? obj.silabico : "",
+    presilabico: typeof obj.presilabico === "string" ? obj.presilabico : "",
+  };
+}
+
 export function createInitialFichaPayload(
   state: GroupState,
   moment: FichaMomentId = "m1",
@@ -284,40 +319,65 @@ export function createInitialFichaPayload(
   const lecturaApoyo = active.filter((s) => s.sisat?.lectura === "requiere_apoyo").length;
   const lecturaDes = active.filter((s) => s.sisat?.lectura === "en_desarrollo").length;
 
+  const saved = (state.fichaMoments?.[moment] ?? {}) as Record<string, unknown>;
   const emptyGrade = (): FichaGradeRanges => ({ r56: "", r78: "", r910: "" });
+  const savedGrades = (saved.gradesByField && typeof saved.gradesByField === "object"
+    ? saved.gradesByField
+    : {}) as Record<string, Record<string, unknown>>;
+  const pickGrade = (f: Field): FichaGradeRanges => {
+    const g = savedGrades[f];
+    if (!g || typeof g !== "object") return emptyGrade();
+    return {
+      r56: typeof g.r56 === "string" ? g.r56 : "",
+      r78: typeof g.r78 === "string" ? g.r78 : "",
+      r910: typeof g.r910 === "string" ? g.r910 : "",
+    };
+  };
   const gradesByField: Record<Field, FichaGradeRanges> = {
-    lenguajes: emptyGrade(),
-    saberes: emptyGrade(),
-    etica: emptyGrade(),
-    humano: emptyGrade(),
+    lenguajes: pickGrade("lenguajes"),
+    saberes: pickGrade("saberes"),
+    etica: pickGrade("etica"),
+    humano: pickGrade("humano"),
   };
 
-  const strengths =
+  const defaultStrengths =
     writingCaptured > 0
       ? `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 % y ${alfabeticos} consolidaron el nivel alfabético de escritura (${FICHA_MOMENTS[moment].shortLabel}).`
       : `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 %.`;
+  const defaultOpportunities = `Fortalecer comprensión lectora (${lecturaApoyo} requieren apoyo y ${lecturaDes} están en desarrollo) y acompañar a quienes acumulan más faltas.`;
+
+  const savedActions = (saved.actions && typeof saved.actions === "object"
+    ? saved.actions
+    : {}) as Record<string, unknown>;
+  const savedRisk = (saved.riskSupportNotes && typeof saved.riskSupportNotes === "object"
+    ? saved.riskSupportNotes
+    : {}) as Record<string, unknown>;
+  const riskSupportNotes: Record<string, string> = {};
+  for (const [k, v] of Object.entries(savedRisk)) {
+    if (typeof v === "string") riskSupportNotes[k] = v;
+  }
 
   return {
     kind: "ficha",
     moment,
-    includeUsaerbap: false,
-    sisatProduccion: { apoyo: "", desarrollo: "", esperado: "" },
-    sisatCalculo: { apoyo: "", desarrollo: "", esperado: "" },
-    expresionOral: { apoyo: "", desarrollo: "", esperado: "" },
+    includeUsaerbap: typeof saved.includeUsaerbap === "boolean" ? saved.includeUsaerbap : false,
+    sisatProduccion: hydrateTriplet(saved.sisatProduccion),
+    sisatCalculo: hydrateTriplet(saved.sisatCalculo),
+    expresionOral: hydrateTriplet(saved.expresionOral),
     writingManual: {
-      m1: emptyWritingManual(),
-      m2: emptyWritingManual(),
-      m3: emptyWritingManual(),
+      m1: hydrateWriting(state.fichaMoments?.m1?.writingManual),
+      m2: hydrateWriting(state.fichaMoments?.m2?.writingManual),
+      m3: hydrateWriting(state.fichaMoments?.m3?.writingManual),
     },
     gradesByField,
-    strengths,
-    opportunities: `Fortalecer comprensión lectora (${lecturaApoyo} requieren apoyo y ${lecturaDes} están en desarrollo) y acompañar a quienes acumulan más faltas.`,
+    strengths: typeof saved.strengths === "string" ? saved.strengths : defaultStrengths,
+    opportunities: typeof saved.opportunities === "string" ? saved.opportunities : defaultOpportunities,
     actions: {
-      aprendizaje: "",
-      contexto: "",
-      ensenanza: "",
+      aprendizaje: typeof savedActions.aprendizaje === "string" ? savedActions.aprendizaje : "",
+      contexto: typeof savedActions.contexto === "string" ? savedActions.contexto : "",
+      ensenanza: typeof savedActions.ensenanza === "string" ? savedActions.ensenanza : "",
     },
-    riskSupportNotes: {},
+    riskSupportNotes,
   };
 }
 
@@ -715,7 +775,7 @@ export function computeFichaSnapshot(
     trimesterNumber: trimester.n,
     trimesterLabel,
     schoolLabel: state.group.school,
-    groupLabel: `${state.group.grade} ${state.group.name}`,
+    groupLabel: formatGroupLabel(state.group),
     cycleLabel: state.schoolYear.label,
     cutoffDate: formatLong(state.today),
     activeCount: active.length,
@@ -1086,15 +1146,29 @@ export function createInitialRezagoPayload(
     ? topStudent.name.split(",")[1]?.trim() ?? topStudent.name
     : "los alumnos con mayor inasistencia";
 
+  const key = rezagoPeriodKey(period.label);
+  const saved = (state.rezagoReports?.[key] ?? {}) as Record<string, unknown>;
+  const savedManual = (saved.manualFields && typeof saved.manualFields === "object"
+    ? saved.manualFields
+    : {}) as Record<string, unknown>;
+  const pickField = (name: "calculoMental" | "socioemocional" | "factoresFamiliares" | "intervencion", fallback: string) => {
+    if (typeof saved[name] === "string") return saved[name] as string;
+    if (typeof savedManual[name] === "string") return savedManual[name] as string;
+    return fallback;
+  };
+
   return {
     kind: "rezago",
     periodLabel: period.label,
-    includeUsaerbap: false,
+    includeUsaerbap: typeof saved.includeUsaerbap === "boolean" ? saved.includeUsaerbap : false,
     manualFields: {
-      calculoMental: "",
-      socioemocional: "",
-      factoresFamiliares: "",
-      intervencion: `Lectura guiada de 10 minutos diarios en pareja, seguimiento semanal de anexos y reunión con la familia de ${studentShort}.`,
+      calculoMental: pickField("calculoMental", ""),
+      socioemocional: pickField("socioemocional", ""),
+      factoresFamiliares: pickField("factoresFamiliares", ""),
+      intervencion: pickField(
+        "intervencion",
+        `Lectura guiada de 10 minutos diarios en pareja, seguimiento semanal de anexos y reunión con la familia de ${studentShort}.`,
+      ),
     },
   };
 }
@@ -1251,7 +1325,7 @@ export function computeRezagoSnapshot(
 
   return {
     schoolLabel: state.group.school,
-    groupLabel: `${state.group.grade} ${state.group.name}`,
+    groupLabel: formatGroupLabel(state.group),
     periodLabel: period.label,
     periodRange: period.range,
     cutoffDate: formatLong(period.cutoff),

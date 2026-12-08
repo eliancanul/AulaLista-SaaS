@@ -21,6 +21,7 @@ import {
   enrolledOn,
   fieldAverages,
   fieldLabel,
+  formatGroupLabel,
   formatShort,
   gradeOf,
   instrumentDates,
@@ -465,7 +466,9 @@ function InstrumentEditor({ id, go }: { id: string; go: (s: Screen) => void }) {
       </div>
       <div className="gp-card gp-catalog">
         <h2 className="gp-card-title">
-          Contenidos de {state.group.grade} grado{" "}
+          {formatGroupLabel(state.group)
+            ? `Contenidos de ${formatGroupLabel(state.group)}`
+            : "Contenidos del grupo"}{" "}
           <span className="gp-muted">— toca para agregar o quitar</span>
         </h2>
         <div className="gp-chips">
@@ -1241,9 +1244,11 @@ function GroupReport({ tabs }: { tabs: React.ReactNode }) {
       </div>
       <div className="gp-cols">
         <div className="gp-col">
-          <div className="gp-card">
-            <p className="gp-card-body gp-lead">{state.drafts.group}</p>
-          </div>
+          {state.drafts.group && (
+            <div className="gp-card">
+              <p className="gp-card-body gp-lead">{state.drafts.group}</p>
+            </div>
+          )}
           <div className="gp-card gp-scroll">
             <table className="gp-table">
               <thead>

@@ -14,7 +14,7 @@ export const GroupContext = createContext<GroupContextValue | null>(null);
 
 export function useGroup() {
   const ctx = useContext(GroupContext)!;
-  const state = useSyncExternalStore(ctx.repo.subscribe, ctx.repo.snapshot);
+  const state = useSyncExternalStore(ctx.repo.subscribe, ctx.repo.snapshot, ctx.repo.snapshot);
   return { ...ctx, state, readOnly: state.schoolYear.status === "archived" };
 }
 

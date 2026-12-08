@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    or_,
     select,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -21,7 +22,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from aulalista_api.database import Base
-from aulalista_api.materials import authorize
+from aulalista_api.materials import MaterialError, authorize
+from aulalista_api.school_groups import group_link_args, load_group, load_subject
 
 NEM_EJES_ARTICULADORES: list[str] = [
     "Inclusión",
@@ -184,12 +186,17 @@ class CurricularProfile(Base):
             name="uq_curricular_profile_scope_school_subject",
         ),
         Index("ix_curricular_profile_scope", "scope_id", "school_id"),
+        *group_link_args("curricular_profile"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     scope_id: Mapped[UUID] = mapped_column(ForeignKey("personal_scope.id"))
     school_id: Mapped[str] = mapped_column(String(80))
     subject_id: Mapped[str] = mapped_column(String(80))
+    # Enlace relacional de 0020: la API busca por `group_id` y `group_subject_id`
+    # (nulo = perfil de todo el grupo). Los textos conviven hasta 0022 (spec 0018).
+    group_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    group_subject_id: Mapped[UUID | None] = mapped_column(nullable=True)
     grade: Mapped[str] = mapped_column(String(60), default="")
     phase: Mapped[str] = mapped_column(String(32), default="")
     campo_formativo: Mapped[str] = mapped_column(String(100), default="")
@@ -219,12 +226,40 @@ class CurricularProfileUpsertRequest(BaseModel):
     notes: str = Field(default="", max_length=2000)
 
 
+SCHOOL_LEVEL = "__school__"
+
+
+def parse_subject_key(value: str) -> UUID | None:
+    """`__school__` es el perfil de todo el grupo; si no, el UUID de su materia."""
+    if value == SCHOOL_LEVEL:
+        return None
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        raise MaterialError(422, "invalid_request") from None
+    if str(parsed) != value:
+        raise MaterialError(422, "invalid_request")
+    return parsed
+
+
+def hint_ids(group: str | None, subject: str | None) -> tuple[UUID | None, UUID | None]:
+    """Pista curricular opcional: IDs que no son UUID no aportan contexto."""
+    try:
+        group_id = UUID(group) if group else None
+        subject_id = parse_subject_key(subject) if subject else None
+    except (ValueError, MaterialError):
+        return None, None
+    return group_id, subject_id
+
+
 def profile_document(row: CurricularProfile) -> dict:
     return {
         "id": str(row.id),
         "scope_id": str(row.scope_id),
-        "school_id": row.school_id,
-        "subject_id": row.subject_id,
+        "group_id": str(row.group_id),
+        "subject_id": (
+            str(row.group_subject_id) if row.group_subject_id else SCHOOL_LEVEL
+        ),
         "grade": row.grade,
         "phase": row.phase,
         "campo_formativo": row.campo_formativo,
@@ -238,20 +273,22 @@ def profile_document(row: CurricularProfile) -> dict:
 def resolve_curricular_context_text(
     db: Session,
     scope_id: UUID,
-    school_id: str,
-    subject_id: str | None = None,
+    group_id: UUID,
+    subject_id: UUID | None = None,
 ) -> str:
     """Build a compact traceable SEP/NEM curricular summary for prompt injection."""
-    keys = [subject_id, "__school__"] if subject_id else ["__school__"]
     rows = db.scalars(
         select(CurricularProfile).where(
             CurricularProfile.scope_id == scope_id,
-            CurricularProfile.school_id == school_id,
-            CurricularProfile.subject_id.in_(keys),
+            CurricularProfile.group_id == group_id,
+            or_(
+                CurricularProfile.group_subject_id.is_(None),
+                CurricularProfile.group_subject_id == subject_id,
+            ),
         )
     ).all()
-    by_sub = {r.subject_id: r for r in rows}
-    chosen = by_sub.get(subject_id or "__school__") or by_sub.get("__school__")
+    by_sub = {r.group_subject_id: r for r in rows}
+    chosen = by_sub.get(subject_id) or by_sub.get(None)
     if chosen is None:
         return ""
     parts: list[str] = []
@@ -296,8 +333,8 @@ class CurriculumService:
                 select(CurricularProfile)
                 .where(CurricularProfile.scope_id == scope_id)
                 .order_by(
-                    CurricularProfile.school_id.asc(),
-                    CurricularProfile.subject_id.asc(),
+                    CurricularProfile.group_id.asc(),
+                    CurricularProfile.group_subject_id.asc().nulls_first(),
                 )
             ).all()
             return {
@@ -309,33 +346,40 @@ class CurriculumService:
         self,
         actor,
         scope_id: UUID,
-        school_id: str,
-        subject_id: str,
+        group_id: UUID,
+        subject_key: str,
         req: CurricularProfileUpsertRequest,
     ) -> dict:
         now = datetime.now(UTC)
-        cleaned_school = school_id.strip()[:80]
-        cleaned_subject = subject_id.strip()[:80] or "__school__"
+        subject_id = parse_subject_key(subject_key)
         cleaned_ejes = [e.strip()[:100] for e in req.ejes_articuladores if e.strip()]
         pdas_data = [p.model_dump() for p in req.pdas]
 
         with Session(self.engine) as db:
             authorize(db, actor, scope_id)
+            load_group(db, scope_id, group_id)
+            if subject_id is not None:
+                load_subject(db, scope_id, group_id, subject_id)
             row = db.scalar(
                 select(CurricularProfile)
                 .where(
                     CurricularProfile.scope_id == scope_id,
-                    CurricularProfile.school_id == cleaned_school,
-                    CurricularProfile.subject_id == cleaned_subject,
+                    CurricularProfile.group_id == group_id,
+                    CurricularProfile.group_subject_id.is_(None)
+                    if subject_id is None
+                    else CurricularProfile.group_subject_id == subject_id,
                 )
                 .with_for_update()
             )
             if row is None:
+                # Los textos anteriores son NOT NULL hasta 0022; guardan los UUID.
                 row = CurricularProfile(
                     id=uuid4(),
                     scope_id=scope_id,
-                    school_id=cleaned_school,
-                    subject_id=cleaned_subject,
+                    school_id=str(group_id),
+                    subject_id=str(subject_id) if subject_id else SCHOOL_LEVEL,
+                    group_id=group_id,
+                    group_subject_id=subject_id,
                     grade=req.grade.strip(),
                     phase=req.phase.strip(),
                     campo_formativo=req.campo_formativo.strip(),

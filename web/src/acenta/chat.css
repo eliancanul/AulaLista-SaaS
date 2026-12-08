@@ -1409,6 +1409,11 @@
 }
 
 @media (max-height: 450px) {
+  .chat-panel.conversation-panel.has-messages:not(.with-panel) .chat-compose-area,
+  .chat-panel.conversation-panel.is-archive:not(.with-panel) .chat-compose-area {
+    position: static;
+  }
+
   .workspace-panel {
     position: relative;
     top: auto;
