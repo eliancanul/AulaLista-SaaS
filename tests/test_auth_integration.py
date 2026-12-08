@@ -1057,3 +1057,136 @@ def test_independent_context_stays_stable_without_idle_write_and_runtime_cannot_
         assert response.status_code == 200
         assert response.json()["recovery_context_id"] is None
         assert write(client, response.json()).status_code == 201
+
+
+def test_session_email_isolation_and_no_store_across_accounts(auth_factory):
+    factory, sender = auth_factory
+    with factory() as first, factory() as second:
+        login(first, sender, "docente-a@example.test")
+        login(second, sender, "docente-b@example.test")
+
+        first_session = first.get("/auth/session")
+        second_session = second.get("/auth/session")
+
+        assert first_session.status_code == 200
+        assert second_session.status_code == 200
+        assert first_session.headers["cache-control"] == "no-store"
+        assert second_session.headers["cache-control"] == "no-store"
+        assert first_session.json()["email"] == "docente-a@example.test"
+        assert second_session.json()["email"] == "docente-b@example.test"
+        assert first_session.json()["principal_id"] != second_session.json()["principal_id"]
+
+
+def test_session_email_deterministic_tie_breaker_for_multiple_identities(
+    auth_factory, migrated_database
+):
+    factory, sender = auth_factory
+    with factory() as client:
+        session = login(client, sender, "zeta@example.test")
+        principal_id = UUID(session["principal_id"])
+
+        # 1. Verified identity beats unverified identity regardless of issuer/email order.
+        with migrated_database.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE auth_identity SET email_verified = false "
+                    "WHERE principal_id = :principal_id"
+                ),
+                {"principal_id": principal_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO auth_identity "
+                    "(id, issuer, subject, principal_id, email, email_verified) "
+                    "VALUES (:id, :issuer, :subject, :principal_id, :email, :verified)"
+                ),
+                {
+                    "id": uuid4(),
+                    "issuer": "z-issuer",
+                    "subject": "sub-verified-z",
+                    "principal_id": principal_id,
+                    "email": "verified-z@example.test",
+                    "verified": True,
+                },
+            )
+        response = client.get("/auth/session")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json()["email"] == "verified-z@example.test"
+
+        # 2. Among verified identities, lexicographically smaller issuer wins.
+        with migrated_database.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO auth_identity "
+                    "(id, issuer, subject, principal_id, email, email_verified) "
+                    "VALUES (:id, :issuer, :subject, :principal_id, :email, :verified)"
+                ),
+                {
+                    "id": uuid4(),
+                    "issuer": "a-issuer",
+                    "subject": "sub-verified-a-1",
+                    "principal_id": principal_id,
+                    "email": "zzz@example.test",
+                    "verified": True,
+                },
+            )
+        response = client.get("/auth/session")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json()["email"] == "zzz@example.test"
+
+        # 3. With the same verified flag and issuer, lexicographically smaller email wins.
+        with migrated_database.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO auth_identity "
+                    "(id, issuer, subject, principal_id, email, email_verified) "
+                    "VALUES (:id, :issuer, :subject, :principal_id, :email, :verified)"
+                ),
+                {
+                    "id": uuid4(),
+                    "issuer": "a-issuer",
+                    "subject": "sub-verified-a-2",
+                    "principal_id": principal_id,
+                    "email": "aaa@example.test",
+                    "verified": True,
+                },
+            )
+        response = client.get("/auth/session")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json()["email"] == "aaa@example.test"
+
+
+def test_session_email_returns_none_when_blank_or_missing_identity(
+    auth_factory, migrated_database
+):
+    factory, sender = auth_factory
+    with factory() as client:
+        session = login(client, sender, "blank@example.test")
+        principal_id = UUID(session["principal_id"])
+
+        for blank_value in ("   ", ""):
+            with migrated_database.begin() as connection:
+                connection.execute(
+                    text(
+                        "UPDATE auth_identity SET email = :email "
+                        "WHERE principal_id = :principal_id"
+                    ),
+                    {"email": blank_value, "principal_id": principal_id},
+                )
+            response = client.get("/auth/session")
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "no-store"
+            assert response.json()["email"] is None
+
+        with migrated_database.begin() as connection:
+            connection.execute(
+                text("DELETE FROM auth_identity WHERE principal_id = :principal_id"),
+                {"principal_id": principal_id},
+            )
+        response = client.get("/auth/session")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json()["email"] is None

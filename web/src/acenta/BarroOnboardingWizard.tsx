@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type DragEvent } from "react";
 import type { AcentaApi } from "./api";
-import type { SchoolContextStore } from "./school-context";
+import type { SchoolContextSnapshot, SchoolContextStore } from "./school-context";
 import { localTodayISO, type HttpGroupDocument } from "./grupo";
 import {
   MAX_ROSTER_STUDENTS,
@@ -148,20 +148,95 @@ export async function saveOnboardingCycle(
   }
 }
 
+/**
+ * Determina si debe mostrarse el asistente de incorporación inicial «Barro».
+ *
+ * - Nunca en modo demo.
+ * - Si el flujo ya fue iniciado en esta sesión (`onboardingActive`), permanece montado
+ *   para avanzar por Paso 2 y Paso 3 aunque la primera escuela ya exista o `syncStatus`
+ *   pase por `"saving"` / `"error"`.
+ * - En reposo, únicamente se muestra cuando la carga inicial terminó con éxito
+ *   (`syncStatus === "synced"`) y la cuenta tiene 0 escuelas y sin `groupRepo`.
+ */
+export function shouldShowBarroOnboarding(params: {
+  isDemo: boolean;
+  onboardingActive: boolean;
+  syncStatus: SchoolContextSnapshot["syncStatus"];
+  schoolsCount: number;
+  hasGroupRepo: boolean;
+}): boolean {
+  if (params.isDemo) return false;
+  if (params.onboardingActive) return true;
+  return (
+    params.syncStatus === "synced" &&
+    params.schoolsCount === 0 &&
+    !params.hasGroupRepo
+  );
+}
+
+/**
+ * Determina si debe mostrarse el aviso de error de carga de escuelas con botón «Reintentar»
+ * en lugar del asistente de alta (evita crear escuelas duplicadas cuando `/schools` falla).
+ */
+export function shouldShowSchoolsLoadError(params: {
+  isDemo: boolean;
+  onboardingActive: boolean;
+  syncStatus: SchoolContextSnapshot["syncStatus"];
+  schoolsCount: number;
+  hasGroupRepo: boolean;
+}): boolean {
+  if (params.isDemo || params.onboardingActive) return false;
+  return (
+    params.syncStatus === "error" &&
+    params.schoolsCount === 0 &&
+    !params.hasGroupRepo
+  );
+}
+
+export interface RosterBatchAttempt {
+  fingerprint: string;
+  operationId: string;
+  studentIds: string[];
+}
+
+export interface RosterSaveState {
+  attempts: Map<string, RosterBatchAttempt>;
+  savedGroupIds: Set<string>;
+}
+
+export function createRosterSaveState(): RosterSaveState {
+  return {
+    attempts: new Map(),
+    savedGroupIds: new Set(),
+  };
+}
+
 export async function saveOnboardingRosters(
   api: AcentaApi,
   rosters: readonly { groupId: string; names: readonly string[] }[],
   cycleStartOn: string,
   today: string = localTodayISO(),
+  state: RosterSaveState = createRosterSaveState(),
 ): Promise<void> {
   // El backend rechaza altas con fecha futura (spec 0018, decisión 13).
   const joinedOn = cycleStartOn && cycleStartOn <= today ? cycleStartOn : today;
   for (const entry of rosters) {
+    if (state.savedGroupIds.has(entry.groupId)) continue;
     const names = entry.names.slice(0, MAX_ROSTER_STUDENTS);
     if (names.length === 0) continue;
-    const steps = names.map((name) => ({
+    const fingerprint = JSON.stringify({ joinedOn, names });
+    let attempt = state.attempts.get(entry.groupId);
+    if (!attempt || attempt.fingerprint !== fingerprint) {
+      attempt = {
+        fingerprint,
+        operationId: crypto.randomUUID(),
+        studentIds: names.map(() => crypto.randomUUID()),
+      };
+      state.attempts.set(entry.groupId, attempt);
+    }
+    const steps = names.map((name, idx) => ({
       type: "student.add",
-      id: crypto.randomUUID(),
+      id: attempt.studentIds[idx]!,
       name,
       joined_on: joinedOn,
     }));
@@ -170,8 +245,9 @@ export async function saveOnboardingRosters(
       "POST",
       { steps },
       20000,
-      crypto.randomUUID(),
+      attempt.operationId,
     );
+    state.savedGroupIds.add(entry.groupId);
   }
 }
 
@@ -368,6 +444,8 @@ export function BarroOnboardingWizard({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [savedRosterGroupIds, setSavedRosterGroupIds] = useState<string[]>([]);
+  const rosterSaveStateRef = useRef<RosterSaveState>(createRosterSaveState());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
 
@@ -377,6 +455,11 @@ export function BarroOnboardingWizard({
   const activeRosterText = rosterTexts[activeRosterTab];
   const activeFileName = rosterFiles[activeRosterTab];
   const activeNotice = rosterNotices[activeRosterTab];
+  const activeGroupId =
+    activeRosterTab === 0 ? school1.createdGroupId : school2.createdGroupId;
+  const activeRosterSaved = Boolean(
+    activeGroupId && savedRosterGroupIds.includes(activeGroupId),
+  );
   const totalStudentsReady = parsed1.names.length + (hasSecondSchool ? parsed2.names.length : 0);
 
   const lineCount = Math.max(8, activeRosterText.split("\n").length);
@@ -514,6 +597,7 @@ export function BarroOnboardingWizard({
   };
 
   const ingestLocalFile = async (file: File) => {
+    if (busy || activeRosterSaved) return;
     setError("");
     if (file.size > MAX_LOCAL_FILE_BYTES) {
       setError("El archivo supera 2 MB. Usa un archivo CSV o TXT con tu lista de alumnos.");
@@ -560,6 +644,7 @@ export function BarroOnboardingWizard({
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragOver(false);
+    if (busy || activeRosterSaved) return;
     const file = event.dataTransfer.files?.[0];
     if (file) void ingestLocalFile(file);
   };
@@ -578,7 +663,13 @@ export function BarroOnboardingWizard({
     setBusy(true);
     try {
       if (entries.length > 0) {
-        await saveOnboardingRosters(api, entries, cycle.startOn);
+        await saveOnboardingRosters(
+          api,
+          entries,
+          cycle.startOn,
+          undefined,
+          rosterSaveStateRef.current,
+        );
       }
       if (school1.createdGroupId) {
         schools.switchSchool(school1.createdGroupId);
@@ -589,6 +680,7 @@ export function BarroOnboardingWizard({
         "No pudimos guardar la lista de alumnos. Tu lista sigue aquí; vuelve a intentarlo o elige «Hacerlo después».",
       );
     } finally {
+      setSavedRosterGroupIds(Array.from(rosterSaveStateRef.current.savedGroupIds));
       setBusy(false);
     }
   };
@@ -1017,7 +1109,7 @@ export function BarroOnboardingWizard({
             <button
               type="button"
               className="ob-btn is-sm"
-              disabled={busy}
+              disabled={busy || activeRosterSaved}
               onClick={() => fileInputRef.current?.click()}
             >
               {activeFileName ? "Cambiar" : "Elegir archivo"}
@@ -1058,7 +1150,7 @@ export function BarroOnboardingWizard({
                   className="ob-roster-textarea"
                   placeholder={"1. Apellidos y nombre\n2. Pega directo desde Excel o WhatsApp"}
                   value={activeRosterText}
-                  disabled={busy}
+                  disabled={busy || activeRosterSaved}
                   onScroll={(e) => {
                     if (gutterRef.current) {
                       gutterRef.current.scrollTop = e.currentTarget.scrollTop;
@@ -1077,6 +1169,12 @@ export function BarroOnboardingWizard({
               </div>
             </div>
           </div>
+
+          {activeRosterSaved && (
+            <p className="ob-notice" role="status">
+              Esta lista ya se guardó en tu cuenta. Reintenta para completar la otra escuela sin duplicar alumnos.
+            </p>
+          )}
 
           {activeNotice && (
             <p className="ob-notice" role="status">

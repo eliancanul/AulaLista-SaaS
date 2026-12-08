@@ -1,15 +1,29 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return {
+    ...react,
+    useSyncExternalStore: <T,>(_subscribe: unknown, snapshot: () => T) =>
+      snapshot(),
+  };
+});
 import { AcentaApi, type Transport } from "../src/acenta/api";
+import { AcentaApp } from "../src/acenta/App";
 import { AuthApi, AuthController, parseSession } from "../src/acenta/auth";
+import { Chat } from "../src/acenta/Chat";
 import { AcentaController } from "../src/acenta/controller";
 import { BarroSidebar, resolveTeacherDisplay } from "../src/acenta/BarroSidebar";
 import {
   BarroOnboardingWizard,
   buildDefaultCycleDraft,
+  createRosterSaveState,
   saveOnboardingCycle,
   saveOnboardingRosters,
+  shouldShowBarroOnboarding,
+  shouldShowSchoolsLoadError,
   validateCycleDraft,
 } from "../src/acenta/BarroOnboardingWizard";
 import {
@@ -115,10 +129,10 @@ describe("QA #2b · Sin aviso residual de recovery en visita fría limpia", () =
 
 describe("QA #6 · BarroSidebar usa cuenta autenticada real y nunca Docente Ejemplo", () => {
   it("deriva nombre e iniciales reales desde el correo de sesión", () => {
-    expect(resolveTeacherDisplay({ email: "elian.canul@escuela.mx" })).toEqual({
-      name: "Elian Canul",
-      initials: "EC",
-      email: "elian.canul@escuela.mx",
+    expect(resolveTeacherDisplay({ email: "docente.sintetico@example.test" })).toEqual({
+      name: "Docente Sintetico",
+      initials: "DS",
+      email: "docente.sintetico@example.test",
     });
     expect(resolveTeacherDisplay({ email: "profa_martha-gomez@sep.gob.mx" })).toEqual({
       name: "Profa Martha Gomez",
@@ -285,6 +299,27 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     expect(res.truncated).toBe(12);
     expect(res.names[0]).toBe("Alumno Prueba 1");
     expect(res.names[59]).toBe("Alumno Prueba 60");
+  });
+
+  it("limpia CURP, correo y teléfono en la misma línea del nombre y descarta líneas vacías tras limpiar", () => {
+    const pdfCopyPaste = [
+      "Mateo Cruz Pérez CUPM100101HDFRRT09",
+      "Sofía López - sofia.lopez@correo.mx - 55 1234 5678",
+      "1. Carlos Díaz +52 (999) 123-4567",
+      "Ana Torres | CURP: TORA120304XYZ98765 · 5512345678",
+      "CUPM100101HDFRRT09 - 55 1234 5678 - solo.correo@example.test",
+      "Acosta Ruiz, Andrea",
+    ].join("\n");
+
+    const res = parseStudentRosterText(pdfCopyPaste);
+    expect(res.names).toEqual([
+      "Mateo Cruz Pérez",
+      "Sofía López",
+      "Carlos Díaz",
+      "Ana Torres",
+      "Acosta Ruiz, Andrea",
+    ]);
+    expect(res.names.join(" ")).not.toMatch(/CUPM|TORA|correo\.mx|example\.test|1234|123-4567/);
   });
 });
 
@@ -477,5 +512,196 @@ describe("Parte 2 · Flujo del asistente de incorporación Barro (1 escuela, 2 e
     expect(html).not.toContain("Miguel Hidalgo");
     expect(html).not.toContain("Docente Ejemplo");
     expect(html).not.toContain("Adjuntar");
+  });
+
+  it("Paso 3 idempotente (2 escuelas): si Escuela 1 guarda y Escuela 2 falla, el reintento no reenvía Escuela 1", async () => {
+    const g1 = "11111111-1111-4111-8111-111111111111";
+    const g2 = "22222222-2222-4222-8222-222222222222";
+    const calls: { groupId: string; idempotencyKey: string | null; studentIds: string[] }[] = [];
+    let failG2Once = true;
+
+    const api = new AcentaApi(session, async (rawPath, init) => {
+      const path = String(rawPath);
+      const match = path.match(/\/groups\/([^/]+)\/operations$/);
+      if (!match) return json({ detail: "not_found" }, 404);
+      const gid = match[1]!;
+      const body = JSON.parse(String(init?.body ?? "{}")) as { steps: { id: string }[] };
+      const key = new Headers(init?.headers).get("Idempotency-Key");
+      calls.push({
+        groupId: gid,
+        idempotencyKey: key,
+        studentIds: body.steps.map((s) => s.id),
+      });
+      if (gid === g2 && failG2Once) {
+        failG2Once = false;
+        return json({ detail: "unavailable" }, 503);
+      }
+      return json({ operation_id: key ?? crypto.randomUUID(), group_revision: 2, changes: [] }, 201);
+    });
+
+    const rosterState = createRosterSaveState();
+    const rosters = [
+      { groupId: g1, names: ["Ana López", "Bruno Díaz"] },
+      { groupId: g2, names: ["Camila Mora", "Diego Soto"] },
+    ];
+
+    await expect(
+      saveOnboardingRosters(api, rosters, "2026-08-31", "2026-09-10", rosterState),
+    ).rejects.toThrow();
+
+    expect(rosterState.savedGroupIds.has(g1)).toBe(true);
+    expect(rosterState.savedGroupIds.has(g2)).toBe(false);
+    expect(calls.filter((c) => c.groupId === g1)).toHaveLength(1);
+    expect(calls.filter((c) => c.groupId === g2)).toHaveLength(1);
+
+    // Reintento: NO debe reenviar Escuela 1 y debe reutilizar la misma clave/IDs para Escuela 2
+    await saveOnboardingRosters(api, rosters, "2026-08-31", "2026-09-10", rosterState);
+
+    const g1Calls = calls.filter((c) => c.groupId === g1);
+    const g2Calls = calls.filter((c) => c.groupId === g2);
+    expect(g1Calls).toHaveLength(1);
+    expect(g2Calls).toHaveLength(2);
+    expect(g2Calls[1]!.idempotencyKey).toBe(g2Calls[0]!.idempotencyKey);
+    expect(g2Calls[1]!.studentIds).toEqual(g2Calls[0]!.studentIds);
+    expect(rosterState.savedGroupIds.has(g2)).toBe(true);
+  });
+
+  it("Paso 3 idempotente (timeout/red en Escuela 1): el reintento reutiliza exactamente la misma Idempotency-Key y los mismos student.id", async () => {
+    const g1 = "33333333-3333-4333-8333-333333333333";
+    const attempts: { idempotencyKey: string | null; studentIds: string[] }[] = [];
+    let simulateTimeout = true;
+
+    const api = new AcentaApi(session, async (rawPath, init) => {
+      const path = String(rawPath);
+      if (!path.endsWith(`/groups/${g1}/operations`)) return json({ detail: "not_found" }, 404);
+      const body = JSON.parse(String(init?.body ?? "{}")) as { steps: { id: string }[] };
+      const key = new Headers(init?.headers).get("Idempotency-Key");
+      attempts.push({
+        idempotencyKey: key,
+        studentIds: body.steps.map((s) => s.id),
+      });
+      if (simulateTimeout) {
+        simulateTimeout = false;
+        throw new DOMException("The operation was aborted.", "AbortError");
+      }
+      return json({ operation_id: key ?? crypto.randomUUID(), group_revision: 2, changes: [] }, 201);
+    });
+
+    const rosterState = createRosterSaveState();
+    const rosters = [{ groupId: g1, names: ["Mateo Cruz", "Sofía López", "Carlos Díaz"] }];
+
+    await expect(
+      saveOnboardingRosters(api, rosters, "2026-08-31", "2026-09-10", rosterState),
+    ).rejects.toThrow();
+    expect(rosterState.savedGroupIds.has(g1)).toBe(false);
+
+    await saveOnboardingRosters(api, rosters, "2026-08-31", "2026-09-10", rosterState);
+
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]!.idempotencyKey).toBeTruthy();
+    expect(attempts[1]!.idempotencyKey).toBe(attempts[0]!.idempotencyKey);
+    expect(attempts[1]!.studentIds).toEqual(attempts[0]!.studentIds);
+    expect(rosterState.savedGroupIds.has(g1)).toBe(true);
+  });
+
+  it("Bloqueante 3: sólo muestra una única instancia del asistente cuando syncStatus === 'synced' (nunca en 'idle' ni 'error', y nunca en Chat)", async () => {
+    // 1. Reglas de visibilidad por syncStatus
+    expect(
+      shouldShowBarroOnboarding({
+        isDemo: false,
+        onboardingActive: false,
+        syncStatus: "idle",
+        schoolsCount: 0,
+        hasGroupRepo: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBarroOnboarding({
+        isDemo: false,
+        onboardingActive: false,
+        syncStatus: "loading",
+        schoolsCount: 0,
+        hasGroupRepo: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBarroOnboarding({
+        isDemo: false,
+        onboardingActive: false,
+        syncStatus: "error",
+        schoolsCount: 0,
+        hasGroupRepo: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowSchoolsLoadError({
+        isDemo: false,
+        onboardingActive: false,
+        syncStatus: "error",
+        schoolsCount: 0,
+        hasGroupRepo: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowBarroOnboarding({
+        isDemo: false,
+        onboardingActive: false,
+        syncStatus: "synced",
+        schoolsCount: 0,
+        hasGroupRepo: false,
+      }),
+    ).toBe(true);
+    // Mientras el flujo de incorporación ya inició (Paso 2 / Paso 3), permanece montado aunque ya exista escuela
+    expect(
+      shouldShowBarroOnboarding({
+        isDemo: false,
+        onboardingActive: true,
+        syncStatus: "synced",
+        schoolsCount: 1,
+        hasGroupRepo: true,
+      }),
+    ).toBe(true);
+
+    // 2. Renderizado real de AcentaApp en idle -> NO renderiza BarroOnboardingWizard
+    const idleController = new AcentaController(
+      new AcentaApi(session, async () => json({ detail: "not_found" }, 404)),
+    );
+    const idleHtml = renderToStaticMarkup(createElement(AcentaApp, { controller: idleController }));
+    expect(idleHtml).not.toContain("ob-wizard");
+    expect(idleHtml).not.toContain("Tu escuela y grupo");
+
+    // 3. Renderizado real de AcentaApp en error -> NO renderiza BarroOnboardingWizard, muestra aviso con Reintentar
+    const errorController = new AcentaController(
+      new AcentaApi(session, async () => json({ detail: "unavailable" }, 503)),
+    );
+    await errorController.schools.load();
+    expect(errorController.schools.snapshot().syncStatus).toBe("error");
+    const errorHtml = renderToStaticMarkup(createElement(AcentaApp, { controller: errorController }));
+    expect(errorHtml).not.toContain("ob-wizard");
+    expect(errorHtml).toContain("No pudimos cargar tus escuelas");
+    expect(errorHtml).toContain("Reintentar");
+
+    // 4. Renderizado real de AcentaApp en synced con 0 escuelas -> EXACTAMENTE UNA instancia de ob-wizard en home y en alumnos, y 0 en Chat
+    const { api } = mockOnboardingServer();
+    const syncedController = new AcentaController(api);
+    await syncedController.schools.load();
+    expect(syncedController.schools.snapshot().syncStatus).toBe("synced");
+
+    const homeHtml = renderToStaticMarkup(createElement(AcentaApp, { controller: syncedController }));
+    expect(homeHtml.match(/class="ob-wizard/g) ?? []).toHaveLength(1);
+
+    syncedController.navigate("alumnos");
+    const alumnosHtml = renderToStaticMarkup(createElement(AcentaApp, { controller: syncedController }));
+    expect(alumnosHtml.match(/class="ob-wizard/g) ?? []).toHaveLength(1);
+
+    // Chat por sí solo nunca monta BarroOnboardingWizard
+    const chatHtml = renderToStaticMarkup(
+      createElement(Chat, {
+        controller: syncedController,
+        onPlan: () => {},
+        onContext: () => {},
+      }),
+    );
+    expect(chatHtml).not.toContain("ob-wizard");
   });
 });

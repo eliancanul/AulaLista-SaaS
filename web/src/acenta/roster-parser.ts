@@ -17,9 +17,15 @@ export interface ParsedRosterResult {
   droppedExtraColumns: boolean;
 }
 
-const CURP_RE = /^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/i;
+const CURP_RE = /^[A-Z]{4}\d{6}(?:[HMX][A-Z]{5}[A-Z0-9]\d|[A-Z0-9]{8})$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^(?:\+?\d[\d\s\-()]{6,}\d)$/;
+const INLINE_CURP_RE =
+  /(?:\bcurp\s*[:.-]?\s*)?\b[A-Z]{4}\d{6}(?:[HMX][A-Z]{5}[A-Z0-9]\d|[A-Z0-9]{8})\b/gi;
+const INLINE_EMAIL_RE =
+  /(?:\b(?:correo(?:\s+electr[óo]nico)?|e-?mail)\s*[:.-]?\s*)?\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const INLINE_PHONE_CANDIDATE_RE =
+  /(?:\b(?:tel(?:[ée]fono)?|cel(?:ular)?|m[óo]vil|whatsapp)\s*[:.-]?\s*)?(?:\+\s*)?(?:\(\s*)?\d[\d\s().-]{5,}\d(?:\s*\))?(?![\p{L}\d])/giu;
 const PURE_NUMBER_RE = /^#?\d+(?:[.)\-:])?$/;
 const GRADE_OR_SEX_RE = /^(?:[1-6](?:\.?(?:o|º|°))?\s*[A-F]?|[MFH]|MUJER|HOMBRE|NIÑA|NIÑO|FEMENINO|MASCULINO)$/i;
 
@@ -39,6 +45,17 @@ function stripControlChars(value: string): string {
   return value.replace(/[\u0000-\u001F\u007F\uD800-\uDFFF]/g, " ");
 }
 
+function stripInlineSensitiveData(value: string): string {
+  let text = value.replace(INLINE_CURP_RE, " ").replace(INLINE_EMAIL_RE, " ");
+  text = text.replace(INLINE_PHONE_CANDIDATE_RE, (match) => {
+    const digits = match.match(/\d/g)?.length ?? 0;
+    return digits >= 7 ? " " : match;
+  });
+  // Clean empty brackets/parentheses left behind after stripping inline sensitive tokens.
+  text = text.replace(/\(\s*\)|\[\s*\]/g, " ");
+  return text;
+}
+
 function cleanNameToken(raw: string): string {
   let text = stripControlChars(raw).trim();
   // Strip outer quotes if left over.
@@ -51,7 +68,11 @@ function cleanNameToken(raw: string): string {
   // Strip leading list numbering / bullets: "1.", "02)", "3.-", "4 -", "#5", "•", "-", "*", "—".
   text = text
     .replace(/^(?:#?\d{1,3}\s*(?:[.)\-:]+|\.-)\s*)+/, "")
-    .replace(/^(?:[•●◦▪▸►\-–—*]+\s*)+/, "")
+    .replace(/^(?:[•●◦▪▸►\-–—*]+\s*)+/, "");
+  // Strip inline sensitive data (CURP, email, phone) that may appear on the same line (e.g. PDF copy-paste).
+  text = stripInlineSensitiveData(text)
+    .replace(/^[\s\-–—|,;:·]+/, "")
+    .replace(/[\s\-–—|,;:·]+$/, "")
     .replace(/\s+/g, " ")
     .trim();
   return text.slice(0, MAX_STUDENT_NAME_LENGTH).trim();

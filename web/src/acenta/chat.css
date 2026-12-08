@@ -1426,6 +1426,7 @@
   .chat-panel.conversation-panel.has-messages:not(.with-panel) .chat-history-area,
   .chat-panel.conversation-panel.is-archive:not(.with-panel) .chat-history-area {
     padding-bottom: 16px;
+    scroll-padding-bottom: 16px;
   }
 
   .chat-panel.conversation-panel.has-messages:not(.with-panel) .chat-compose-area,

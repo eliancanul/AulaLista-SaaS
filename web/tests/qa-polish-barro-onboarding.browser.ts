@@ -1,6 +1,57 @@
+import { createServer, type Server } from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+
+const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+  ".json": "application/json; charset=utf-8",
+};
+
+async function startProdStaticServer(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server: Server = createServer(async (req, res) => {
+    try {
+      const reqPath = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+      const rel = reqPath === "/" ? "index.html" : reqPath.replace(/^\/+/, "");
+      const filePath = path.resolve(DIST_DIR, rel);
+      if (!filePath.startsWith(DIST_DIR)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const data = await readFile(filePath);
+      const ext = path.extname(filePath);
+      res.writeHead(200, { "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream" });
+      res.end(data);
+    } catch {
+      try {
+        const index = await readFile(path.join(DIST_DIR, "index.html"));
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(index);
+      } catch {
+        res.writeHead(404).end("dist not built");
+      }
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Could not bind static server");
+  }
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
 
 async function mountApp(
   page: Page,
@@ -76,12 +127,12 @@ test("QA Ronda 1 (#2b, #4, #6, #7, #9): acceso frío limpio, sidebar real, 0x 40
 
   // QA #6 & #7: perfil real del sidebar + 0 llamadas 404 a active-conversation cuando chat IA está apagado
   const { activeConversationHits } = await mountApp(page, {
-    email: "elian.canul@escuela.mx",
+    email: "docente.sintetico@example.test",
     chatAvailable: false,
   });
   const accountBtn = page.getByRole("button", { name: "Menú de cuenta" });
-  await expect(accountBtn).toContainText("Elian Canul");
-  await expect(accountBtn).toContainText("EC");
+  await expect(accountBtn).toContainText("Docente Sintetico");
+  await expect(accountBtn).toContainText("DS");
   await expect(page.getByText("Docente Ejemplo")).toHaveCount(0);
 
   // QA #4: Ficha de grupo en Luna tiene espacio inferior suficiente para que el pie no quede tapado por el compositor
@@ -138,4 +189,114 @@ test("QA Ronda 1 (#2b, #4, #6, #7, #9): acceso frío limpio, sidebar real, 0x 40
 
   // QA #7 verificación final tras navegar por varias vistas
   expect(activeConversationHits).toEqual([]);
+});
+
+test("Bloqueante 3 · Una sola instancia del asistente Barro (sin duplicar escuelas al navegar) y aviso con Reintentar si falla /schools", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const prod = await startProdStaticServer();
+  try {
+    const identity = {
+      principal_id: session.actorId,
+      scope_id: session.scopeId,
+      recovery_context_id: crypto.randomUUID(),
+      csrf_token: "synthetic-onboarding-qa-csrf",
+      email: "docente.sintetico@example.test",
+    };
+    let failSchoolsLoad = true;
+    let schoolPosts = 0;
+
+    await page.route("**/auth/session", (route) => route.fulfill({ json: identity }));
+    await page.route("**/scopes/**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const method = req.method();
+      const rawBody = req.postData();
+      const body = rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : undefined;
+
+      if (url.pathname.endsWith("/chat-capability")) {
+        await route.fulfill({ status: 200, json: { available: false } });
+        return;
+      }
+      if (url.pathname.endsWith("/schools") && method === "GET") {
+        if (failSchoolsLoad) {
+          await route.fulfill({ status: 503, json: { detail: "unavailable" } });
+          return;
+        }
+        await route.fulfill({ status: 200, json: { items: [] } });
+        return;
+      }
+      if (url.pathname.endsWith("/groups") && method === "GET") {
+        await route.fulfill({ status: 200, json: { items: [] } });
+        return;
+      }
+      if (url.pathname.endsWith("/workspace-selection")) {
+        await route.fulfill({
+          status: 200,
+          json: { group_id: null, subject_id: null, agent_mode: "orchestrator", revision: 0 },
+        });
+        return;
+      }
+      if (url.pathname.endsWith("/schools") && method === "POST") {
+        schoolPosts += 1;
+        const id = req.headers()["idempotency-key"] ?? crypto.randomUUID();
+        await route.fulfill({
+          status: 201,
+          json: { id, name: String(body?.name ?? ""), shift: String(body?.shift ?? "Matutino"), color: "#964e3b", revision: 1 },
+        });
+        return;
+      }
+      if (url.pathname.endsWith("/groups") && method === "POST") {
+        const id = req.headers()["idempotency-key"] ?? crypto.randomUUID();
+        await route.fulfill({
+          status: 201,
+          json: {
+            id,
+            school_id: String(body?.school_id ?? ""),
+            grade: String(body?.grade ?? ""),
+            name: String(body?.name ?? ""),
+            revision: 1,
+            subjects: [],
+          },
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, json: { items: [] } });
+    });
+
+    await page.goto(prod.url);
+    // 1. Con error en /schools NO aparece el asistente; aparece el aviso con «Reintentar»
+    await expect(page.getByRole("alert")).toContainText("No pudimos cargar tus escuelas");
+    await expect(page.locator(".ob-wizard")).toHaveCount(0);
+
+    // 2. Al reintentar y responder 200 con 0 escuelas, aparece UNA sola instancia del asistente en Paso 1
+    failSchoolsLoad = false;
+    await page.getByRole("button", { name: "Reintentar" }).click();
+    await expect(page.locator(".ob-wizard")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Tu escuela y grupo" })).toBeVisible();
+    // El compositor general de Luna sigue disponible en reposo antes de iniciar Paso 1
+    await expect(page.getByLabel("Mensaje para Luna", { exact: true })).toBeVisible();
+
+    // 3. Completar Paso 1 en Luna -> avanza a Paso 2
+    await page.getByLabel("Nombre de la escuela").fill("Primaria Reforma");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await expect(page.getByRole("heading", { name: "Ciclo escolar y trimestres" })).toBeVisible();
+    expect(schoolPosts).toBe(1);
+
+    // 4. Navegar a Alumnos y Bitácora tras Paso 1 -> conserva Paso 2 y NUNCA abre otro Paso 1 vacío
+    const nav = page.getByRole("navigation", { name: "Secciones" });
+    await nav.getByRole("button", { name: "Alumnos", exact: true }).click();
+    await expect(page.locator(".ob-wizard")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Ciclo escolar y trimestres" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tu escuela y grupo" })).toHaveCount(0);
+
+    await nav.getByRole("button", { name: "Bitácora", exact: true }).click();
+    await expect(page.locator(".ob-wizard")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Ciclo escolar y trimestres" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tu escuela y grupo" })).toHaveCount(0);
+    expect(schoolPosts).toBe(1);
+  } finally {
+    await prod.close();
+  }
 });

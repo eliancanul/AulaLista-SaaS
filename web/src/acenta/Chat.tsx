@@ -6,7 +6,6 @@ import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
-import { BarroOnboardingWizard } from "./BarroOnboardingWizard";
 import { HomeSuggestions, LunaAvatar, TodayCards, buildTodayCards, greetingFor, homeDateLine } from "./ChatHome";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
@@ -242,10 +241,7 @@ export function Chat({
   controller,
   onPlan,
   onContext,
-  onOpenSchools,
-  onboardingActive = false,
-  onOnboardingStart,
-  onOnboardingComplete,
+  onboardingVisible = false,
   panel,
   panelView = null,
   groupRepo,
@@ -255,10 +251,7 @@ export function Chat({
   controller: AcentaController;
   onPlan: () => void;
   onContext: () => void;
-  onOpenSchools?: () => void;
-  onboardingActive?: boolean;
-  onOnboardingStart?: () => void;
-  onOnboardingComplete?: () => void;
+  onboardingVisible?: boolean;
   panel?: ReactNode;
   panelView?: PanelView | null;
   groupRepo?: GroupRepository;
@@ -268,7 +261,7 @@ export function Chat({
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
-  const schoolState = useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
+  useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
   const groupState = useSyncExternalStore(
     groupRepo ? groupRepo.subscribe : NOOP_SUBSCRIBE,
     groupRepo ? groupRepo.snapshot : EMPTY_GROUP_SNAPSHOT,
@@ -927,28 +920,9 @@ export function Chat({
         ? createPortal(<div className={`chat-bar${isHome ? " is-home" : ""}`}>{topbar}</div>, topbarSlot)
         : <header className="chat-topbar">{topbar}</header>}
 
-      {isHome && (
-        <div className={`chat-greeting-block${!IS_DEMO && (onboardingActive || (!hasGroup && !groupRepo && schoolState.syncStatus !== "loading")) ? " is-onboarding" : ""}`}>
-          {!IS_DEMO && (onboardingActive || (!hasGroup && !groupRepo && schoolState.syncStatus !== "loading")) ? (
-            <>
-              <h1 id="chat-title" className="chat-greeting-title">
-                Prepara tu grupo en un minuto.
-              </h1>
-              <BarroOnboardingWizard
-                compact
-                api={controller.api}
-                schools={controller.schools}
-                onStepStarted={onOnboardingStart}
-                onOpenSchools={onOpenSchools}
-                onComplete={() => onOnboardingComplete?.()}
-              />
-              {!hasGroup && emptyGroupNotice && (
-                <p className="barro-empty-group-reply" role="status">
-                  {emptyGroupNotice}
-                </p>
-              )}
-            </>
-          ) : groupRepo ? (
+      {isHome && !onboardingVisible && (
+        <div className="chat-greeting-block">
+          {groupRepo ? (
             <>
               <LunaAvatar size="lg" />
               <h1 id="chat-title" className="chat-greeting-title">
@@ -967,11 +941,21 @@ export function Chat({
               <h1 id="chat-title" className="chat-greeting-title">
                 ¿Qué preparamos hoy?
               </h1>
+              {!hasGroup && emptyGroupNotice && (
+                <p className="barro-empty-group-reply" role="status">
+                  {emptyGroupNotice}
+                </p>
+              )}
             </>
           )}
         </div>
       )}
 
+      {isHome && onboardingVisible && !hasGroup && emptyGroupNotice && (
+        <p className="barro-empty-group-reply" role="status">
+          {emptyGroupNotice}
+        </p>
+      )}
       {showAgentContextRevision && agentThread.channel && (
         <p className="chat-note chat-context-meta">
           Contexto de {activeSchool.shortName} · revisión {agentThread.channel.context_revision}.
@@ -1177,7 +1161,7 @@ export function Chat({
       )}
     </div>
     {panel}
-    {!archive && !onboardingActive && <div className="chat-compose-area">
+    {!archive && <div className="chat-compose-area">
       <div className="chat-composer-shell" ref={plusRef}>
         {IS_DEMO && groupRepo && (
           <input

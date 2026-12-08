@@ -554,12 +554,50 @@ body {
   display: none !important;
 }
 
+.barro-chat-host.is-onboarding-footer {
+  flex: 0 0 auto;
+  order: 2;
+}
+
+.barro-chat-host.is-onboarding-footer .chat-panel.conversation-panel {
+  min-height: 0;
+  height: auto;
+  flex: 0 0 auto;
+}
+
+.barro-chat-host.is-onboarding-footer .chat-history-area {
+  flex: 0 0 auto;
+  padding: 0;
+  min-height: 0;
+}
+
 .barro-view-host {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 8px 28px 28px;
+}
+
+.barro-view-host[hidden] {
+  display: none !important;
+}
+
+.barro-onboarding-host {
+  align-items: center;
+  padding-top: 20px;
+  order: 1;
+}
+
+.barro-onboarding-host .chat-greeting-title {
+  text-align: center;
+  margin: 0 0 8px;
+}
+
+.barro-section-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
 }
 
 /* Placeholder / shell card for upcoming Mi grupo views */
