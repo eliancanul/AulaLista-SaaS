@@ -34,9 +34,9 @@ it("shows borderless school context and contextual composer placeholder", () => 
     "Pide una planeación, actividad o material para 4.º A…",
   );
   expect(html).toContain('aria-label="Opciones del chat"');
-  expect(html).toContain("Consultar archivo anterior");
-  expect(html).toContain("Revisar contexto");
-  expect(html).toContain("Planear");
+  // Revisar contexto, Planear y Consultar archivo anterior viven en el menú «···», cerrado al montar.
+  expect(html).not.toContain("Consultar archivo anterior");
+  expect(html).not.toContain("Revisar contexto");
 
   c.schools.switchSchool("hidalgo");
   html = renderChat(c);

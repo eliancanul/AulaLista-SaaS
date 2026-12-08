@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 import zlib
 
@@ -27,13 +28,25 @@ BRAND_RE = re.compile(r"acenta|aulalista", re.IGNORECASE)
 
 
 def _extract_pdf_text_and_metadata(pdf_bytes: bytes) -> str:
-    """Extrae texto sin comprimir y flujos FlateDecode de un PDF para inspección de marca."""
+    """Extrae texto sin comprimir y flujos FlateDecode / ASCII85+FlateDecode de un PDF."""
     parts: list[str] = [pdf_bytes.decode("latin-1", errors="ignore")]
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, re.DOTALL):
-        raw_stream = match.group(1)
-        try:
-            parts.append(zlib.decompress(raw_stream).decode("latin-1", errors="ignore"))
-        except zlib.error:
+    for match in re.finditer(rb"stream\r?\n(.*?)endstream", pdf_bytes, re.DOTALL):
+        raw_stream = match.group(1).strip()
+        decoded: bytes | None = None
+        for candidate in (raw_stream,):
+            try:
+                decoded = zlib.decompress(base64.a85decode(candidate, adobe=True))
+                break
+            except Exception:
+                pass
+            try:
+                decoded = zlib.decompress(candidate)
+                break
+            except zlib.error:
+                pass
+        if decoded is not None:
+            parts.append(decoded.decode("latin-1", errors="ignore"))
+        else:
             parts.append(raw_stream.decode("latin-1", errors="ignore"))
     return "\n".join(parts)
 
@@ -307,3 +320,32 @@ def test_print_jobs_service_epson_emails_contain_no_brand() -> None:
     )
     assert not BRAND_RE.search(msg_fallback["Subject"])
     assert not BRAND_RE.search(msg_fallback.as_string())
+
+
+def test_legacy_saved_annex_footer_strips_brand() -> None:
+    """Anexos guardados previamente con «AulaLista · Acenta» en footer_note se imprimen sin marca."""
+    pdf = render_annex_pdf(
+        {
+            "title": "Anexo guardado previamente",
+            "subject": "Español",
+            "grade": "4° Primaria",
+            "instructions": "Responde las preguntas.",
+            "content": {
+                "subtitle": "Lectura breve",
+                "footer_note": "AulaLista · Acenta",
+                "sections": [
+                    {
+                        "heading": "Actividad",
+                        "prompt": "Lee y responde.",
+                        "items": [{"kind": "question", "text": "¿Qué entendiste?"}],
+                    }
+                ],
+            },
+        },
+        copies=1,
+    )
+    inspected = _extract_pdf_text_and_metadata(pdf)
+    assert not BRAND_RE.search(inspected), (
+        f"Marca residual en PDF de anexo guardado: {inspected}"
+    )
+    assert "Español" in inspected or "Espa" in inspected

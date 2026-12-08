@@ -130,9 +130,9 @@ export class MemoryGroupRepository implements GroupRepository {
   }
 
   completeAttendance(date: ISODate) {
+    if (this.state.attendanceTaken.includes(date)) return;
     this.write((s) => {
-      const taken = s.attendanceTaken ?? [];
-      if (!taken.includes(date)) s.attendanceTaken = [...taken, date];
+      s.attendanceTaken.push(date);
     });
   }
 
@@ -198,6 +198,8 @@ export class MemoryGroupRepository implements GroupRepository {
       s.attendance = s.attendance.filter((r) => !(r.studentId === studentId && r.date === date));
       if (status === "absent") s.attendance.push({ studentId, date, status: "absent", present: false });
       else if (status === "late") s.attendance.push({ studentId, date, status: "late", present: true });
+      // Con la lista abierta, «Asistió» se registra de forma explícita; con la lista cerrada basta no tener fila.
+      else if (!s.attendanceTaken.includes(date)) s.attendance.push({ studentId, date, status: "present", present: true });
     });
   }
 

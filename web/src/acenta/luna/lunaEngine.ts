@@ -25,6 +25,7 @@ import {
   computeFichaSnapshot,
   createInitialFichaPayload,
   createInitialRezagoPayload,
+  defaultRezagoPeriodLabel,
 } from "./documents";
 
 export const DEFAULT_PRINTER_PREFS: PrinterPrefs = {
@@ -620,6 +621,8 @@ export function runLunaCommand(
       const undoOperationId = !offline
         ? runCardBatch(() => {
             for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "absent");
+            // «Faltaron X»: el resto del grupo queda en «Asistió», así que la lista del día queda cerrada.
+            repo.completeAttendance(date);
           })
         : null;
       const disambiguations: DisambiguationChoice[] = resolved
@@ -920,10 +923,21 @@ export function runLunaCommand(
     return { turn: buildFichaGrupoTurn(before, moment, text) };
   }
 
-  // 13. Informe de rezago (#161): "informe de rezago" / "rezago de diciembre"
-  if (/\b(informe de rezago|rezago de|reporte de rezago)\b/.test(norm)) {
-    const monthMatch = norm.match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/);
-    const periodLabel = monthMatch ? monthMatch[1]! : "diciembre";
+  // 13. Informe de rezago (#161): "informe de rezago" / "rezago de noviembre" / "rezago del 1er trimestre"
+  if (/\b(informe de rezago|rezago de|rezago del|reporte de rezago)\b/.test(norm)) {
+    const monthMatch = norm.match(
+      /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/,
+    );
+    const trimesterMatch = norm.match(
+      /\b((?:primer|1\.?er|1o|1º|segundo|2\.?o|2\.?º|2o|2º|tercer|3\.?er|3o|3º)\s*trimestre)\b/,
+    );
+    const periodLabel = monthMatch
+      ? monthMatch[1]!
+      : trimesterMatch
+        ? trimesterMatch[1]!
+        : /\bciclo\b/.test(norm)
+          ? "ciclo"
+          : defaultRezagoPeriodLabel(before);
     return { turn: buildInformeRezagoTurn(before, periodLabel, text) };
   }
 
@@ -947,7 +961,7 @@ export function runLunaCommand(
           { label: "Calificar rúbrica", prompt: "Califica el periódico mural" },
           { label: "¿Quién lleva más faltas?", prompt: "¿Quién lleva más faltas?" },
           { label: "Arma la ficha de grupo", prompt: "Arma la ficha de grupo" },
-          { label: "Informe de rezago", prompt: "Informe de rezago de diciembre" },
+          { label: "Informe de rezago", prompt: "Informe de rezago" },
           { label: "Ajustar impresora", prompt: "2 copias, a las 7" },
         ],
       },
@@ -980,16 +994,17 @@ export function buildFichaGrupoTurn(
 /** Construye la tarjeta interactiva de Informe de rezago académico (#161). */
 export function buildInformeRezagoTurn(
   state: GroupState,
-  periodLabel = "diciembre",
+  periodLabel?: string,
   userText: string | null = null,
 ): LunaTurn {
   const payload = createInitialRezagoPayload(state, periodLabel);
+  const resolvedLabel = payload.periodLabel;
   return {
     id: nextTurnId(),
     createdAt: formatClock(),
     userText,
     mentions: [],
-    assistantText: `Armé el borrador del informe de rezago de ${periodLabel} con tus registros reales. Cada dato indica de dónde salió y lo que Luna no sabe queda en ocre para que lo completes antes de copiar o imprimir.`,
+    assistantText: `Armé el borrador del informe de rezago de ${resolvedLabel} con tus registros reales del periodo. Cada dato indica de dónde salió y lo que Luna no sabe queda en ocre para que lo completes antes de copiar o imprimir.`,
     status: "query",
     hasDirectControls: true,
     openTarget: { view: "entrega", label: "Abrir en Entrega del mes" },

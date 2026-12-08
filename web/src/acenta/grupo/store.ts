@@ -12,8 +12,8 @@ import type {
 
 export interface GroupState extends GroupData {
   today: ISODate;
-  /** Días con la lista de asistencia cerrada (spec 0018). */
-  attendanceTaken?: ISODate[];
+  /** Días con la lista de asistencia cerrada: quien no tiene fila asistió. En días abiertos, sin fila = sin marcar. */
+  attendanceTaken: ISODate[];
   savedComments: Record<string, string>;
   /** Campos manuales persistidos de Ficha de grupo por momento (`m1`|`m2`|`m3`). */
   fichaMoments?: Record<string, Record<string, unknown>>;
@@ -88,7 +88,8 @@ export interface GroupRepository {
   // bitácora
   setAttendanceStatus(studentId: string, date: ISODate, status: AttendanceStatus): void;
   setAbsent(studentId: string, date: ISODate, absent: boolean): void;
-  completeAttendance?(date: ISODate): void;
+  /** Cierra la lista del día: lo no marcado queda como «Asistió». Idempotente. */
+  completeAttendance(date: ISODate): void;
   bumpParticipation(studentId: string, date: ISODate, delta: 1 | -1): void;
   addBehaviorNote(studentId: string, date: ISODate, note: string): void;
   addAnnex(date: ISODate, annex: { title: string; subject?: string; driveUrl?: string; project?: string }): string;
@@ -112,4 +113,5 @@ export interface GroupRepository {
   saveComment(key: string, text: string): void;
   setFichaField?(moment: "m1" | "m2" | "m3", field: string, value: unknown): void;
   setRezagoField?(periodKey: string, field: string, value: unknown): void;
+  close?(): void;
 }

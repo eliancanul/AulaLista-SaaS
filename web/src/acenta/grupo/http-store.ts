@@ -1396,10 +1396,10 @@ export class HttpGroupRepository implements GroupRepository {
   }
 
   completeAttendance(date: ISODate): void {
+    if (this.state.attendanceTaken.includes(date)) return;
     this.mutate(
       (s) => {
-        const taken = s.attendanceTaken ?? [];
-        if (!taken.includes(date)) s.attendanceTaken = [...taken, date];
+        if (!s.attendanceTaken.includes(date)) s.attendanceTaken = [...s.attendanceTaken, date];
       },
       { type: "attendance.close", date },
       `attendance_closed:${date}`,

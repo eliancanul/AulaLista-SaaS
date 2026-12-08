@@ -76,8 +76,8 @@
 .luna-card {
   margin-top: 10px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card, 20px);
+  border: 1px solid var(--stroke);
+  border-radius: 22px;
   box-shadow: var(--sh-card);
   overflow: hidden;
   animation: luna-card-in var(--ac-dur-card, 240ms) var(--ac-ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
@@ -128,7 +128,7 @@
   align-items: center;
   gap: 11px;
   padding: 13px 15px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--stroke);
 }
 
 .luna-card-icon {
@@ -136,7 +136,7 @@
   height: 32px;
   border-radius: 10px;
   background: var(--sunken);
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   color: var(--clay);
   display: inline-grid;
   place-items: center;
@@ -194,8 +194,8 @@
 }
 
 .luna-badge.is-no {
-  background: var(--coral-bg);
-  color: var(--coral);
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .luna-badge.is-mute {
@@ -226,7 +226,7 @@
 }
 
 .luna-pill.is-ok { background: var(--sage-bg); color: var(--sage); }
-.luna-pill.is-no { background: var(--coral-bg); color: var(--coral); }
+.luna-pill.is-no { background: var(--danger-bg); color: var(--danger); }
 .luna-pill.is-wait { background: var(--ochre-bg); color: var(--ochre); }
 .luna-pill.is-mute { background: var(--sunken); color: var(--ink-3); }
 
@@ -247,7 +247,7 @@
   padding: 7px 10px;
   border-radius: 12px;
   background: var(--sunken);
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
 }
 
 .luna-row-num {
@@ -272,7 +272,7 @@
 
 .luna-seg {
   display: inline-flex;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--stroke-2);
   border-radius: 999px;
   overflow: hidden;
   background: var(--surface);
@@ -290,24 +290,24 @@
 }
 
 .luna-seg button + button {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--stroke);
 }
 
 .luna-seg button.is-on.is-present {
-  background: var(--sage-bg);
-  color: var(--sage);
+  background: var(--sage);
+  color: var(--on-solid);
   font-weight: 600;
 }
 
 .luna-seg button.is-on.is-absent {
-  background: var(--coral-bg);
-  color: var(--coral);
+  background: var(--danger);
+  color: var(--on-solid);
   font-weight: 600;
 }
 
 .luna-seg button.is-on.is-late {
-  background: var(--ochre-bg);
-  color: var(--ochre);
+  background: var(--ochre);
+  color: var(--on-solid);
   font-weight: 600;
 }
 
@@ -331,7 +331,7 @@
 
 .luna-signal.is-error {
   border-color: var(--ac-danger-border);
-  background: var(--coral-bg);
+  background: var(--danger-bg);
 }
 
 .luna-signal-dot {
@@ -343,7 +343,7 @@
 }
 
 .luna-signal.is-error .luna-signal-dot {
-  background: var(--coral);
+  background: var(--danger);
 }
 
 .luna-signal-text {
@@ -377,7 +377,7 @@
   flex-wrap: wrap;
   gap: 6px;
   padding-top: 6px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--stroke);
 }
 
 .luna-pending-banner {
@@ -387,9 +387,9 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 15px;
-  background: var(--coral-bg);
+  background: var(--danger-bg);
   border-bottom: 1px solid var(--ac-danger-border);
-  color: var(--coral);
+  color: var(--danger);
   font-size: 12.5px;
 }
 
@@ -426,7 +426,7 @@
 }
 
 .luna-tab {
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   background: var(--sunken);
   color: var(--ink-2);
   border-radius: 999px;
@@ -445,7 +445,7 @@
   padding: 12px;
   border-radius: 14px;
   background: var(--sunken);
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -483,7 +483,7 @@
   gap: 4px;
   padding: 9px 10px;
   border-radius: 12px;
-  border: 1.5px solid var(--line-2);
+  border: 1.5px solid var(--stroke-2);
   background: var(--surface);
   color: var(--ink);
   font: 500 12.5px var(--sans);
@@ -502,7 +502,7 @@
 .luna-level-btn.is-selected.tone-great { background: var(--sage-bg); border-color: var(--sage); color: var(--sage); }
 .luna-level-btn.is-selected.tone-good { background: var(--select); border-color: var(--clay); color: var(--clay); }
 .luna-level-btn.is-selected.tone-mid { background: var(--ochre-bg); border-color: var(--ochre); color: var(--ochre); }
-.luna-level-btn.is-selected.tone-low { background: var(--coral-bg); border-color: var(--coral); color: var(--coral); }
+.luna-level-btn.is-selected.tone-low { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
 
 /* ---------- query & settings & import ---------- */
 .luna-query-meta {
@@ -534,7 +534,7 @@
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--sunken);
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   font-size: 13.5px;
   color: var(--ink);
 }
@@ -564,7 +564,7 @@
   padding: 11px 13px;
   border-radius: 14px;
   background: var(--sunken);
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -626,7 +626,7 @@
   font: 12.5px var(--sans);
   padding: 4px 8px;
   border-radius: 8px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--stroke-2);
   background: var(--surface);
   color: var(--ink);
 }
@@ -638,7 +638,7 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 15px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--stroke);
   background: var(--sunken);
 }
 
@@ -672,7 +672,7 @@
   justify-content: center;
   gap: 6px;
   border-radius: 10px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--stroke-2);
   background: var(--surface);
   color: var(--ink);
   font: 500 13px var(--sans);
@@ -699,18 +699,18 @@
 .luna-btn.is-primary {
   background: var(--clay);
   border-color: var(--clay);
-  color: var(--clay-ink);
+  color: var(--on-solid);
 }
 
 .luna-btn.is-plain {
   background: var(--surface);
-  border-color: var(--line-2);
+  border-color: var(--stroke-2);
   color: var(--ink);
 }
 
 .luna-btn.is-ghost {
   background: transparent;
-  border-color: var(--line);
+  border-color: var(--stroke);
   color: var(--ink-2);
 }
 
@@ -720,8 +720,8 @@
 }
 
 .luna-btn.is-primary:hover:not(:disabled) {
-  background: var(--clay-hi);
-  color: var(--clay-ink);
+  background: var(--clay-hover);
+  color: var(--on-solid);
 }
 
 /* ---------- composer autocomplete & grouped + menu ---------- */
@@ -829,7 +829,7 @@
   width: 40px;
   height: 4px;
   border-radius: 999px;
-  background: var(--line-2);
+  background: var(--stroke-2);
   margin: 0 auto;
 }
 
@@ -857,7 +857,7 @@
   padding: 10px;
   border-radius: 14px;
   background: var(--sunken);
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
 }
 
 .luna-sheet-name {
@@ -898,6 +898,17 @@
   }
   .luna-mobile-review-btn {
     min-height: 44px;
+  }
+  /* Full names first; the segmented control drops below instead of truncating them. */
+  .luna-row {
+    flex-wrap: wrap;
+  }
+  .luna-row-name {
+    flex: 1 1 calc(100% - 40px);
+    white-space: normal;
+  }
+  .luna-row .luna-seg {
+    margin-left: auto;
   }
   .luna-levels-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

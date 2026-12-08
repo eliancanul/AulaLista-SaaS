@@ -228,7 +228,8 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
     const deliveryViewHtml = renderToStaticMarkup(
       createElement(GroupWorkspaceView, { view: "entrega", repo, memory, navigate: () => {} }),
     );
-    expect(deliveryViewHtml).toContain("4.º A · Para dirección y supervisión");
+    expect(deliveryViewHtml).toContain("4.º A · Se arma sola con lo que registraste");
+    expect(deliveryViewHtml).not.toContain("> · Se arma");
     expect(deliveryViewHtml).not.toContain("·  ·");
 
     const deliveryDocHtml = renderToStaticMarkup(

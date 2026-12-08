@@ -1,12 +1,27 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Dialog, UiIcon } from "../ui";
 import { formatGroupLabel, monthLabel, monthName, monthOf, monthlyDelivery, monthsIn, type MonthKey } from "./model";
 import { DeliverySectionView, SECTION_TITLES, printDelivery, type DeliveryInput, type DeliverySection } from "./DeliveryDocument";
-import { PageHead, SavedPill, useGroup, useKept } from "./shared";
+import { useGroup, useKept } from "./shared";
+import "./entrega.css";
 
 const STATUS_TEXT = { complete: "Completa", partial: "Incompleta", empty: "Vacía" } as const;
 
-export function DeliveryView() {
+/** Igual que en Bitácora: en celular el menú ocupa el lugar de la barra, así que los controles van en la vista. */
+function useNarrow(query = "(max-width: 640px)") {
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return narrow;
+}
+
+/** El selector de mes vive en la barra superior de Barro (`topbarSlot`); en celular o en el panel de Luna, arriba de la vista. */
+export function DeliveryView({ topbarSlot }: { topbarSlot?: HTMLElement | null }) {
   const { state, repo, readOnly } = useGroup();
   const months = monthsIn({ start: state.schoolYear.start, end: state.today });
   const [month, setMonth] = useKept<MonthKey>("entrega:month", months.at(-2) ?? monthOf(state.today));
@@ -14,6 +29,11 @@ export function DeliveryView() {
   const [attach, setAttach] = useState(false);
   const [printing, setPrinting] = useState(false);
   const monthId = useId();
+  const narrow = useNarrow();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const delivery = monthlyDelivery(state, month);
   const input: DeliveryInput = {
     delivery,
@@ -63,63 +83,61 @@ export function DeliveryView() {
       setPrinting(false);
     }
   };
+  const monthPicker = (
+    <div className="en-bar en-scope">
+      <div className="en-month">
+        <label className="en-sr" htmlFor={monthId}>
+          Mes de la entrega
+        </label>
+        <select id={monthId} value={month} onChange={(e) => setMonth(e.target.value)}>
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {monthLabel(m)}
+            </option>
+          ))}
+        </select>
+        <UiIcon name="chevron-down" size={16} />
+      </div>
+    </div>
+  );
+  const placed =
+    topbarSlot === undefined || narrow ? <div className="en-bar-inline">{monthPicker}</div> : topbarSlot ? createPortal(monthPicker, topbarSlot) : null;
   return (
-    <section className="gp-page" aria-label="Entrega del mes">
-      <PageHead
-        crumbs={["Entrega del mes"]}
-        title={`Entrega de ${monthName(month).toLowerCase()}`}
-        subtitle={[
-          formatGroupLabel(state.group),
-          "Para dirección y supervisión",
-          "Documento Carta con las 5 secciones, sin marcas externas",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        actions={
-          <>
-            <SavedPill />
-            <label className="gp-sr" htmlFor={monthId}>
-              Mes de la entrega
-            </label>
-            <select id={monthId} className="gp-select" value={month} onChange={(e) => setMonth(e.target.value)}>
-              {months.map((m) => (
-                <option key={m} value={m}>
-                  {monthLabel(m)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="gp-btn is-primary"
-              disabled={printing}
-              onClick={print}
-              title="Abre el diálogo de impresión en tamaño Carta; ahí también puedes «Guardar como PDF»"
-            >
-              <UiIcon name="printer" size={16} /> Imprimir o guardar PDF
-            </button>
-          </>
-        }
-      />
-      <div className="gp-cols is-delivery">
-        <div className="gp-col">
-          <ol className="gp-card gp-sections" aria-label="Secciones de la entrega">
+    <section className="en-page en-scope" aria-label="Entrega del mes">
+      {placed}
+      <div className="en-grid">
+        <div className="en-side">
+          <header className="en-head">
+            <h1 ref={heading} tabIndex={-1}>
+              Entrega de {monthName(month).toLowerCase()}
+            </h1>
+            <p>
+              {[formatGroupLabel(state.group), "Se arma sola con lo que registraste. Revisa y descarga."]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </header>
+          <ol className="en-card en-list" aria-label="Secciones de la entrega">
             {rows.map((r) => (
               <li key={r.id} className={r.id === preview ? "is-on" : ""}>
-                <span className={`gp-num is-${r.status}`} aria-hidden="true">
-                  {r.status === "complete" ? "✓" : r.status === "partial" ? "!" : "–"}
+                <span className={`en-mark is-${r.status}`} aria-hidden="true">
+                  <UiIcon name={r.status === "complete" ? "check" : r.status === "partial" ? "alert" : "minus"} size={14} />
                 </span>
-                <div className="gp-section-text">
-                  <h2>{SECTION_TITLES[r.id]}</h2>
-                  <p className="gp-muted">{r.detail}</p>
+                <div className="en-text">
+                  <div className="en-title">
+                    <h2>{SECTION_TITLES[r.id]}</h2>
+                    <span className={`en-tag is-${r.status}`}>{r.badge}</span>
+                  </div>
+                  <p>{r.detail}</p>
                   {r.id === "planning" && delivery.planning.length > 0 && (
-                    <ul className="gp-attachments">
+                    <ul className="en-attach">
                       {delivery.planning.map((p) => (
                         <li key={p.id}>
                           <a href={p.url} target="_blank" rel="noreferrer noopener">
                             {p.title} ↗
                           </a>
                           {!readOnly && (
-                            <button type="button" className="gp-x" aria-label={`Quitar ${p.title}`} onClick={() => repo.removeAttachment(p.id)}>
+                            <button type="button" className="en-x" aria-label={`Quitar ${p.title}`} onClick={() => repo.removeAttachment(p.id)}>
                               ×
                             </button>
                           )}
@@ -127,25 +145,37 @@ export function DeliveryView() {
                       ))}
                     </ul>
                   )}
-                </div>
-                <div className="gp-section-actions">
-                  <span className={`gp-tag is-${r.status === "complete" ? "sage" : r.status === "partial" ? "ochre" : "muted"}`}>{r.badge}</span>
                   {r.id === "planning" && !readOnly && (
-                    <button type="button" className="gp-btn" onClick={() => setAttach(true)}>
-                      + Adjuntar
-                    </button>
+                    <div>
+                      <button type="button" className="en-btn is-soft" onClick={() => setAttach(true)}>
+                        + Adjuntar
+                      </button>
+                    </div>
                   )}
-                  <button type="button" className="gp-btn" aria-pressed={r.id === preview} onClick={() => setPreview(r.id)}>
-                    Ver<span className="gp-sr"> {SECTION_TITLES[r.id]}</span>
+                </div>
+                <div className="en-actions">
+                  <button type="button" className="en-btn" aria-pressed={r.id === preview} onClick={() => setPreview(r.id)}>
+                    Ver<span className="en-sr"> {SECTION_TITLES[r.id]}</span>
                   </button>
                 </div>
               </li>
             ))}
           </ol>
-          <p className="gp-note">La impresión usa tamaño Carta sobre papel blanco, lista para entregar a dirección o supervisión.</p>
+          <div className="en-print">
+            <button
+              type="button"
+              className="en-print-btn"
+              disabled={printing}
+              onClick={print}
+              title="Abre el diálogo de impresión en tamaño Carta; ahí también puedes «Guardar como PDF»"
+            >
+              <UiIcon name="printer" size={18} /> Imprimir o guardar PDF
+            </button>
+            <p>Tamaño Carta · papel blanco, sin marcas externas</p>
+          </div>
         </div>
-        <aside className="gp-preview" aria-label="Vista previa">
-          <div className="gp-sheet">
+        <aside className="en-desk en-preview" aria-label="Vista previa">
+          <div className="en-paper light">
             <DeliverySectionView input={input} section={preview} />
           </div>
         </aside>

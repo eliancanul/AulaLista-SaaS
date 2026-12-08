@@ -192,6 +192,12 @@ function makeValidatingServer(initialDoc = makeDoc()) {
           changes.push({ entity: "attendance_mark", key: { student_id: row.student_id, date: row.date }, revision: nextRev, value: row });
           continue;
         }
+        if (type === "attendance.close") {
+          const d = String(step.date);
+          if (!working.attendance_taken.includes(d)) working.attendance_taken.push(d);
+          changes.push({ entity: "attendance_day_closed", key: { date: d }, revision: 1, value: { date: d } });
+          continue;
+        }
         if (type === "annex.add") {
           working.annexes.push({
             id: String(step.id),
@@ -353,14 +359,19 @@ describe("Luna sobre HttpGroupRepository (#190)", () => {
     const repo = new HttpGroupRepository(server.api, GROUP_ID, { today: () => "2026-12-03" });
     await repo.load();
 
-    // 1. Tarjeta de asistencia con 2 alumnos -> exactamente UNA operación con 2 pasos
+    // 1. Tarjeta de asistencia con 2 alumnos -> exactamente UNA operación atómica con 2 faltas + cierre del día (#172)
     const att = runLunaCommand("Hoy faltaron Mateo y Ximena", repo, DEFAULT_PRINTER_PREFS);
     await repo.flush();
     expect(att.turn.undoOperationId).toBeTruthy();
     expect(server.postedOps).toHaveLength(1);
     expect(server.postedOps[0]!.key).toBe(att.turn.undoOperationId);
-    expect(server.postedOps[0]!.steps).toHaveLength(2);
-    expect(server.postedOps[0]!.steps.map((s) => s.type)).toEqual(["attendance.set", "attendance.set"]);
+    expect(server.postedOps[0]!.steps).toHaveLength(3);
+    expect(server.postedOps[0]!.steps.map((s) => s.type)).toEqual([
+      "attendance.set",
+      "attendance.set",
+      "attendance.close",
+    ]);
+    expect(server.getDoc().attendance_taken).toContain("2026-12-03");
 
     // 2. Deshacer por operationId llama POST /operations/{id}/undo
     const undoOk = await repo.undo(att.turn.undoOperationId!);

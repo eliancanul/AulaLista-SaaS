@@ -30,10 +30,13 @@ async function mount(page: Page) {
       installed.add(node);
       const target = node.contentWindow!;
       if (host.holdDecode || host.rejectDecode) {
-        const imagePrototype = (target as Window & typeof globalThis).HTMLImageElement.prototype;
-        imagePrototype.decode = () => host.rejectDecode
-          ? Promise.reject(new Error("Image unavailable"))
+        const fontsReady = host.rejectDecode
+          ? Promise.reject(new Error("Fonts unavailable"))
           : new Promise<void>(resolve => { host.releaseDecode = resolve; });
+        Object.defineProperty(target.document, "fonts", {
+          configurable: true,
+          value: { ready: fontsReady },
+        });
       }
       target.print = () => {
         const doc = target.document;

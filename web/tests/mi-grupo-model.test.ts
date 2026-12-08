@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  attendanceMarkOf,
   attendanceStatusOf,
   attendanceTotals,
   canSaveUsaerBap,
   classDaysIn,
   fieldAverages,
+  absenceIndex,
   isClassDay,
+  lateIndex,
   monthRange,
   monthlyDelivery,
   periodOf,
@@ -150,5 +153,67 @@ describe("Mi grupo — modelo, ciclo escolar (#158) y pantallas (#159)", () => {
 
     const serialized = JSON.stringify(delivery);
     expect(serialized).not.toMatch(/acenta|aulalista/i);
+  });
+});
+
+describe("Asistencia: lista cerrada o abierta", () => {
+  it("los días anteriores a hoy vienen cerrados y hoy abierto, con sus faltas anotadas", () => {
+    const state = buildGroupState();
+    expect(state.attendanceTaken).not.toContain(TODAY);
+    expect(state.attendanceTaken).toContain("2026-12-02");
+    expect(state.attendanceTaken.every((d) => d < TODAY)).toBe(true);
+    const absent = state.students.filter((s) => attendanceMarkOf(state, s.id, TODAY) === "absent");
+    expect(absent).toHaveLength(3);
+    expect(attendanceMarkOf(state, "s01", TODAY)).toBe("pending");
+    expect(attendanceMarkOf(state, "s01", "2026-12-02")).toBe("present");
+  });
+
+  it("attendanceMarkOf distingue sin marcar, asistió explícito, falta y retardo", () => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    repo.setAttendanceStatus("s01", TODAY, "present");
+    repo.setAttendanceStatus("s02", TODAY, "late");
+    const state = repo.snapshot();
+    expect(attendanceMarkOf(state, "s01", TODAY)).toBe("present");
+    expect(attendanceMarkOf(state, "s02", TODAY)).toBe("late");
+    expect(attendanceMarkOf(state, "s03", TODAY)).toBe("absent");
+    expect(attendanceMarkOf(state, "s05", TODAY)).toBe("pending");
+  });
+
+  it("una fila «Asistió» explícita no cuenta como falta ni como retardo", () => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = repo.snapshot();
+    const range = { start: "2026-12-01", end: TODAY };
+    const totalsBefore = attendanceTotals(before.students, before.attendance, range, before.schoolYear);
+    repo.setAttendanceStatus("s01", TODAY, "present");
+    repo.setAttendanceStatus("s05", TODAY, "present");
+    const after = repo.snapshot();
+    expect(after.attendance.filter((r) => r.date === TODAY && r.status === "present")).toHaveLength(2);
+    expect(absenceIndex(after.attendance).has(`s01|${TODAY}`)).toBe(false);
+    expect(lateIndex(after.attendance).has(`s01|${TODAY}`)).toBe(false);
+    const totalsAfter = attendanceTotals(after.students, after.attendance, range, after.schoolYear);
+    expect(totalsAfter.group).toEqual(totalsBefore.group);
+    expect(monthlyDelivery(after, "2026-12").attendance.group).toEqual(monthlyDelivery(before, "2026-12").attendance.group);
+  });
+
+  it("completeAttendance cierra el día, es idempotente y deja lo no marcado como asistió", () => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    let calls = 0;
+    repo.subscribe(() => calls++);
+    repo.completeAttendance(TODAY);
+    repo.completeAttendance(TODAY);
+    const state = repo.snapshot();
+    expect(calls).toBe(1);
+    expect(state.attendanceTaken.filter((d) => d === TODAY)).toHaveLength(1);
+    expect(attendanceMarkOf(state, "s01", TODAY)).toBe("present");
+    expect(attendanceMarkOf(state, "s03", TODAY)).toBe("absent");
+  });
+
+  it("con la lista cerrada, corregir a «Asistió» quita la fila de excepción", () => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    repo.completeAttendance(TODAY);
+    repo.setAttendanceStatus("s03", TODAY, "present");
+    const state = repo.snapshot();
+    expect(state.attendance.some((r) => r.studentId === "s03" && r.date === TODAY)).toBe(false);
+    expect(attendanceMarkOf(state, "s03", TODAY)).toBe("present");
   });
 });

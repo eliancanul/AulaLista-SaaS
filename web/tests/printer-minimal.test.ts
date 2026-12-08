@@ -83,7 +83,7 @@ it("renders minimalist printer page without hero metric boxes and with clean hai
   // Clean header with school context and status dot
   expect(html).toContain("Benito Juárez · 4.º A");
   expect(html).toContain("Epson conectada");
-  expect(html).toContain("minimal-status-dot is-ready");
+  expect(html).toContain("ps-dot is-ready");
 
   // Legacy bloated hero & metric boxes are removed
   expect(html).not.toContain("printer-hero");
@@ -91,7 +91,7 @@ it("renders minimalist printer page without hero metric boxes and with clean hai
   expect(html).not.toContain("printer-metric-label");
 
   // Hairline queue rows & quiet actions
-  expect(html).toContain("minimal-queue-row");
+  expect(html).toContain("ps-row");
   expect(html).toContain("Fracciones equivalentes");
   expect(html).toContain("25 copias");
   expect(html).toContain("Hoja de prueba");
@@ -110,7 +110,7 @@ it("shows empty queue state and pending status dot when printer email is missing
   );
 
   expect(html).toContain("Falta correo Epson");
-  expect(html).toContain("minimal-status-dot is-pending");
+  expect(html).toContain("ps-dot is-pending");
   expect(html).toContain("Sin envíos todavía");
 });
 

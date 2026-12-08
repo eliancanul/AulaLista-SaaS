@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { UiIcon } from "../ui";
-import { captureDayAtOrBefore, formatLong, nextClassDay, previousClassDay, type ISODate } from "./model";
+import { captureDayAtOrBefore, type ISODate } from "./model";
 import type { GroupRepository } from "./store";
 
 export type GroupNavTarget = "bitacora" | "alumnos" | "evaluar" | "entrega" | "ciclo";
@@ -111,25 +110,6 @@ export function useCaptureDate() {
   const [kept, setKept] = useKept<ISODate>("bitacora:date", state.today);
   const date = captureDayAtOrBefore(kept, state.schoolYear) ?? state.today;
   return [date, setKept] as const;
-}
-
-export function DateNav({ date, onChange }: { date: ISODate; onChange: (date: ISODate) => void }) {
-  const { state } = useGroup();
-  const prev = previousClassDay(date, state.schoolYear);
-  const next = nextClassDay(date, state.schoolYear, state.today);
-  return (
-    <div className="gp-datenav" role="group" aria-label="Día de captura">
-      <button type="button" className="gp-icon-btn" aria-label="Día de clase anterior" disabled={!prev} onClick={() => prev && onChange(prev)}>
-        <UiIcon name="chevron-left" size={16} />
-      </button>
-      <span className="gp-datenav-label" aria-live="polite">
-        {date === state.today ? `Hoy · ${formatLong(date)}` : formatLong(date)}
-      </span>
-      <button type="button" className="gp-icon-btn" aria-label="Día de clase siguiente" disabled={!next} onClick={() => next && onChange(next)}>
-        <UiIcon name="chevron-right" size={16} />
-      </button>
-    </div>
-  );
 }
 
 export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {

@@ -159,7 +159,7 @@ async function edit(page: Page) {
   ).toBeVisible();
   await assertTypography(page);
 }
-test("access remains closed, current heading is 96px, no personal data is sent", async ({
+test("access remains closed, uses Barro typography, no personal data is sent", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -168,11 +168,14 @@ test("access remains closed, current heading is 96px, no personal data is sent",
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   await assertLoadedAssets(page);
-  expect(
-    await page
-      .getByRole("heading", { name: "Bienvenido" })
-      .evaluate((e) => getComputedStyle(e).fontSize),
-  ).toBe("96px");
+  const headingStyle = await page
+    .getByRole("heading", { name: "Bienvenido" })
+    .evaluate((e) => ({
+      fontSize: getComputedStyle(e).fontSize,
+      fontFamily: getComputedStyle(e).fontFamily,
+    }));
+  expect(headingStyle.fontSize).toBe("34px");
+  expect(headingStyle.fontFamily).toContain("Instrument Serif");
   await page.screenshot({ path: `${evidence}/access-1440.png` });
   await expect(page.getByRole("button", { name: "Continuar con correo" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeDisabled();

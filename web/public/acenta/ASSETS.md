@@ -41,9 +41,6 @@ Los iconos usados mantienen sus dimensiones intrínsecas de 24 o 20 px.
 - Logo completo: `acenta-logo-reconstruido-tinta.svg`, reconstrucción vectorial
   autorizada de Figma 37:267, no el master original de marca. No se declara exactitud
   respecto a un original no disponible.
-- Foto: `foto-aprobada-recorte.png`, recorte aprobado incluido en el paquete de
-  integración, 784×769. Su importación a Figma falló HTTP405; el uso en código es
-  una diferencia explícita frente al placeholder del diseño, no una foto inventada.
 - Google G: `google-g-oficial.svg`, bytes originales del paquete aprobado, raíz
   SVG válida 20×20. Incluye foreignObject con gradiente; el renderizador CairoSVG
   sólo muestra parte. **La verificación visual en Chromium está pendiente**.

@@ -61,6 +61,8 @@ describe("Luna simulada — reglas locales, desambiguación e importación (#151
 
     const r1 = runLunaCommand("Hoy faltaron Mateo y Ximena", repo, DEFAULT_PRINTER_PREFS);
     expect(r1.turn.status).toBe("saved");
+    // «Hoy faltaron…»: el resto queda presente, así que la lista del día queda cerrada.
+    expect(repo.snapshot().attendanceTaken).toContain(TODAY);
     expect(attendanceStatusOf(repo.snapshot().attendance, mateo.id, TODAY)).toBe("absent");
     expect(attendanceStatusOf(repo.snapshot().attendance, ximena.id, TODAY)).toBe("absent");
 

@@ -284,6 +284,8 @@ export function buildGroupState(overrides?: { school?: string; grade?: string; g
 
   return {
     today: TODAY,
+    // Todo día de clase anterior a hoy tiene la lista cerrada; la de hoy sigue abierta (con sus faltas y retardo ya anotados).
+    attendanceTaken: history.filter((d) => d < TODAY),
     schoolYear: structuredClone(defaultSchoolYear),
     group: {
       id: "grupo-4a",
