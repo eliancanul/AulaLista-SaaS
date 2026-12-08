@@ -69,12 +69,37 @@ export class EditorRecovery {
     this.generations = new GenerationRecovery(storage, clock);
   }
   get enabled() { return !!this.identity?.recovery_context_id; }
-  purge(uncertain = false) {
+  private hasStoredBackup(storage: BackupStore): boolean {
+    const inspectable = storage as BackupStore & Partial<Pick<Storage, "length" | "key">>;
+    if (typeof inspectable.length === "number" && typeof inspectable.key === "function") {
+      try {
+        for (let i = 0; i < inspectable.length; i++) {
+          const k = inspectable.key(i);
+          if (k === RECOVERY_KEY || k === GENERATION_RECOVERY_KEY) return true;
+        }
+        return false;
+      } catch {
+        return true;
+      }
+    }
+    // Minimal storage double without key enumeration: cannot prove absence without calling getItem.
+    return true;
+  }
+  purge(uncertain: boolean | "if-stored" = false) {
+    const hadLocal = this.candidate !== null || this.episode !== null;
     this.candidate = null;
     this.episode = null;
     this.blocked = false;
     this.writeFailed = false;
-    try { this.storage().removeItem(RECOVERY_KEY); this.warning = uncertain ? uncertainPurgeNotice : ""; return true; }
+    try {
+      const storage = this.storage();
+      const warnUncertain =
+        uncertain === true ||
+        (uncertain === "if-stored" && (hadLocal || this.hasStoredBackup(storage)));
+      storage.removeItem(RECOVERY_KEY);
+      this.warning = warnUncertain ? uncertainPurgeNotice : "";
+      return true;
+    }
     catch {
       // A tombstone stops application recovery, but does not prove physical erasure.
       try { this.storage().setItem(RECOVERY_KEY,tombstone); } catch { /* Observable residual below. */ }

@@ -44,7 +44,7 @@ import {
   resolveMenuMode,
   type MenuMode,
 } from "./BarroSidebar";
-import { OnboardingCard } from "./OnboardingCard";
+import { BarroOnboardingWizard } from "./BarroOnboardingWizard";
 import { SchoolsGroupsDialog } from "./SchoolsGroupsDialog";
 import {
   GroupRepoManager,
@@ -459,6 +459,7 @@ function Workspace({
   useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
   const [schoolMenuOpen, setSchoolMenuOpen] = useState(false);
   const [schoolModal, setSchoolModal] = useState<"school" | null>(null);
+  const [onboardingActive, setOnboardingActive] = useState(false);
   const schoolMenuRef = useRef<HTMLDivElement>(null);
   const [chatExit, setChatExit] = useState(false);
   const [derivedExit, setDerivedExit] = useState(false);
@@ -721,6 +722,8 @@ function Workspace({
           activeSchool={activeSchool}
           schools={schoolState.schools}
           hasScheduledPrint={schoolState.hasScheduledPrint}
+          teacherEmail={controller.api.session.email}
+          isDemo={IS_DEMO}
           onNavigate={(target) => controller.navigate(target)}
           onSwitchSchool={(schoolId) => {
             controller.schools.switchSchool(schoolId);
@@ -996,6 +999,12 @@ function Workspace({
               onContext={() => openPanel("chat-context")}
               onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
               onOpenSchools={() => setSchoolModal("school")}
+              onboardingActive={onboardingActive}
+              onOnboardingStart={() => setOnboardingActive(true)}
+              onOnboardingComplete={() => {
+                setOnboardingActive(false);
+                groupRepoManager.reload();
+              }}
               panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
                 {panelView === "resources" ? <ResourceLibrary controller={controller} onEditor={() => setShowEditor(true)} /> :
                   panelView === "chat-context" ? <ChatContextEditor controller={controller} /> :
@@ -1042,7 +1051,20 @@ function Workspace({
           </div>
         )}
         {conversational ? null : s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo" ? (
-          groupRepo ? (
+          !IS_DEMO && (onboardingActive || (!groupRepo && schoolState.schools.length === 0 && schoolState.syncStatus !== "loading")) ? (
+            <div className="barro-view-host">
+              <BarroOnboardingWizard
+                api={controller.api}
+                schools={controller.schools}
+                onStepStarted={() => setOnboardingActive(true)}
+                onOpenSchools={() => setSchoolModal("school")}
+                onComplete={() => {
+                  setOnboardingActive(false);
+                  groupRepoManager.reload();
+                }}
+              />
+            </div>
+          ) : groupRepo ? (
             <GroupWorkspaceView
               view={s.view}
               repo={groupRepo}
@@ -1059,11 +1081,10 @@ function Workspace({
             </div>
           ) : (
             <div className="barro-view-host">
-              <OnboardingCard
-                hasGroup={schoolState.schools.length > 0}
-                onOpenSchools={() => setSchoolModal("school")}
-                onNavigate={(v) => controller.navigate(v)}
-              />
+              <section className="barro-section-card">
+                <h1>Mi grupo</h1>
+                <p role="status">Cargando tu grupo…</p>
+              </section>
             </div>
           )
         ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : <GuidedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} />) : s.view === "example" ? (
@@ -1464,6 +1485,10 @@ function Workspace({
           store={controller.schools}
           schools={schoolState.schools}
           activeSchoolId={schoolState.activeSchoolId}
+          onCreated={() => {
+            setOnboardingActive(false);
+            groupRepoManager.reload();
+          }}
           onClose={() => setSchoolModal(null)}
         />
       )}

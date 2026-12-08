@@ -10,6 +10,7 @@
   display: flex;
   flex-direction: column;
   padding: 0 clamp(14px, 3vw, 28px);
+  scroll-padding-bottom: 168px;
 }
 
 .barro-chat-host {
@@ -78,6 +79,13 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+
+/* Espacio inferior amplio cuando el compositor de vidrio está acoplado abajo,
+   para que ninguna tarjeta (Ficha, Rezago, Asistencia) quede tapada al final del scroll. */
+.chat-panel.conversation-panel.has-messages:not(.with-panel) .chat-history-area,
+.chat-panel.conversation-panel.is-archive:not(.with-panel) .chat-history-area {
+  padding-bottom: 168px;
 }
 
 .chat-compose-area {
@@ -211,6 +219,12 @@
   margin: 0 auto 30px;
   max-width: 620px;
   padding: 0 8px;
+}
+
+.chat-greeting-block.is-onboarding {
+  width: 100%;
+  max-width: 720px;
+  padding: 0;
 }
 
 .chat-panel.conversation-panel.with-panel .chat-greeting-block {
@@ -1409,6 +1423,11 @@
 }
 
 @media (max-height: 450px) {
+  .chat-panel.conversation-panel.has-messages:not(.with-panel) .chat-history-area,
+  .chat-panel.conversation-panel.is-archive:not(.with-panel) .chat-history-area {
+    padding-bottom: 16px;
+  }
+
   .chat-panel.conversation-panel.has-messages:not(.with-panel) .chat-compose-area,
   .chat-panel.conversation-panel.is-archive:not(.with-panel) .chat-compose-area {
     position: static;

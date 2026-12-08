@@ -6,7 +6,7 @@ import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
-import { OnboardingCard } from "./OnboardingCard";
+import { BarroOnboardingWizard } from "./BarroOnboardingWizard";
 import { HomeSuggestions, LunaAvatar, TodayCards, buildTodayCards, greetingFor, homeDateLine } from "./ChatHome";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
@@ -243,6 +243,9 @@ export function Chat({
   onPlan,
   onContext,
   onOpenSchools,
+  onboardingActive = false,
+  onOnboardingStart,
+  onOnboardingComplete,
   panel,
   panelView = null,
   groupRepo,
@@ -253,6 +256,9 @@ export function Chat({
   onPlan: () => void;
   onContext: () => void;
   onOpenSchools?: () => void;
+  onboardingActive?: boolean;
+  onOnboardingStart?: () => void;
+  onOnboardingComplete?: () => void;
   panel?: ReactNode;
   panelView?: PanelView | null;
   groupRepo?: GroupRepository;
@@ -262,7 +268,7 @@ export function Chat({
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
-  useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
+  const schoolState = useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
   const groupState = useSyncExternalStore(
     groupRepo ? groupRepo.subscribe : NOOP_SUBSCRIBE,
     groupRepo ? groupRepo.snapshot : EMPTY_GROUP_SNAPSHOT,
@@ -336,9 +342,12 @@ export function Chat({
   }, [autocomplete?.word]);
 
   useEffect(() => {
-    void controller.chat.loadAvailability();
+    void controller.chat.loadAvailability().then((available) => {
+      if (available && !controller.chat.snapshot().activeId) {
+        void controller.chat.openActive();
+      }
+    });
     void controller.agentChat.loadAvailability();
-    if (!state.activeId) void controller.chat.openActive();
   }, [controller]);
 
   useEffect(() => {
@@ -919,8 +928,27 @@ export function Chat({
         : <header className="chat-topbar">{topbar}</header>}
 
       {isHome && (
-        <div className="chat-greeting-block">
-          {groupRepo ? (
+        <div className={`chat-greeting-block${!IS_DEMO && (onboardingActive || (!hasGroup && !groupRepo && schoolState.syncStatus !== "loading")) ? " is-onboarding" : ""}`}>
+          {!IS_DEMO && (onboardingActive || (!hasGroup && !groupRepo && schoolState.syncStatus !== "loading")) ? (
+            <>
+              <h1 id="chat-title" className="chat-greeting-title">
+                Prepara tu grupo en un minuto.
+              </h1>
+              <BarroOnboardingWizard
+                compact
+                api={controller.api}
+                schools={controller.schools}
+                onStepStarted={onOnboardingStart}
+                onOpenSchools={onOpenSchools}
+                onComplete={() => onOnboardingComplete?.()}
+              />
+              {!hasGroup && emptyGroupNotice && (
+                <p className="barro-empty-group-reply" role="status">
+                  {emptyGroupNotice}
+                </p>
+              )}
+            </>
+          ) : groupRepo ? (
             <>
               <LunaAvatar size="lg" />
               <h1 id="chat-title" className="chat-greeting-title">
@@ -939,19 +967,6 @@ export function Chat({
               <h1 id="chat-title" className="chat-greeting-title">
                 ¿Qué preparamos hoy?
               </h1>
-              {!hasGroup && !IS_DEMO && (
-                <OnboardingCard
-                  compact
-                  hasGroup={false}
-                  onOpenSchools={() => onOpenSchools?.()}
-                  onNavigate={(v) => controller.navigate(v)}
-                />
-              )}
-              {!hasGroup && !IS_DEMO && emptyGroupNotice && (
-                <p className="barro-empty-group-reply" role="status">
-                  {emptyGroupNotice}
-                </p>
-              )}
             </>
           )}
         </div>
@@ -1149,8 +1164,8 @@ export function Chat({
           ))}
         </div>
       )}
-      {!useAgentChat && !state.activeLoaded && !busy && !archive && (
-        <button type="button" className="chat-ghost-btn" onClick={() => void controller.chat.openActive()}>
+      {!useAgentChat && state.availability === "available" && !state.activeLoaded && !busy && !archive && (
+        <button type="button" className="chat-ghost-btn" onClick={() => void controller.chat.openActive(true)}>
           Recuperar chat activo
         </button>
       )}
@@ -1162,7 +1177,7 @@ export function Chat({
       )}
     </div>
     {panel}
-    {!archive && <div className="chat-compose-area">
+    {!archive && !onboardingActive && <div className="chat-compose-area">
       <div className="chat-composer-shell" ref={plusRef}>
         {IS_DEMO && groupRepo && (
           <input

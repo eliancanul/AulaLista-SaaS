@@ -84,8 +84,10 @@
 .gp-root .gp-table .gp-c { text-align: center; font-variant-numeric: tabular-nums; }
 .gp-root .gp-wrap { white-space: normal; }
 .gp-root .gp-student-row-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.gp-root .gp-student-mobile-num { display: none; }
 .gp-root .gp-student-row-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
 .gp-root .gp-row-actions { display: inline-flex; gap: 10px; align-items: center; justify-content: center; white-space: nowrap; }
+.gp-root .gp-link.is-danger { color: var(--danger); }
 
 .gp-root .gp-kv { margin: 0; }
 .gp-root .gp-kv > div {
@@ -335,4 +337,111 @@
   .gp-root .gp-fields { grid-template-columns: 1fr; }
   .gp-root .gp-cal-day { min-height: 48px; padding: 4px; font-size: 12px; }
   .gp-root .gp-cal-day small { display: none; }
+
+  /* Alumnos en móvil (<=640px, incluye 390×844): tarjetas apiladas sin recorte ni desborde horizontal */
+  .gp-root .gp-card.gp-students-card {
+    overflow: hidden;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .gp-root .gp-students-table {
+    display: block;
+    width: 100%;
+  }
+  .gp-root .gp-students-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .gp-root .gp-students-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .gp-root .gp-students-table tbody tr.gp-student-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 8px;
+    padding: 13px 14px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--sh-sm);
+  }
+  .gp-root .gp-students-table tbody td {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+    min-width: 0;
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-num {
+    display: none;
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-name {
+    grid-column: 1 / -1;
+  }
+  .gp-root .gp-student-mobile-num {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    margin-right: 4px;
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-metric {
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: var(--sunken);
+    border: 1px solid var(--line);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-metric::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-3);
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    white-space: normal;
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-actions .gp-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: var(--sunken);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .gp-root .gp-students-table tbody td.gp-student-cell-actions .gp-link.is-danger {
+    border-color: var(--ac-danger-border);
+    background: var(--coral-bg);
+    color: var(--coral);
+  }
 }

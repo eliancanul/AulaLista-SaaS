@@ -53,10 +53,11 @@ export function StudentsView() {
       s.sisat?.escritura === "requiere_apoyo" ||
       s.sisat?.calculo === "requiere_apoyo";
     return (
-      <tr key={s.id}>
-        <td className="gp-n">{s.listNumber}</td>
-        <td>
+      <tr key={s.id} className="gp-student-row">
+        <td className="gp-n gp-student-cell-num" data-label="#">{s.listNumber}</td>
+        <td className="gp-student-cell-name">
           <div className="gp-student-row-name">
+            <span className="gp-student-mobile-num" aria-hidden="true">#{s.listNumber}</span>
             <span>{s.name}</span>
             {s.sex && <span className="gp-tag is-muted">{s.sex === "F" ? "M" : "H"}</span>}
             {s.repeater && <span className="gp-tag is-ochre">Repetidor</span>}
@@ -75,12 +76,12 @@ export function StudentsView() {
             </div>
           )}
         </td>
-        <td className="gp-c">{pct(a.rate)}</td>
-        <td className="gp-c">
+        <td className="gp-c gp-student-cell-metric" data-label="Asistencia">{pct(a.rate)}</td>
+        <td className="gp-c gp-student-cell-metric" data-label="Anexos">
           {x.done} / {x.done + x.notDone}
         </td>
-        <td className="gp-c">{behavior(s.id) || "—"}</td>
-        <td className="gp-c gp-row-actions">
+        <td className="gp-c gp-student-cell-metric" data-label="Conducta">{behavior(s.id) || "—"}</td>
+        <td className="gp-c gp-row-actions gp-student-cell-actions">
           <button
             type="button"
             className="gp-link"
@@ -161,8 +162,8 @@ export function StudentsView() {
 
       <div className="gp-cols">
         <div className="gp-col">
-          <div className="gp-card gp-scroll">
-            <table className="gp-table">
+          <div className="gp-card gp-scroll gp-students-card">
+            <table className="gp-table gp-students-table">
               <caption className="gp-sr">Alumnos activos</caption>
               {head}
               <tbody>{active.map((s) => row(s, true))}</tbody>
@@ -171,8 +172,8 @@ export function StudentsView() {
           {withdrawn.length > 0 && (
             <>
               <h2 className="gp-kicker">Dados de baja · conservan su historial</h2>
-              <div className="gp-card gp-scroll">
-                <table className="gp-table">
+              <div className="gp-card gp-scroll gp-students-card">
+                <table className="gp-table gp-students-table">
                   <caption className="gp-sr">Alumnos dados de baja</caption>
                   {head}
                   <tbody>{withdrawn.map((s) => row(s, false))}</tbody>
