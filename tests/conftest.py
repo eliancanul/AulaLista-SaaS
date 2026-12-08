@@ -17,13 +17,13 @@ DISPOSABLE_MARKER = "AulaLista disposable integration tests"
 # contrato lo prevé. El historial es sólo INSERT; borrar grupos, alumnos o el
 # ámbito pasa por las funciones SECURITY DEFINER. Copia en docs/development.md.
 MI_GRUPO_RUNTIME_GRANTS = """
-    GRANT SELECT, INSERT ON group_school_year, group_period, student,
-        participation, behavior_note, group_annex, custom_content, instrument,
-        student_period_comment, ficha_moment, rezago_report,
+    GRANT SELECT, INSERT ON group_school_year, student,
         group_operation, group_change, maintenance_run TO aulalista_runtime;
-    GRANT SELECT, INSERT, DELETE ON group_non_class_day, student_sensitive,
-        attendance_mark, attendance_day_closed, annex_mark, instrument_item,
-        grade, planning_attachment TO aulalista_runtime;
+    GRANT SELECT, INSERT, DELETE ON group_period, group_non_class_day,
+        student_sensitive, attendance_mark, attendance_day_closed, participation,
+        behavior_note, group_annex, annex_mark, custom_content, instrument,
+        instrument_item, grade, planning_attachment, student_period_comment,
+        ficha_moment, rezago_report TO aulalista_runtime;
     GRANT UPDATE (start_on, end_on, status, archived_at, revision)
         ON group_school_year TO aulalista_runtime;
     GRANT UPDATE (start_on, end_on, revision) ON group_period TO aulalista_runtime;
@@ -176,8 +176,14 @@ def runtime_database(migrated_database, actors, monkeypatch):
             GRANT UPDATE (current_revision) ON analytic_section TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE, DELETE ON annex TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON teacher_print_settings TO aulalista_runtime;
-            GRANT SELECT, INSERT, UPDATE ON teacher_school_spaces TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON agent_chat_channel, agent_chat_turn TO aulalista_runtime;
+            GRANT SELECT, INSERT, DELETE ON school, class_group, group_subject TO aulalista_runtime;
+            GRANT UPDATE (name, shift, color, revision) ON school TO aulalista_runtime;
+            GRANT UPDATE (school_id, grade, name, revision) ON class_group TO aulalista_runtime;
+            GRANT UPDATE (name, active_topic, revision) ON group_subject TO aulalista_runtime;
+            GRANT SELECT, INSERT ON workspace_selection TO aulalista_runtime;
+            GRANT UPDATE (active_group_id, active_subject_id, agent_mode, revision)
+                ON workspace_selection TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE, DELETE ON print_job TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON principal_account_preferences, account_link_challenge TO aulalista_runtime;
             GRANT SELECT, INSERT, UPDATE ON support_ticket TO aulalista_runtime;

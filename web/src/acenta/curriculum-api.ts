@@ -22,7 +22,8 @@ export interface CurriculumCatalog {
 export interface CurricularProfile {
   id: string;
   scope_id: string;
-  school_id: string;
+  group_id: string;
+  /** UUID de la materia o `__school__` para todo el grupo. */
   subject_id: string;
   grade: string;
   phase: string;

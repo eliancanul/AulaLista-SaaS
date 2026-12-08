@@ -2,6 +2,8 @@
 
 Expande sin contraer: `teacher_school_spaces` y las columnas de texto de
 `agent_chat_channel` y `curricular_profile` se conservan intactas hasta 0022.
+`agent_chat_turn.delegated_subject_id` pasa al UUID de la materia y el downgrade
+lo restaura desde el mapa.
 Todo corre en la transacción de Alembic; cualquier verificación fallida aborta
 sin dejar cambios.
 """
@@ -499,6 +501,20 @@ def _migrate_data(bind: sa.Connection) -> None:
         {"school_level": SCHOOL_LEVEL},
     )
 
+    # Los turnos del orquestador guardan la materia delegada con su ID de texto;
+    # pasa al UUID de la materia del mismo grupo para que la interfaz la reconozca.
+    # Un ID sin correspondencia se conserva tal cual (sin pérdida).
+    bind.execute(
+        sa.text("""
+        UPDATE agent_chat_turn t
+        SET delegated_subject_id = m.subject_id::text
+        FROM agent_chat_channel c, school_space_migration_map m
+        WHERE t.channel_id = c.id AND m.scope_id = c.scope_id
+          AND m.old_school_id = c.school_id
+          AND m.old_subject_id = t.delegated_subject_id
+    """)
+    )
+
     _verify_and_rekey(bind)
 
 
@@ -581,6 +597,16 @@ def downgrade() -> None:
         FROM school_space_migration_map m
         WHERE m.scope_id = c.scope_id AND m.group_id = c.group_id
           AND m.subject_id IS NOT DISTINCT FROM c.group_subject_id
+    """)
+    )
+    bind.execute(
+        sa.text("""
+        UPDATE agent_chat_turn t
+        SET delegated_subject_id = m.old_subject_id
+        FROM agent_chat_channel c, school_space_migration_map m
+        WHERE t.channel_id = c.id AND m.scope_id = c.scope_id
+          AND m.group_id = c.group_id
+          AND m.subject_id::text = t.delegated_subject_id
     """)
     )
     for table in ("curricular_profile", "agent_chat_channel"):

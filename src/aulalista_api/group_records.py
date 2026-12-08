@@ -483,9 +483,9 @@ class GroupChange(Base):
     group_id: Mapped[UUID]
     student_id: Mapped[UUID | None]
     entity: Mapped[str] = mapped_column(String(40))
-    key: Mapped[Any] = mapped_column(JSONB)
-    before: Mapped[Any | None] = mapped_column(JSONB)
-    after: Mapped[Any | None] = mapped_column(JSONB)
+    key: Mapped[Any] = mapped_column(JSONB(none_as_null=True))
+    before: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    after: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class MaintenanceRun(Base):
@@ -499,4 +499,4 @@ class MaintenanceRun(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    result: Mapped[Any | None] = mapped_column(JSONB)
+    result: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))

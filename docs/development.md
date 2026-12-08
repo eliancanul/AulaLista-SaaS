@@ -89,6 +89,15 @@ GRANT UPDATE (state, finished_at, counted_input_tokens, generation_requests,
     ON planning_generation_attempt TO aulalista_runtime;
 GRANT SELECT, INSERT ON analytic_section, analytic_section_revision TO aulalista_runtime;
 GRANT UPDATE (current_revision) ON analytic_section TO aulalista_runtime;
+-- Escuelas, grupos y materias (0020, spec 0018). `teacher_school_spaces` y
+-- `school_space_migration_map` no reciben permisos: runtime ya no los usa.
+GRANT SELECT, INSERT, DELETE ON school, class_group, group_subject TO aulalista_runtime;
+GRANT UPDATE (name, shift, color, revision) ON school TO aulalista_runtime;
+GRANT UPDATE (school_id, grade, name, revision) ON class_group TO aulalista_runtime;
+GRANT UPDATE (name, active_topic, revision) ON group_subject TO aulalista_runtime;
+GRANT SELECT, INSERT ON workspace_selection TO aulalista_runtime;
+GRANT UPDATE (active_group_id, active_subject_id, agent_mode, revision)
+    ON workspace_selection TO aulalista_runtime;
 SQL
 export AULALISTA_DATABASE_URL='postgresql+psycopg://aulalista_runtime@127.0.0.1:55432/aulalista_test'
 uv run --locked --no-editable uvicorn aulalista_api.app:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
@@ -113,13 +122,13 @@ grupo, un alumno o todo el ámbito pasa por `purge_group`, `purge_student` y
 la extensión confiable `btree_gist`, que la migración crea.
 
 ```sql
-GRANT SELECT, INSERT ON group_school_year, group_period, student,
-    participation, behavior_note, group_annex, custom_content, instrument,
-    student_period_comment, ficha_moment, rezago_report,
+GRANT SELECT, INSERT ON group_school_year, student,
     group_operation, group_change, maintenance_run TO aulalista_runtime;
-GRANT SELECT, INSERT, DELETE ON group_non_class_day, student_sensitive,
-    attendance_mark, attendance_day_closed, annex_mark, instrument_item,
-    grade, planning_attachment TO aulalista_runtime;
+GRANT SELECT, INSERT, DELETE ON group_period, group_non_class_day,
+    student_sensitive, attendance_mark, attendance_day_closed, participation,
+    behavior_note, group_annex, annex_mark, custom_content, instrument,
+    instrument_item, grade, planning_attachment, student_period_comment,
+    ficha_moment, rezago_report TO aulalista_runtime;
 GRANT UPDATE (start_on, end_on, status, archived_at, revision)
     ON group_school_year TO aulalista_runtime;
 GRANT UPDATE (start_on, end_on, revision) ON group_period TO aulalista_runtime;

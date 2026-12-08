@@ -135,6 +135,11 @@ export function BarroSidebar({
   onCloseMobile: () => void;
 }) {
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  // Una cuenta sin grupos no muestra un grupo inventado: invita a crear el primero.
+  const hasGroup = schools.length > 0;
+  const pillLabel = hasGroup
+    ? `${activeSchool.grade} · ${activeSchool.shortName}`
+    : "Agrega tu escuela y grupo";
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const groupWrapRef = useRef<HTMLDivElement>(null);
   const accountWrapRef = useRef<HTMLDivElement>(null);
@@ -217,20 +222,22 @@ export function BarroSidebar({
           className="barro-group-pill"
           aria-haspopup="listbox"
           aria-expanded={groupMenuOpen}
-          aria-label={`Cambiar grupo activo: ${activeSchool.shortName} · ${activeSchool.grade}`}
-          title={`${activeSchool.shortName} · ${activeSchool.grade}`}
+          aria-label={
+            hasGroup
+              ? `Cambiar grupo activo: ${activeSchool.shortName} · ${activeSchool.grade}`
+              : "Escuelas y grupos: agrega tu escuela y grupo"
+          }
+          title={pillLabel}
           onClick={() => {
             setAccountMenuOpen(false);
             setGroupMenuOpen((v) => !v);
           }}
         >
           {mode === "riel" ? (
-            <span>{activeSchool.grade}</span>
+            <span>{hasGroup ? activeSchool.grade : "+"}</span>
           ) : (
             <>
-              <span className="barro-group-pill-text">
-                {activeSchool.grade} · {activeSchool.shortName}
-              </span>
+              <span className="barro-group-pill-text">{pillLabel}</span>
               <UiIcon name="chevron-down" size={14} />
             </>
           )}
@@ -335,7 +342,7 @@ export function BarroSidebar({
             <>
               <span className="barro-account-meta">
                 <strong>{teacherName}</strong>
-                <small>{activeSchool.grade}</small>
+                {hasGroup && <small>{activeSchool.grade}</small>}
               </span>
               <UiIcon name="more-horizontal" size={16} />
             </>
@@ -354,9 +361,11 @@ export function BarroSidebar({
               </span>
               <div>
                 <strong>{teacherName}</strong>
-                <small>
-                  {activeSchool.shortName} · {activeSchool.grade}
-                </small>
+                {hasGroup && (
+                  <small>
+                    {activeSchool.shortName} · {activeSchool.grade}
+                  </small>
+                )}
               </div>
             </div>
 
