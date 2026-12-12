@@ -101,6 +101,11 @@ jobs:
         working-directory: .
         # Only provider/email delivery are synthetic; no real provider credentials.
         run: uv run --locked --no-editable pytest tests/chat_browser_integration.py
+      - name: Mi grupo reload and offline through real browser, auth, HTTP and PostgreSQL
+        if: ${{ !cancelled() && steps.web_dependencies.outcome == 'success' && steps.api_setup.outcome == 'success' && steps.web_build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        working-directory: .
+        # Production bundle (web/dist without VITE_ACENTA_DEMO), real auth/HTTP/PostgreSQL; only email delivery is synthetic.
+        run: uv run --locked --no-editable pytest tests/mi_grupo_browser_integration.py
       - name: Guided keyboard, focus and reflow through real sessions and PostgreSQL
         if: ${{ !cancelled() && steps.web_dependencies.outcome == 'success' && steps.api_setup.outcome == 'success' && steps.web_build.outcome == 'success' && steps.chromium.outcome == 'success' }}
         working-directory: .

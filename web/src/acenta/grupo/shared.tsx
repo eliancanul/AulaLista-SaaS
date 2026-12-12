@@ -1,6 +1,17 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { captureDayAtOrBefore, type ISODate } from "./model";
-import type { GroupRepository } from "./store";
+import type { GroupRepository, GroupSaveState } from "./store";
+
+const IDLE_SAVE_STATE: GroupSaveState = {
+  phase: "synced",
+  pendingCount: 0,
+  hasUnsavedChanges: false,
+  pending: [],
+  conflicts: {},
+  validationErrors: {},
+  lastOperationId: null,
+};
+const EMPTY_SAVE_GETTER = () => IDLE_SAVE_STATE;
 
 export type GroupNavTarget = "bitacora" | "alumnos" | "evaluar" | "entrega" | "ciclo";
 
@@ -63,11 +74,120 @@ export function PageHead({ crumbs, title, subtitle, actions }: { crumbs: Crumb[]
   );
 }
 
+export function useGroupSaveState(): GroupSaveState {
+  const { repo } = useContext(GroupContext)!;
+  const getter = repo.saveState ?? EMPTY_SAVE_GETTER;
+  return useSyncExternalStore(repo.subscribe, getter, getter);
+}
+
+export function GroupSyncBanner() {
+  const { repo } = useContext(GroupContext)!;
+  const saveState = useGroupSaveState();
+  const conflicts = Object.values(saveState.conflicts);
+  const validationErrors = Object.values(saveState.validationErrors);
+  if (
+    saveState.phase !== "pending" &&
+    saveState.phase !== "paused_auth" &&
+    conflicts.length === 0 &&
+    validationErrors.length === 0
+  ) {
+    return null;
+  }
+  return (
+    <div className="gp-sync-stack" aria-label="Estado de guardado de Mi grupo">
+      {saveState.phase === "pending" && (
+        <div className="gp-banner gp-sync-banner" role="status">
+          <span>
+            Pendiente de enviar ({saveState.pendingCount}{" "}
+            {saveState.pendingCount === 1 ? "cambio" : "cambios"}). No cierres esta pestaña.
+          </span>
+          <div className="gp-sync-actions">
+            <button
+              type="button"
+              className="gp-btn"
+              onClick={() => void repo.retryPending?.()}
+            >
+              Reintentar ahora
+            </button>
+          </div>
+        </div>
+      )}
+      {saveState.phase === "paused_auth" && (
+        <div className="gp-banner gp-sync-banner" role="alert">
+          <span>Tu sesión venció. Inicia sesión para enviar los cambios pendientes.</span>
+          <div className="gp-sync-actions">
+            <button
+              type="button"
+              className="gp-btn"
+              onClick={() => void repo.resumeAfterAuth?.()}
+            >
+              Reintentar
+            </button>
+          </div>
+        </div>
+      )}
+      {conflicts.map((c) => (
+        <div key={c.entityKey} className="gp-banner gp-sync-banner" role="alert">
+          <span>
+            Este dato cambió en otro dispositivo. Valor del servidor:{" "}
+            <strong>{typeof c.serverValue === "string" ? c.serverValue : JSON.stringify(c.serverValue)}</strong> · Tuyo:{" "}
+            <strong>{typeof c.localValue === "string" ? c.localValue : JSON.stringify(c.localValue)}</strong>.
+          </span>
+          <div className="gp-sync-actions">
+            <button
+              type="button"
+              className="gp-btn"
+              onClick={() => repo.resolveConflictUseMine?.(c.entityKey)}
+            >
+              Usar el mío
+            </button>
+            <button
+              type="button"
+              className="gp-btn"
+              onClick={() => repo.resolveConflictKeepServer?.(c.entityKey)}
+            >
+              Conservar servidor
+            </button>
+          </div>
+        </div>
+      ))}
+      {validationErrors.map((v) => (
+        <p key={v.entityKey} className="gp-banner" role="alert">
+          {v.message}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function SavedPill() {
   const { readOnly } = useGroup();
-  return readOnly ? (
-    <span className="gp-pill is-muted">Solo lectura · ciclo archivado</span>
-  ) : (
+  const saveState = useGroupSaveState();
+  if (readOnly) {
+    return <span className="gp-pill is-muted">Solo lectura · ciclo archivado</span>;
+  }
+  if (saveState.phase === "pending") {
+    return (
+      <span className="gp-pill is-ochre" role="status">
+        Pendiente de enviar
+      </span>
+    );
+  }
+  if (saveState.phase === "saving") {
+    return <span className="gp-pill is-muted">Guardando…</span>;
+  }
+  if (
+    saveState.phase === "conflict" ||
+    saveState.phase === "error" ||
+    saveState.phase === "paused_auth"
+  ) {
+    return (
+      <span className="gp-pill is-danger" role="status">
+        Sin confirmar
+      </span>
+    );
+  }
+  return (
     <span className="gp-pill is-sage" title="Guardado automático en esta sesión">
       ✓ Guardado
     </span>

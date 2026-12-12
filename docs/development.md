@@ -89,6 +89,9 @@ GRANT UPDATE (state, finished_at, counted_input_tokens, generation_requests,
     ON planning_generation_attempt TO aulalista_runtime;
 GRANT SELECT, INSERT ON analytic_section, analytic_section_revision TO aulalista_runtime;
 GRANT UPDATE (current_revision) ON analytic_section TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON annex TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON teacher_print_settings TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON agent_chat_channel, agent_chat_turn TO aulalista_runtime;
 -- Escuelas, grupos y materias (0020, spec 0018). `teacher_school_spaces` y
 -- `school_space_migration_map` no reciben permisos: runtime ya no los usa.
 GRANT SELECT, INSERT, DELETE ON school, class_group, group_subject TO aulalista_runtime;
@@ -98,6 +101,16 @@ GRANT UPDATE (name, active_topic, revision) ON group_subject TO aulalista_runtim
 GRANT SELECT, INSERT ON workspace_selection TO aulalista_runtime;
 GRANT UPDATE (active_group_id, active_subject_id, agent_mode, revision)
     ON workspace_selection TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON print_job TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON principal_account_preferences, account_link_challenge TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON support_ticket TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON curricular_profile TO aulalista_runtime;
+GRANT SELECT, INSERT, DELETE ON annex_revision TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON teacher_document TO aulalista_runtime;
+GRANT SELECT, INSERT, DELETE ON document_blob TO aulalista_runtime;
+GRANT SELECT, INSERT ON document_revocation_tombstone TO aulalista_runtime;
+GRANT SELECT, INSERT, UPDATE ON scope_subscription TO aulalista_runtime;
+GRANT SELECT, INSERT ON usage_ledger_event TO aulalista_runtime;
 SQL
 export AULALISTA_DATABASE_URL='postgresql+psycopg://aulalista_runtime@127.0.0.1:55432/aulalista_test'
 uv run --locked --no-editable uvicorn aulalista_api.app:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
@@ -112,14 +125,19 @@ rol tenga esos privilegios. Un administrador aún puede cambiar el esquema.
 
 ### GRANT de «Mi grupo» (migración 0021, spec 0018)
 
-Después de migrar a `0021_mi_grupo`, en la misma sesión `psql` del bloque anterior.
+**Requisito mínimo del motor:** **PostgreSQL >= 15** (el entorno de pruebas y CI fija PostgreSQL 17.11). Las migraciones `0020_escuelas_y_grupos` y `0021_mi_grupo` dependen explícitamente de:
+
+- `ON DELETE SET NULL (columna)` (PostgreSQL 15+) en `workspace_selection` (`active_group_id`, `active_subject_id`) y `group_annex` (`printable_annex_id`), para anular sólo el identificador sin romper las claves foráneas compuestas con `scope_id`.
+- `UNIQUE ... NULLS NOT DISTINCT` (PostgreSQL 15+) en `school_space_migration_map` (`0020_escuelas_y_grupos`).
+- La extensión confiable `btree_gist` (`CREATE EXTENSION IF NOT EXISTS btree_gist` en `0021_mi_grupo`), necesaria para la restricción `EXCLUDE USING gist` que impide trimestres solapados en `group_period`.
+
+Después de migrar a `0021_mi_grupo`, en la misma sesión `psql` del bloque anterior (exactamente los mismos permisos que aplica `tests/conftest.py::runtime_database` junto con `MI_GRUPO_RUNTIME_GRANTS`).
 El runtime sólo actualiza columnas mutables y sólo borra donde la spec lo prevé
 (marcas, calificaciones, contenidos del instrumento, días sin clase, adjuntos,
 asistencia, lista cerrada y USAER/BAP). `group_operation` y `group_change` son
 sólo INSERT y, además, sus triggers rechazan UPDATE/DELETE/TRUNCATE. Eliminar un
 grupo, un alumno o todo el ámbito pasa por `purge_group`, `purge_student` y
-`purge_scope_groups` (`SECURITY DEFINER`, sin `EXECUTE` para `PUBLIC`). Requiere
-la extensión confiable `btree_gist`, que la migración crea.
+`purge_scope_groups` (`SECURITY DEFINER`, sin `EXECUTE` para `PUBLIC`).
 
 ```sql
 GRANT SELECT, INSERT ON group_school_year, student,
@@ -276,6 +294,43 @@ La sesión se inyecta exclusivamente en `tests/browser_integration.py` y en el
 entrypoint/config de navegador bajo tests. No se incluye en la wheel ni en el
 build web de producción. El servidor normal mantiene 401: esta integración no
 resuelve la identidad real de #13 ni hace que #14 esté listo para uso personal.
+
+### Recorrido conectado de «Mi grupo» y límites de Spec 0018 (#194)
+
+Con la DB desechable, `AULALISTA_TEST_DATABASE_URL`, `AULALISTA_TEST_ALLOW_RESET=1`
+y el bundle de producción compilado **sin** `VITE_ACENTA_DEMO` (`web/dist`):
+
+```sh
+npm --prefix web run build
+AULALISTA_TEST_DATABASE_URL='postgresql+psycopg://aulalista_test@127.0.0.1:55432/aulalista_test' \
+  AULALISTA_TEST_ALLOW_RESET=1 \
+  uv run --locked --no-editable pytest tests/mi_grupo_browser_integration.py
+```
+
+Esta suite (`tests/mi_grupo_browser_integration.py`, `web/playwright.mi-grupo.config.ts`,
+`web/tests/mi-grupo.connected.ts`) levanta `create_app()` sin `dependency_overrides`
+contra PostgreSQL 17 real bajo `aulalista_runtime`, sirve el bundle de producción
+por `vite preview` y sustituye únicamente el transporte de correo (`CapturingSender`
++ `/__test__/mailbox`). Recorre en Chromium real: fail-closed (`401`) y visita fría
+limpia, login real por Email OTP (`HttpOnly` + CSRF), incorporación Barro en 3 pasos
+con 2 escuelas, recarga completa desde PostgreSQL, Bitácora + Luna (`attendance.set`
+y `ficha.set`), modo offline («Pendiente de enviar» + `beforeunload` + recuperación),
+borrado permanente con confirmación exacta, ausencia de datos privados en URL /
+`localStorage` / `sessionStorage`, `0` errores `404` de `active-conversation` y `0`
+`pageerror`.
+
+**Límites comprobados de [Spec 0018](specs/0018-persistencia-mi-grupo.md):**
+
+- **Documento del grupo (`GET /scopes/{scope}/groups/{group}`):** tope de **2 MiB** (`413`).
+- **Capacidad por cuenta (ámbito) y grupo:** hasta **10 escuelas por cuenta**, **20 grupos por cuenta** (máximo 20 grupos por escuela dentro del tope de ámbito), **60 alumnos por grupo** y **30 materias por grupo**.
+- **Documentos JSONB (`ficha_moment` y `rezago_report`):** hasta **32 KiB** por registro.
+- **Lote atómico (`POST /scopes/{scope}/groups/{group}/operations`):** hasta **100 pasos por lote** (cuerpo HTTP máximo `64 KiB`).
+- **Build de producción sin datos demo:** `npm run build` excluye `MemoryGroupRepository`, `fixtures.ts` y la franja «Datos de ejemplo» (verificado en `tests/check_web_artifact.py` y `tests/test_web_packaging.py`).
+
+**Límites pendientes y puertas no sustituidas por pruebas sintéticas:**
+
+- **Comprobación humana obligatoria:** recorrido real en escritorio y en celular de **`390 px`**, además de respaldo `pg_dump` y verificación de conteos antes/después de aplicar `0020` en el despliegue real. Las pruebas automatizadas no acreditan piloto ni producción.
+- **Cierre de cuenta (pendiente P1):** `purge_scope_groups` borra hoy escuelas, grupos, alumnos, registros, USAER/BAP e historial de «Mi grupo»; queda pendiente definir y construir el cierre del resto de la cuenta (conversaciones, documentos, anexos e impresión) y confirmar si algún registro de cobro (`usage_ledger_event`, `scope_subscription`) debe conservarse por obligación fiscal antes de borrarse.
 
 ## Retirar únicamente el recurso de prueba
 
