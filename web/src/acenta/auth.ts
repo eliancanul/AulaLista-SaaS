@@ -7,6 +7,7 @@ export interface AuthSession {
   scope_id: string;
   csrf_token: string;
   recovery_context_id: string | null;
+  email?: string | null;
 }
 export interface Bootstrap {
   csrf_token: string;
@@ -23,14 +24,17 @@ export function parseSession(v: unknown): AuthSession {
     !isUuid(v.scope_id) ||
     typeof v.csrf_token !== "string" ||
     !v.csrf_token ||
-    !(v.recovery_context_id === undefined || v.recovery_context_id === null || isUuid(v.recovery_context_id))
+    !(v.recovery_context_id === undefined || v.recovery_context_id === null || isUuid(v.recovery_context_id)) ||
+    !(v.email === undefined || v.email === null || typeof v.email === "string")
   )
     throw new ApiError(0, "invalid_response");
+  const email = typeof v.email === "string" && v.email.trim() ? v.email.trim() : null;
   return {
     principal_id: v.principal_id,
     scope_id: v.scope_id,
     csrf_token: v.csrf_token,
     recovery_context_id: (v.recovery_context_id as string | null | undefined) ?? null,
+    ...(email ? { email } : {}),
   };
 }
 export class AuthApi {
@@ -204,7 +208,12 @@ export class AuthController {
     this.recovery.admit(session, restore);
     this.recovery.generations.admit(session, restore);
     if (uncertain) this.recovery.warning = [this.recovery.warning, uncertainPurgeNotice].filter(Boolean).join(" ");
-    const controller=new AcentaController(new AcentaApi({actorId:session.principal_id,scopeId:session.scope_id},transport),null,crypto.randomUUID(),this.recovery);
+    const apiSession = {
+      actorId: session.principal_id,
+      scopeId: session.scope_id,
+      ...(session.email ? { email: session.email } : {}),
+    };
+    const controller=new AcentaController(new AcentaApi(apiSession,transport),null,crypto.randomUUID(),this.recovery);
     this.emit({phase:"loading", controller, workspaceVersion:this.state.workspaceVersion+1, busy:true, error:""});
     this.recovering=true;
     await controller.restoreGenerationRecovery();
@@ -244,7 +253,7 @@ export class AuthController {
         this.emit({ phase: "access", busy: false, error: authMessage(error) });
         return;
       }
-      this.recovery.purge(true);
+      this.recovery.purge("if-stored");
       this.recovery.generations.purge();
       await this.prepare(generation);
     } finally { if (generation === this.generation) this.checking=false; }

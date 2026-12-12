@@ -6,7 +6,6 @@ import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
-import { OnboardingCard } from "./OnboardingCard";
 import { HomeSuggestions, LunaAvatar, TodayCards, buildTodayCards, greetingFor, homeDateLine } from "./ChatHome";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
@@ -242,7 +241,7 @@ export function Chat({
   controller,
   onPlan,
   onContext,
-  onOpenSchools,
+  onboardingVisible = false,
   panel,
   panelView = null,
   groupRepo,
@@ -252,7 +251,7 @@ export function Chat({
   controller: AcentaController;
   onPlan: () => void;
   onContext: () => void;
-  onOpenSchools?: () => void;
+  onboardingVisible?: boolean;
   panel?: ReactNode;
   panelView?: PanelView | null;
   groupRepo?: GroupRepository;
@@ -336,9 +335,12 @@ export function Chat({
   }, [autocomplete?.word]);
 
   useEffect(() => {
-    void controller.chat.loadAvailability();
+    void controller.chat.loadAvailability().then((available) => {
+      if (available && !controller.chat.snapshot().activeId) {
+        void controller.chat.openActive();
+      }
+    });
     void controller.agentChat.loadAvailability();
-    if (!state.activeId) void controller.chat.openActive();
   }, [controller]);
 
   useEffect(() => {
@@ -918,7 +920,7 @@ export function Chat({
         ? createPortal(<div className={`chat-bar${isHome ? " is-home" : ""}`}>{topbar}</div>, topbarSlot)
         : <header className="chat-topbar">{topbar}</header>}
 
-      {isHome && (
+      {isHome && !onboardingVisible && (
         <div className="chat-greeting-block">
           {groupRepo ? (
             <>
@@ -939,15 +941,7 @@ export function Chat({
               <h1 id="chat-title" className="chat-greeting-title">
                 ¿Qué preparamos hoy?
               </h1>
-              {!hasGroup && !IS_DEMO && (
-                <OnboardingCard
-                  compact
-                  hasGroup={false}
-                  onOpenSchools={() => onOpenSchools?.()}
-                  onNavigate={(v) => controller.navigate(v)}
-                />
-              )}
-              {!hasGroup && !IS_DEMO && emptyGroupNotice && (
+              {!hasGroup && emptyGroupNotice && (
                 <p className="barro-empty-group-reply" role="status">
                   {emptyGroupNotice}
                 </p>
@@ -957,6 +951,11 @@ export function Chat({
         </div>
       )}
 
+      {isHome && onboardingVisible && !hasGroup && emptyGroupNotice && (
+        <p className="barro-empty-group-reply" role="status">
+          {emptyGroupNotice}
+        </p>
+      )}
       {showAgentContextRevision && agentThread.channel && (
         <p className="chat-note chat-context-meta">
           Contexto de {activeSchool.shortName} · revisión {agentThread.channel.context_revision}.
@@ -1149,8 +1148,8 @@ export function Chat({
           ))}
         </div>
       )}
-      {!useAgentChat && !state.activeLoaded && !busy && !archive && (
-        <button type="button" className="chat-ghost-btn" onClick={() => void controller.chat.openActive()}>
+      {!useAgentChat && state.availability === "available" && !state.activeLoaded && !busy && !archive && (
+        <button type="button" className="chat-ghost-btn" onClick={() => void controller.chat.openActive(true)}>
           Recuperar chat activo
         </button>
       )}

@@ -14,6 +14,7 @@ from aulalista_api.app import create_app
 FORBIDDEN_DEMO_MARKERS: tuple[str, ...] = (
     "Datos de ejemplo · no se guardan",
     "Datos de ejemplo",
+    "Docente Ejemplo",
     "MemoryGroupRepository",
     "Acosta Ruiz, Mateo",
     "Beltrán Soto, Valeria",

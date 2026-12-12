@@ -1893,6 +1893,13 @@ export class GroupRepoManager {
     this.emit();
   }
 
+  reload(): void {
+    if (this.disposed) return;
+    if (this.repo && this.repo instanceof HttpGroupRepository) {
+      void this.repo.load();
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     this.releaseCurrent();

@@ -229,12 +229,12 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
     - `npm run build:demo` la define sólo para Playwright, Vitest y demostraciones locales, y su salida nunca se empaqueta.
     - `tests/check_web_artifact.py` comprueba que el bundle de la wheel no contiene marcadores de los fixtures ni la franja «Datos de ejemplo». Así la regla de AGENTS.md (actores y datos de prueba sólo en fixtures y overrides de test) la verifica la CI.
     - En el build de demostración, una franja fija dice «Datos de ejemplo · no se guardan» y nunca se llama a la API.
-27. **Incorporación de una docente nueva con las pantallas existentes.** Una cuenta sin grupos ve en Luna y en las vistas de grupo tres pasos:
-    1. crear la escuela y el grupo en **Escuelas y grupos** del menú de cuenta (0017, decisión 4);
-    2. configurar trimestres y días sin clase en **Ciclo escolar** (`SchoolYearView`, oscuro/17);
-    3. dar de alta alumnos en **Alumnos** (`StudentsView`, oscuro/13).
+27. **Incorporación guiada «Barro» en 3 pasos (con soporte hasta 2 escuelas y carga local de lista).** Una cuenta autenticada sin grupos (fuera del build de demostración) ve en Luna y en las vistas de «Mi grupo» un asistente guiado de 3 pasos sin datos inventados (y mantiene un acceso directo a **Escuelas y grupos** para gestión manual):
+    1. **Tu escuela y grupo (1 o 2 escuelas):** captura nombre de la escuela, turno (`Matutino`, `Vespertino` o `Tiempo completo`), grado y grupo, con opción discreta **`+ Agregar segunda escuela`** para doble plaza u otro turno. Al avanzar, persiste las 1 o 2 escuelas y sus grupos en PostgreSQL (`POST /schools` + `POST /groups`) sin duplicar al volver atrás o recargar.
+    2. **Ciclo escolar y trimestres:** confirma o ajusta inicio, fin y los 3 trimestres editables (con barra visual de 3 segmentos) y los persiste en PostgreSQL (`school_year.bounds` + `period.set` 1, 2 y 3) en cada grupo configurado.
+    3. **Lista de alumnos (por escuela, 100 % local):** si se configuraron 2 escuelas, muestra un selector por escuela para evitar mezclar listas. Permite arrastrar/elegir un archivo local (`.csv`, `.txt`) que se lee exclusivamente en el navegador —sin subir el archivo al servidor, descartando columnas sensibles como CURP, teléfono o correo y respetando el tope de 60 alumnos por grupo— o pegar/editar un nombre por línea. Al confirmar, envía los `student.add` en un solo lote atómico por grupo (`POST /groups/{id}/operations`) y entra directo al escritorio poblado; ofrece además **«Hacerlo después»** para no bloquear la entrada.
 
-    Luna responde con esos accesos y no inventa datos. El formulario de alta y los diálogos de eliminar y archivar necesitan sus mockups en su issue.
+    Todo el estado del asistente vive únicamente en memoria (cero escritura en `localStorage`, `sessionStorage` ni URL). Luna no inventa datos y los diálogos de eliminar y archivar conservan sus confirmaciones exactas.
 28. **`HttpGroupRepository` implementa la misma interfaz** con `load()` asíncrono, `undo(operationId)` y `saveState()`.
     - `snapshot()` sigue siendo síncrono sobre una copia local: cada método aplica el cambio de forma optimista, encola la operación y notifica.
     - `school-context.ts` pasa a leer escuelas, grupos y materias de la API nueva.
