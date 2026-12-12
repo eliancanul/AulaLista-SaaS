@@ -180,4 +180,18 @@ describe("Luna simulada — reglas locales, desambiguación e importación (#151
     const matches = suggestStudents(word!.word, state.students, TODAY);
     expect(matches.some((s) => s.name.includes("Ximena"))).toBe(true);
   });
+
+  it("captures Luna attendance on the previous class day when today is a weekend", () => {
+    const state = buildGroupState();
+    state.today = "2026-12-12"; // Saturday
+    const repo = new MemoryGroupRepository(state);
+    const mateo = repo.snapshot().students.find((s) => s.name.includes("Mateo"))!;
+
+    const res = runLunaCommand("Hoy faltó Mateo", repo, DEFAULT_PRINTER_PREFS);
+    expect(res.turn.payload.kind).toBe("attendance");
+    if (res.turn.payload.kind === "attendance") {
+      expect(res.turn.payload.date).toBe("2026-12-11"); // Friday
+    }
+    expect(attendanceStatusOf(repo.snapshot().attendance, mateo.id, "2026-12-11")).toBe("absent");
+  });
 });

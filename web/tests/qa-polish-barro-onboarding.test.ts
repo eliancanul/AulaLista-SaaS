@@ -307,6 +307,7 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
       "Sofía López - sofia.lopez@correo.mx - 55 1234 5678",
       "1. Carlos Díaz +52 (999) 123-4567",
       "Ana Torres | CURP: TORA120304XYZ98765 · 5512345678",
+      "2. Bautista Cruz, Mateo (cel: 55-9876-5432)",
       "CUPM100101HDFRRT09 - 55 1234 5678 - solo.correo@example.test",
       "Acosta Ruiz, Andrea",
     ].join("\n");
@@ -317,6 +318,7 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
       "Sofía López",
       "Carlos Díaz",
       "Ana Torres",
+      "Bautista Cruz, Mateo",
       "Acosta Ruiz, Andrea",
     ]);
     expect(res.names.join(" ")).not.toMatch(/CUPM|TORA|correo\.mx|example\.test|1234|123-4567/);

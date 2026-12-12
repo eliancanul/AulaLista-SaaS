@@ -2,8 +2,8 @@ import {
   attendanceStatusOf,
   attendanceTotals,
   byList,
+  captureDayAtOrBefore,
   enrolledOn,
-  isClassDay,
   localTodayISO,
   schoolYearRange,
   type AttendanceStatus,
@@ -421,7 +421,7 @@ export function runLunaCommand(
   const text = rawText.trim();
   const norm = normalizeText(text);
   const before = repo.snapshot();
-  const date = before.today;
+  const date = captureDayAtOrBefore(before.today, before.schoolYear) ?? before.today;
   const offline = Boolean(options?.offline);
 
   // 1. Out-of-scope / limits checks (never send outside Acenta, never auto-convert grades)
@@ -1019,7 +1019,7 @@ export function runQuickTool(
   printer: PrinterPrefs,
 ): LunaExecutionResult {
   const state = repo.snapshot();
-  const date = state.today;
+  const date = captureDayAtOrBefore(state.today, state.schoolYear) ?? state.today;
 
   if (action === "attendance") {
     const absentIds = state.students

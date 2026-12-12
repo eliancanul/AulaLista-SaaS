@@ -1,0 +1,532 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type AuthSession = {
+  principal_id: string;
+  scope_id: string;
+  csrf_token: string;
+  email?: string;
+};
+
+const TEACHER_EMAIL = "docente.recorrido@example.test";
+const FORBIDDEN_PRIVACY_TOKENS = [
+  "Alarcón",
+  "Sofía",
+  "Bautista",
+  "Mateo",
+  "Cárdenas",
+  "Valentina",
+  "Domínguez",
+  "Diego",
+  "Estrada",
+  "Camila",
+  "Reforma",
+  "Juárez",
+  "AAMS150512MDFRRL01",
+  "CASV150809MDFRNN03",
+  "DORD140301HDFRRL02",
+  "5512345678",
+  "5598765432",
+  "5511223344",
+  "Apoyo lectura sintetico",
+];
+
+async function loginWithEmailOtp(page: Page, email: string): Promise<AuthSession> {
+  await page.getByRole("button", { name: "Continuar con correo", exact: true }).click();
+  await page.getByLabel("Correo electrónico", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Enviar código", exact: true }).click();
+  await expect(page.getByLabel("Código de un uso", { exact: true })).toBeVisible();
+
+  const mailbox = await page.request.get(
+    `/__test__/mailbox?email=${encodeURIComponent(email)}`,
+  );
+  expect(mailbox.status()).toBe(200);
+  const { code } = (await mailbox.json()) as { code: string };
+  try {
+    await page.getByLabel("Código de un uso", { exact: true }).fill(code);
+  } catch {
+    throw new Error("Could not enter synthetic one-time code (value withheld).");
+  }
+
+  const verifiedPromise = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/auth/email/verify",
+  );
+  await page.getByRole("button", { name: "Verificar código", exact: true }).click();
+  const verified = await verifiedPromise;
+  expect(verified.status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Menú de cuenta", exact: true })).toBeVisible();
+  return (await verified.json()) as AuthSession;
+}
+
+async function navTo(page: Page, section: "Luna" | "Bitácora" | "Alumnos") {
+  await page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("button", { name: section, exact: true })
+    .click();
+}
+
+async function openCicloEscolar(page: Page) {
+  await page.getByRole("button", { name: "Menú de cuenta", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Ciclo escolar", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ciclo escolar" })).toBeVisible();
+}
+
+async function switchSchool(page: Page, labelFragment: string) {
+  await page.locator(".barro-group-pill").click();
+  const listbox = page.getByRole("listbox", { name: "Escuelas y grupos" });
+  await expect(listbox).toBeVisible();
+  await listbox.getByRole("option", { name: new RegExp(labelFragment) }).click();
+}
+
+function formatLocalISO(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboarding, reload, Bitácora + Luna, offline queue + beforeunload, exact delete, privacy and clean console", async ({
+  page,
+  context,
+}) => {
+  const pageErrors: string[] = [];
+  const activeConversation404s: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  page.on("response", (res) => {
+    const pathname = new URL(res.url()).pathname;
+    if (pathname.endsWith("/active-conversation") && res.status() === 404) {
+      activeConversation404s.push(`${res.status()} ${pathname}`);
+    }
+  });
+
+  // ------------------------------------------------------------------ (a) Fail-closed + cold visit + real OTP login
+  await page.goto("/");
+  expect((await page.request.get("/auth/session")).status()).toBe(401);
+  expect(
+    (
+      await page.request.get(
+        "/scopes/00000000-0000-4000-8000-000000000001/schools",
+      )
+    ).status(),
+  ).toBe(401);
+
+  await expect(page.getByRole("heading", { name: "Bienvenido" })).toBeVisible();
+  await expect(page.getByText(/Si había un guardado sin confirmar/i)).toHaveCount(0);
+
+  const auth = await loginWithEmailOtp(page, TEACHER_EMAIL);
+  expect(auth.csrf_token).toBeTruthy();
+
+  const cookies = await context.cookies();
+  const sessionCookie = cookies.find((c) => c.name === "__Host-acenta-session");
+  expect({
+    secure: sessionCookie?.secure,
+    httpOnly: sessionCookie?.httpOnly,
+    sameSite: sessionCookie?.sameSite,
+    path: sessionCookie?.path,
+  }).toEqual({ secure: true, httpOnly: true, sameSite: "Lax", path: "/" });
+
+  const accountBtn = page.getByRole("button", { name: "Menú de cuenta", exact: true });
+  await expect(accountBtn).toContainText("Docente Recorrido");
+  await expect(accountBtn).toContainText("DR");
+  await expect(page.getByText("Docente Ejemplo")).toHaveCount(0);
+  await expect(page.getByText(/Datos de ejemplo/i)).toHaveCount(0);
+  await expect(page.getByText("Benito Juárez")).toHaveCount(0);
+  await expect(page.getByText("Miguel Hidalgo")).toHaveCount(0);
+
+  // ------------------------------------------------------------------ (b) Barro 3-step onboarding with 2 schools
+  const wizard = page.getByRole("region", {
+    name: "Primeros pasos para configurar tu grupo",
+  });
+  await expect(wizard).toBeVisible();
+  await expect(wizard.getByRole("heading", { name: "Tu escuela y grupo" })).toBeVisible();
+
+  // Step 1: School 1 (Primaria Reforma, 4.º A, Matutino)
+  await wizard.getByLabel("Nombre de la escuela", { exact: true }).fill("Primaria Reforma");
+  await wizard
+    .getByRole("group", { name: "Turno" })
+    .getByRole("button", { name: "Matutino", exact: true })
+    .click();
+  await wizard
+    .getByRole("group", { name: "Grado" })
+    .getByRole("button", { name: "4.º", exact: true })
+    .click();
+  await wizard
+    .getByRole("group", { name: "Grupo" })
+    .getByRole("button", { name: "A", exact: true })
+    .click();
+
+  // Add second school (Primaria Juárez, 5.º B, Vespertino)
+  await wizard.getByRole("button", { name: /\+ Agregar segunda escuela/ }).click();
+  const secondCard = wizard.locator(".ob-school-card").filter({ hasText: "Segunda escuela" });
+  await expect(secondCard).toBeVisible();
+  await secondCard
+    .getByLabel("Nombre de la segunda escuela", { exact: true })
+    .fill("Primaria Juárez");
+  await secondCard
+    .getByRole("group", { name: "Turno" })
+    .getByRole("button", { name: "Vespertino", exact: true })
+    .click();
+  await secondCard
+    .getByRole("group", { name: "Grado" })
+    .getByRole("button", { name: "5.º", exact: true })
+    .click();
+  await secondCard
+    .getByRole("group", { name: "Grupo" })
+    .getByRole("button", { name: "B", exact: true })
+    .click();
+
+  await wizard.getByRole("button", { name: "Continuar", exact: true }).click();
+  await expect(
+    wizard.getByRole("heading", { name: "Ciclo escolar y trimestres" }),
+  ).toBeVisible();
+
+  // Step 2: Confirm school year and edit trimester 1 end date so we prove persistence of edits.
+  // Also ensure the school year always spans today even if CI runs during summer recess.
+  const todayIso = formatLocalISO(new Date());
+  const startInput = wizard.getByLabel("Inicio del ciclo escolar", { exact: true });
+  const endInput = wizard.getByLabel("Fin del ciclo escolar", { exact: true });
+  const p1StartInput = wizard.getByLabel("Inicio del 1.er trimestre", { exact: true });
+  const p1EndInput = wizard.getByLabel("Fin del 1.er trimestre", { exact: true });
+  const p3EndInput = wizard.getByLabel("Fin del 3.er trimestre", { exact: true });
+
+  const initialStart = await startInput.inputValue();
+  const initialEnd = await endInput.inputValue();
+  if (todayIso < initialStart) {
+    await startInput.fill(todayIso);
+    await p1StartInput.fill(todayIso);
+  }
+  if (todayIso > initialEnd) {
+    await endInput.fill(todayIso);
+    await p3EndInput.fill(todayIso);
+  }
+  const expectedStart = await startInput.inputValue();
+  const expectedEnd = await endInput.inputValue();
+  const editedP1End = `${expectedStart.slice(0, 4)}-11-26`;
+  await p1EndInput.fill(editedP1End);
+  const expectedP2Start = await wizard
+    .getByLabel("Inicio del 2.º trimestre", { exact: true })
+    .inputValue();
+  const expectedP3Start = await wizard
+    .getByLabel("Inicio del 3.er trimestre", { exact: true })
+    .inputValue();
+
+  await wizard.getByRole("button", { name: "Continuar", exact: true }).click();
+  await expect(wizard.getByRole("heading", { name: "Listas de alumnos" })).toBeVisible();
+
+  // Step 3: Separate rosters per school with inline CURP & phone numbers that must be stripped.
+  const tabSchool1 = wizard.getByRole("tab", { name: /4\.º A · Primaria Reforma/ });
+  const tabSchool2 = wizard.getByRole("tab", { name: /5\.º B · Primaria Juárez/ });
+  await expect(tabSchool1).toBeVisible();
+  await expect(tabSchool2).toBeVisible();
+
+  await tabSchool1.click();
+  await wizard
+    .getByLabel(/Lista de alumnos para 4\.º A · Primaria Reforma/)
+    .fill(
+      [
+        "1. Alarcón Méndez, Sofía CURP AAMS150512MDFRRL01 Tel 55 1234 5678",
+        "2. Bautista Cruz, Mateo (cel: 55-9876-5432)",
+        "3. Cárdenas Soto, Valentina - CASV150809MDFRNN03",
+      ].join("\n"),
+    );
+  await expect(wizard.getByText("3 / 60 alumnos")).toBeVisible();
+
+  await tabSchool2.click();
+  await wizard
+    .getByLabel(/Lista de alumnos para 5\.º B · Primaria Juárez/)
+    .fill(
+      [
+        "1. Domínguez Ruiz, Diego CURP DORD140301HDFRRL02",
+        "2. Estrada Luna, Camila 5511223344",
+      ].join("\n"),
+    );
+  await expect(wizard.getByText("2 / 60 alumnos")).toBeVisible();
+  await expect(wizard.getByText("5 listos")).toBeVisible();
+
+  const saveRostersBtn = wizard.getByRole("button", {
+    name: "Guardar 5 alumnos y entrar",
+    exact: true,
+  });
+  await saveRostersBtn.click();
+  await expect(wizard).toHaveCount(0);
+
+  // ------------------------------------------------------------------ (c) Full reload from PostgreSQL
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await expect(accountBtn).toContainText("Docente Recorrido");
+  await expect(page.getByText("Docente Ejemplo")).toHaveCount(0);
+  await expect(page.getByText(/Datos de ejemplo/i)).toHaveCount(0);
+
+  // Check both schools exist in the switcher popover.
+  await page.locator(".barro-group-pill").click();
+  const switcher = page.getByRole("listbox", { name: "Escuelas y grupos" });
+  await expect(switcher.getByRole("option", { name: /4\.º A · Primaria Reforma/ })).toBeVisible();
+  await expect(switcher.getByRole("option", { name: /5\.º B · Primaria Juárez/ })).toBeVisible();
+  await switcher.getByRole("option", { name: /4\.º A · Primaria Reforma/ }).click();
+
+  // Verify School 1 roster survived cleaned (no CURP/phone, no School 2 students).
+  await navTo(page, "Alumnos");
+  const studentsRegion = page.getByRole("region", { name: "Alumnos" });
+  await expect(studentsRegion).toBeVisible();
+  await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(3);
+  await expect(studentsRegion).toContainText("Alarcón Méndez, Sofía");
+  await expect(studentsRegion).toContainText("Bautista Cruz, Mateo");
+  await expect(studentsRegion).toContainText("Cárdenas Soto, Valentina");
+  for (const forbidden of [
+    "AAMS150512MDFRRL01",
+    "CASV150809MDFRNN03",
+    "55 1234 5678",
+    "55-9876-5432",
+    "Domínguez Ruiz, Diego",
+    "Estrada Luna, Camila",
+  ]) {
+    await expect(studentsRegion).not.toContainText(forbidden);
+  }
+
+  // Verify School 2 roster survived cleaned and isolated from School 1.
+  await switchSchool(page, "Primaria Juárez");
+  await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(2);
+  await expect(studentsRegion).toContainText("Domínguez Ruiz, Diego");
+  await expect(studentsRegion).toContainText("Estrada Luna, Camila");
+  for (const forbidden of [
+    "DORD140301HDFRRL02",
+    "5511223344",
+    "Alarcón Méndez, Sofía",
+    "Bautista Cruz, Mateo",
+  ]) {
+    await expect(studentsRegion).not.toContainText(forbidden);
+  }
+
+  // Switch back to School 1 and verify school year + 3 editable trimesters persisted.
+  await switchSchool(page, "Primaria Reforma");
+  await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(3);
+
+  await openCicloEscolar(page);
+  const cicloRegion = page.getByRole("region", { name: "Ciclo escolar" });
+  await expect(cicloRegion.getByLabel("Inicio del ciclo", { exact: true })).toHaveValue(
+    expectedStart,
+  );
+  await expect(
+    cicloRegion.getByLabel("Fin del ciclo (requerido para USAER/BAP)", { exact: true }),
+  ).toHaveValue(expectedEnd);
+  await expect(
+    cicloRegion.getByLabel("Fin del 1.er trimestre", { exact: true }),
+  ).toHaveValue(editedP1End);
+  await expect(
+    cicloRegion.getByLabel("Inicio del 2.º trimestre", { exact: true }),
+  ).toHaveValue(expectedP2Start);
+  await expect(
+    cicloRegion.getByLabel("Inicio del 3.er trimestre", { exact: true }),
+  ).toHaveValue(expectedP3Start);
+
+  // ------------------------------------------------------------------ (d) Bitácora + Luna over HttpGroupRepository + reload
+  await navTo(page, "Bitácora");
+  const bitacoraRegion = page.getByRole("region", { name: "Bitácora" });
+  await expect(bitacoraRegion).toBeVisible();
+
+  const sofiaAttGroup = bitacoraRegion.getByRole("group", {
+    name: "Asistencia de Alarcón Méndez, Sofía",
+  });
+  const bitacoraWrite = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/operations") &&
+      r.status() === 201,
+  );
+  await sofiaAttGroup.getByRole("button", { name: "Faltó", exact: true }).click();
+  await bitacoraWrite;
+  await expect(
+    sofiaAttGroup.getByRole("button", { name: "Faltó", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Run Luna attendance command + Ficha de grupo manual field (ficha.set)
+  await navTo(page, "Luna");
+  const composer = page.getByLabel("Mensaje para Luna", { exact: true });
+  await expect(composer).toBeVisible();
+
+  const lunaAttWrite = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/operations") &&
+      r.status() === 201,
+  );
+  await composer.fill("Bautista llegó tarde");
+  await composer.press("Enter");
+  await lunaAttWrite;
+  await expect(
+    page
+      .getByRole("article", { name: "Respuesta de Luna" })
+      .getByText(/Registré retardo para Mateo Bautista/),
+  ).toBeVisible();
+
+  await composer.fill("Arma la ficha de grupo");
+  await composer.press("Enter");
+  const fichaApoyoInput = page.getByLabel("1 a 10 · Requiere apoyo", { exact: true });
+  await expect(fichaApoyoInput).toBeVisible();
+  const fichaWrite = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/operations") &&
+      r.status() === 201,
+  );
+  await fichaApoyoInput.fill("2");
+  await fichaApoyoInput.blur();
+  await fichaWrite;
+
+  // Reload and confirm Bitácora attendance + Luna attendance + Luna ficha.set all survive!
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await navTo(page, "Bitácora");
+  await expect(
+    bitacoraRegion
+      .getByRole("group", { name: "Asistencia de Alarcón Méndez, Sofía" })
+      .getByRole("button", { name: "Faltó", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    bitacoraRegion
+      .getByRole("group", { name: "Asistencia de Bautista Cruz, Mateo" })
+      .getByRole("button", { name: "Retardo", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await navTo(page, "Luna");
+  await composer.fill("Arma la ficha de grupo");
+  await composer.press("Enter");
+  await expect(
+    page.getByLabel("1 a 10 · Requiere apoyo", { exact: true }),
+  ).toHaveValue("2");
+
+  // ------------------------------------------------------------------ (e) Offline mode («Pendiente de enviar») + beforeunload + recovery
+  await navTo(page, "Bitácora");
+  await expect(bitacoraRegion).toBeVisible();
+
+  await page.route("**/scopes/*/groups/*/operations", async (route) => {
+    await route.abort("failed");
+  });
+
+  const valentinaAttGroup = bitacoraRegion.getByRole("group", {
+    name: "Asistencia de Cárdenas Soto, Valentina",
+  });
+  await valentinaAttGroup.getByRole("button", { name: "Retardo", exact: true }).click();
+
+  const syncStack = page.locator(".gp-root .gp-sync-stack");
+  await expect(syncStack.getByText(/Pendiente de enviar/)).toBeVisible();
+  await expect(
+    syncStack.getByRole("button", { name: "Reintentar ahora", exact: true }),
+  ).toBeVisible();
+
+  const blockedUnload = await page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(blockedUnload).toBe(true);
+
+  // Restore network and flush pending queue.
+  await page.unroute("**/scopes/*/groups/*/operations");
+  const recoveryWrite = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/operations") &&
+      r.status() === 201,
+  );
+  await syncStack.getByRole("button", { name: "Reintentar ahora", exact: true }).click();
+  await recoveryWrite;
+  await expect(syncStack).toHaveCount(0);
+
+  const allowedUnload = await page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(allowedUnload).toBe(false);
+
+  // Reload to verify the queued offline mutation reached PostgreSQL.
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await navTo(page, "Bitácora");
+  await expect(
+    bitacoraRegion
+      .getByRole("group", { name: "Asistencia de Cárdenas Soto, Valentina" })
+      .getByRole("button", { name: "Retardo", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // ------------------------------------------------------------------ (f) Exact confirmation delete + privacy + clean console
+  await navTo(page, "Alumnos");
+  await expect(studentsRegion).toBeVisible();
+
+  // Save a synthetic USAER/BAP note on Valentina before deleting her so we verify
+  // both zero client-side storage/URL leakage AND permanent removal on delete.
+  await studentsRegion
+    .getByRole("button", { name: "Editar ficha de Cárdenas Soto, Valentina", exact: true })
+    .click();
+  const profileDialog = page.getByRole("dialog", {
+    name: "Ficha de Cárdenas Soto, Valentina",
+  });
+  await expect(profileDialog).toBeVisible();
+  await profileDialog
+    .getByLabel("USAER / BAP (privado · se borra al fin del ciclo)", { exact: true })
+    .fill("Apoyo lectura sintetico");
+  const usaerWrite = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/operations") &&
+      r.status() === 201,
+  );
+  await profileDialog.getByRole("button", { name: "Guardar ficha", exact: true }).click();
+  await usaerWrite;
+  await expect(profileDialog).toHaveCount(0);
+
+  // Exact confirmation delete dialog.
+  await studentsRegion
+    .getByRole("button", { name: "Eliminar a Cárdenas Soto, Valentina", exact: true })
+    .click();
+  const confirmDialog = page.getByRole("dialog", { name: "Eliminar alumno" });
+  await expect(confirmDialog).toBeVisible();
+
+  const confirmDeleteBtn = confirmDialog.getByRole("button", {
+    name: "Eliminar alumno",
+    exact: true,
+  });
+  await expect(confirmDeleteBtn).toBeDisabled();
+
+  const confirmInput = confirmDialog.getByPlaceholder("Cárdenas Soto, Valentina");
+  await confirmInput.fill("Valentina");
+  await expect(confirmDeleteBtn).toBeDisabled();
+
+  await confirmInput.fill("Cárdenas Soto, Valentina");
+  await expect(confirmDeleteBtn).toBeEnabled();
+
+  const deleteResponse = page.waitForResponse(
+    (r) =>
+      r.request().method() === "DELETE" &&
+      new URL(r.url()).pathname.includes("/students/"),
+  );
+  await confirmDeleteBtn.click();
+  expect((await deleteResponse).status()).toBe(204);
+  await expect(confirmDialog).toHaveCount(0);
+  await expect(studentsRegion).not.toContainText("Cárdenas Soto, Valentina");
+
+  // Reload to confirm permanent deletion in PostgreSQL.
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await navTo(page, "Alumnos");
+  await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(2);
+  await expect(studentsRegion).not.toContainText("Cárdenas Soto, Valentina");
+  await expect(studentsRegion).toContainText("Alarcón Méndez, Sofía");
+  await expect(studentsRegion).toContainText("Bautista Cruz, Mateo");
+
+  // Zero private data in URL, localStorage, or sessionStorage.
+  const clientSurfaces = await page.evaluate(() => ({
+    url: window.location.href,
+    localStorage: JSON.stringify({ ...localStorage }),
+    sessionStorage: JSON.stringify({ ...sessionStorage }),
+  }));
+  const combined = `${clientSurfaces.url}\n${clientSurfaces.localStorage}\n${clientSurfaces.sessionStorage}`.toLowerCase();
+  for (const token of FORBIDDEN_PRIVACY_TOKENS) {
+    expect(combined).not.toContain(token.toLowerCase());
+  }
+  expect(combined).not.toContain("usaer");
+
+  // Zero 404s on active-conversation and zero uncaught pageerrors.
+  expect(activeConversation404s).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});

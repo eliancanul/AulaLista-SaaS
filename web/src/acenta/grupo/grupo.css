@@ -67,6 +67,14 @@
   padding: 12px 16px; border-radius: 14px; border: 1px solid var(--ac-ochre-border);
   background: var(--ochre-bg); color: var(--ochre); font-size: 13.5px; line-height: 1.45;
 }
+.gp-root .gp-sync-stack {
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: 1120px; margin: 0 auto 12px; padding: 0 20px;
+}
+.gp-root .gp-sync-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.gp-root .gp-sync-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* ---------- tablas y kv ---------- */
 .gp-root .gp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }

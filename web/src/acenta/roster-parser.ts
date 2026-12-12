@@ -51,8 +51,11 @@ function stripInlineSensitiveData(value: string): string {
     const digits = match.match(/\d/g)?.length ?? 0;
     return digits >= 7 ? " " : match;
   });
-  // Clean empty brackets/parentheses left behind after stripping inline sensitive tokens.
+  // Clean empty or dangling brackets/parentheses left behind after stripping inline sensitive tokens.
   text = text.replace(/\(\s*\)|\[\s*\]/g, " ");
+  if (text !== value) {
+    text = text.replace(/[(\[]\s*$/g, " ");
+  }
   return text;
 }
 
