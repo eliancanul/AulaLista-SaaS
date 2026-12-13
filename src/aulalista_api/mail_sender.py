@@ -29,6 +29,10 @@ class MailSender(Protocol):
         subject: str = "",
     ) -> None: ...
 
+    def send_support_notice(
+        self, *, to_email: str, ticket: dict, screenshot_png: bytes | None = None
+    ) -> None: ...
+
 
 def build_epson_pdf_message(
     *,
@@ -83,6 +87,50 @@ def build_otp_email_message(
         f"Este código caduca en 10 minutos. Si no lo solicitaste, puedes ignorar este correo.\n",
         charset="utf-8",
     )
+    return msg
+
+
+def _single_line(value: str, limit: int) -> str:
+    return " ".join(value.split())[:limit]
+
+
+def build_support_notice_message(
+    *,
+    from_email: str,
+    to_email: str,
+    ticket: dict,
+    screenshot_png: bytes | None = None,
+) -> EmailMessage:
+    """Plain-text notice to the maintainer that a teacher filed a support ticket."""
+    msg = EmailMessage()
+    msg["From"] = from_email
+    msg["To"] = to_email
+    severity = _single_line(str(ticket.get("severity", "")), 16)
+    summary = _single_line(str(ticket.get("summary", "")), 120)
+    msg["Subject"] = f"[AulaLista soporte · {severity}] {summary}"
+    lines = [
+        "Una docente envió un reporte de soporte.",
+        "",
+        f"Resumen: {ticket.get('summary', '')}",
+        f"Categoría: {ticket.get('category', '')}",
+        f"Severidad: {ticket.get('severity', '')}",
+        f"Vista: {ticket.get('view_name') or '-'}",
+        f"Ruta: {ticket.get('route_url') or '-'}",
+        f"Ticket: {ticket.get('id', '')}",
+        f"Ámbito: {ticket.get('scope_id', '')}",
+        f"Creado: {ticket.get('created_at', '')}",
+        "",
+        "Descripción:",
+        str(ticket.get("description") or "(sin descripción)"),
+    ]
+    msg.set_content("\n".join(lines) + "\n", charset="utf-8")
+    if screenshot_png:
+        msg.add_attachment(
+            screenshot_png,
+            maintype="image",
+            subtype="png",
+            filename="captura.png",
+        )
     return msg
 
 
@@ -168,6 +216,19 @@ class SmtpMailSender:
         )
         self._deliver(msg)
 
+    def send_support_notice(
+        self, *, to_email: str, ticket: dict, screenshot_png: bytes | None = None
+    ) -> None:
+        if not self.is_configured:
+            raise MailSendError("smtp_not_configured", status=503)
+        msg = build_support_notice_message(
+            from_email=self._from_email,
+            to_email=to_email,
+            ticket=ticket,
+            screenshot_png=screenshot_png,
+        )
+        self._deliver(msg)
+
 
 class UnconfiguredMailSender:
     @property
@@ -187,6 +248,11 @@ class UnconfiguredMailSender:
     def send_otp(self, *, to_email: str, code: str) -> None:
         raise MailSendError("smtp_not_configured", status=503)
 
+    def send_support_notice(
+        self, *, to_email: str, ticket: dict, screenshot_png: bytes | None = None
+    ) -> None:
+        raise MailSendError("smtp_not_configured", status=503)
+
 
 @dataclass(frozen=True)
 class SentMailRecord:
@@ -202,6 +268,7 @@ class FakeMailSender:
     def __init__(self, *, fail_with: str | None = None):
         self.sent: list[SentMailRecord] = []
         self.sent_otps: list[tuple[str, str]] = []
+        self.sent_support: list[tuple[str, dict, bytes | None]] = []
         self.fail_with = fail_with
 
     @property
@@ -231,6 +298,13 @@ class FakeMailSender:
         if self.fail_with:
             raise MailSendError(self.fail_with, status=502)
         self.sent_otps.append((to_email, code))
+
+    def send_support_notice(
+        self, *, to_email: str, ticket: dict, screenshot_png: bytes | None = None
+    ) -> None:
+        if self.fail_with:
+            raise MailSendError(self.fail_with, status=502)
+        self.sent_support.append((to_email, ticket, screenshot_png))
 
 
 class SmtpAuthEmailSender:

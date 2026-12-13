@@ -17,9 +17,11 @@ from aulalista_api.mail_sender import (
     FakeMailSender,
     SmtpMailSender,
     build_otp_email_message,
+    build_support_notice_message,
     load_auth_email_sender_from_env,
 )
 from aulalista_api.material_routes import require_actor
+from aulalista_api.support import SupportNotifier
 
 
 def _make_valid_png(width: int = 8, height: int = 8) -> bytes:
@@ -299,3 +301,104 @@ def test_support_debug_backlog_with_screenshot_and_redaction(runtime_database):
             ).status_code
             == 404
         )
+
+
+def test_support_notice_message_is_single_line_subject_with_screenshot():
+    png = _make_valid_png()
+    msg = build_support_notice_message(
+        from_email="app@example.test",
+        to_email="dev@example.test",
+        ticket={
+            "id": "t-1",
+            "summary": "No imprime\r\nBcc: intruso@example.test",
+            "severity": "high",
+            "category": "impresion",
+            "description": "Se quedó girando.",
+        },
+        screenshot_png=png,
+    )
+    assert msg["To"] == "dev@example.test"
+    assert "\n" not in msg["Subject"] and "\r" not in msg["Subject"]
+    assert msg["Bcc"] is None
+    assert msg["Subject"].startswith("[AulaLista soporte · high] No imprime")
+    body = msg.get_body(preferencelist=("plain",)).get_content()
+    assert "Se quedó girando." in body and "t-1" in body
+    attachments = list(msg.iter_attachments())
+    assert len(attachments) == 1
+    assert attachments[0].get_content_type() == "image/png"
+    assert attachments[0].get_content() == png
+
+
+def test_support_notifier_is_off_without_address_and_swallows_failures():
+    sender = FakeMailSender()
+    SupportNotifier(sender, "  ").notify({"id": "x"}, None)
+    assert sender.sent_support == []
+
+    failing = FakeMailSender(fail_with="smtp_send_failed")
+    SupportNotifier(failing, "dev@example.test").notify({"id": "x"}, None)
+    assert failing.sent_support == []
+
+
+def _ticket_payload(**extra):
+    return {
+        "category": "impresion",
+        "severity": "high",
+        "summary": "No imprime el anexo",
+        "description": "Se quedó girando.",
+        **extra,
+    }
+
+
+def test_support_ticket_emails_maintainer_when_configured(
+    runtime_database, monkeypatch
+):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.setenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", "dev@example.test")
+    sender = FakeMailSender()
+    app = create_app(mail_sender=sender)
+    app.dependency_overrides[require_actor] = lambda: p1
+    png = _make_valid_png()
+    data_url = "data:image/png;base64," + base64.b64encode(png).decode()
+
+    with TestClient(app) as client:
+        res = client.post(
+            f"/scopes/{s1}/support/tickets",
+            json=_ticket_payload(screenshot_data_url=data_url),
+        )
+        assert res.status_code == 201
+
+    assert len(sender.sent_support) == 1
+    to_email, ticket, screenshot = sender.sent_support[0]
+    assert to_email == "dev@example.test"
+    assert ticket["id"] == res.json()["id"]
+    assert ticket["summary"] == "No imprime el anexo"
+    assert screenshot == png
+
+
+def test_support_ticket_sends_nothing_without_notify_address(
+    runtime_database, monkeypatch
+):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.delenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", raising=False)
+    sender = FakeMailSender()
+    app = create_app(mail_sender=sender)
+    app.dependency_overrides[require_actor] = lambda: p1
+
+    with TestClient(app) as client:
+        res = client.post(f"/scopes/{s1}/support/tickets", json=_ticket_payload())
+        assert res.status_code == 201
+
+    assert sender.sent_support == []
+
+
+def test_support_ticket_is_saved_when_notice_fails(runtime_database, monkeypatch):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.setenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", "dev@example.test")
+    app = create_app(mail_sender=FakeMailSender(fail_with="smtp_send_failed"))
+    app.dependency_overrides[require_actor] = lambda: p1
+
+    with TestClient(app) as client:
+        res = client.post(f"/scopes/{s1}/support/tickets", json=_ticket_payload())
+        assert res.status_code == 201
+        listed = client.get(f"/scopes/{s1}/support/tickets")
+        assert listed.json()["total"] == 1

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import logging
 import os
 import threading
 from collections import deque
@@ -30,6 +31,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from aulalista_api.database import SCHEMA_REVISION, Base
+from aulalista_api.mail_sender import MailSender, MailSendError
 from aulalista_api.materials import MaterialError, authorize
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -262,6 +264,37 @@ def _ticket_summary(row: SupportTicket, *, include_bundles: bool = False) -> dic
         doc["debug_bundle"] = row.debug_bundle or {}
         doc["server_diagnostics"] = row.server_diagnostics or {}
     return doc
+
+
+logger = logging.getLogger(__name__)
+
+
+class SupportNotifier:
+    """Best-effort email to the maintainer after a ticket is committed."""
+
+    def __init__(self, mail_sender: MailSender, to_email: str | None) -> None:
+        self.mail_sender = mail_sender
+        self.to_email = (to_email or "").strip() or None
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.to_email and self.mail_sender.is_configured)
+
+    def notify(self, ticket: dict, screenshot_png: bytes | None) -> None:
+        if not self.enabled:
+            return
+        try:
+            self.mail_sender.send_support_notice(
+                to_email=self.to_email,
+                ticket=ticket,
+                screenshot_png=screenshot_png,
+            )
+        except MailSendError as exc:
+            logger.warning(
+                "support_notice_failed ticket=%s code=%s", ticket.get("id"), exc.code
+            )
+        except Exception:
+            logger.exception("support_notice_failed ticket=%s", ticket.get("id"))
 
 
 class SupportService:

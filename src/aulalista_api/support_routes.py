@@ -2,30 +2,41 @@
 
 from __future__ import annotations
 
+import os
 import time
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from aulalista_api.mail_sender import MailSender, load_mail_sender_from_env
 from aulalista_api.material_routes import bounded_content, require_actor
 from aulalista_api.materials import MaterialError
 from aulalista_api.support import (
     MAX_SUPPORT_REQUEST_BYTES,
     ServerDiagnosticsRecorder,
+    SupportNotifier,
     SupportService,
     SupportTicketCreateRequest,
     SupportTicketUpdateRequest,
+    decode_png_screenshot,
 )
 
 
-def install_support_routes(app: FastAPI, engine) -> None:
+def install_support_routes(
+    app: FastAPI, engine, *, mail_sender: MailSender | None = None
+) -> None:
     diagnostics = ServerDiagnosticsRecorder()
     service = SupportService(engine, diagnostics=diagnostics)
+    notifier = SupportNotifier(
+        mail_sender if mail_sender is not None else load_mail_sender_from_env(),
+        os.environ.get("AULALISTA_SUPPORT_NOTIFY_EMAIL"),
+    )
     app.state.server_diagnostics = diagnostics
     app.state.support = service
+    app.state.support_notifier = notifier
 
     @app.middleware("http")
     async def record_server_diagnostics(request: Request, call_next):
@@ -58,7 +69,10 @@ def install_support_routes(app: FastAPI, engine) -> None:
         tags=["support"],
     )
     async def create_support_ticket(
-        scope_id: UUID, request: Request, actor=Depends(require_actor)
+        scope_id: UUID,
+        request: Request,
+        background_tasks: BackgroundTasks,
+        actor=Depends(require_actor),
     ):
         raw = await bounded_content(
             request,
@@ -70,6 +84,9 @@ def install_support_routes(app: FastAPI, engine) -> None:
         except ValidationError:
             raise MaterialError(422, "invalid_request") from None
         doc = await run_in_threadpool(service.create_ticket, actor, scope_id, body)
+        if notifier.enabled:
+            png, _, _ = decode_png_screenshot(body.screenshot_data_url)
+            background_tasks.add_task(notifier.notify, doc, png)
         return JSONResponse(doc, status_code=201, headers={"Cache-Control": "no-store"})
 
     @app.get("/scopes/{scope_id}/support/tickets", tags=["support"])
