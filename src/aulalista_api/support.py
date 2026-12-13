@@ -8,6 +8,7 @@ import hashlib
 import logging
 import os
 import threading
+import time
 from collections import deque
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -270,24 +271,53 @@ logger = logging.getLogger(__name__)
 
 
 class SupportNotifier:
-    """Best-effort email to the maintainer after a ticket is committed."""
+    """Best-effort email to the maintainer after a ticket is committed.
 
-    def __init__(self, mail_sender: MailSender, to_email: str | None) -> None:
+    Notices share the SMTP account with sign-in codes and printing, so they are
+    capped per process: past the cap the ticket is still saved, only the email
+    is skipped.
+    """
+
+    def __init__(
+        self,
+        mail_sender: MailSender,
+        to_email: str | None,
+        *,
+        max_per_hour: int = 20,
+        clock=time.monotonic,
+    ) -> None:
         self.mail_sender = mail_sender
         self.to_email = (to_email or "").strip() or None
+        self.max_per_hour = max_per_hour
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._sent_at: deque[float] = deque()
 
     @property
     def enabled(self) -> bool:
         return bool(self.to_email and self.mail_sender.is_configured)
 
-    def notify(self, ticket: dict, screenshot_png: bytes | None) -> None:
+    def admit(self) -> bool:
+        """Reserve one notice slot in the rolling hour; False when off or capped."""
         if not self.enabled:
-            return
+            return False
+        now = self._clock()
+        with self._lock:
+            while self._sent_at and now - self._sent_at[0] >= 3600:
+                self._sent_at.popleft()
+            if len(self._sent_at) >= self.max_per_hour:
+                logger.warning("support_notice_capped")
+                return False
+            self._sent_at.append(now)
+            return True
+
+    def notify(self, ticket: dict, screenshot_data_url: str | None) -> None:
         try:
+            png, _, _ = decode_png_screenshot(screenshot_data_url)
             self.mail_sender.send_support_notice(
                 to_email=self.to_email,
                 ticket=ticket,
-                screenshot_png=screenshot_png,
+                screenshot_png=png,
             )
         except MailSendError as exc:
             logger.warning(

@@ -16,6 +16,7 @@ from aulalista_api.database import PersonalScope, Principal
 from aulalista_api.mail_sender import (
     FakeMailSender,
     SmtpMailSender,
+    UnconfiguredMailSender,
     build_otp_email_message,
     build_support_notice_message,
     load_auth_email_sender_from_env,
@@ -314,9 +315,13 @@ def test_support_notice_message_is_single_line_subject_with_screenshot():
             "severity": "high",
             "category": "impresion",
             "description": "Se quedó girando.",
+            "debug_bundle": {"appState": "MARCADOR-DEBUG"},
+            "server_diagnostics": {"flags": "MARCADOR-DIAG"},
         },
         screenshot_png=png,
     )
+    raw = msg.as_string()
+    assert "MARCADOR-DEBUG" not in raw and "MARCADOR-DIAG" not in raw
     assert msg["To"] == "dev@example.test"
     assert "\n" not in msg["Subject"] and "\r" not in msg["Subject"]
     assert msg["Bcc"] is None
@@ -329,14 +334,26 @@ def test_support_notice_message_is_single_line_subject_with_screenshot():
     assert attachments[0].get_content() == png
 
 
-def test_support_notifier_is_off_without_address_and_swallows_failures():
-    sender = FakeMailSender()
-    SupportNotifier(sender, "  ").notify({"id": "x"}, None)
-    assert sender.sent_support == []
+def test_support_notifier_is_off_without_address_or_smtp_and_swallows_failures():
+    assert SupportNotifier(FakeMailSender(), "  ").admit() is False
+    assert (
+        SupportNotifier(UnconfiguredMailSender(), "dev@example.test").admit() is False
+    )
 
     failing = FakeMailSender(fail_with="smtp_send_failed")
     SupportNotifier(failing, "dev@example.test").notify({"id": "x"}, None)
     assert failing.sent_support == []
+
+
+def test_support_notifier_caps_notices_per_rolling_hour():
+    now = [1000.0]
+    notifier = SupportNotifier(
+        FakeMailSender(), "dev@example.test", max_per_hour=2, clock=lambda: now[0]
+    )
+    assert notifier.admit() and notifier.admit()
+    assert notifier.admit() is False
+    now[0] += 3600
+    assert notifier.admit() is True
 
 
 def _ticket_payload(**extra):

@@ -21,7 +21,6 @@ from aulalista_api.support import (
     SupportService,
     SupportTicketCreateRequest,
     SupportTicketUpdateRequest,
-    decode_png_screenshot,
 )
 
 
@@ -84,9 +83,8 @@ def install_support_routes(
         except ValidationError:
             raise MaterialError(422, "invalid_request") from None
         doc = await run_in_threadpool(service.create_ticket, actor, scope_id, body)
-        if notifier.enabled:
-            png, _, _ = decode_png_screenshot(body.screenshot_data_url)
-            background_tasks.add_task(notifier.notify, doc, png)
+        if notifier.admit():
+            background_tasks.add_task(notifier.notify, doc, body.screenshot_data_url)
         return JSONResponse(doc, status_code=201, headers={"Cache-Control": "no-store"})
 
     @app.get("/scopes/{scope_id}/support/tickets", tags=["support"])
