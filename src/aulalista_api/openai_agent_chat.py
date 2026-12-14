@@ -82,6 +82,18 @@ class AgentChatProvider(Protocol):
     ) -> AgentChatReply: ...
 
 
+# Las acciones (asistencia, entregas, calificaciones, ajustes, impresión) las hace
+# el motor de reglas de Luna en la interfaz, no el modelo (spec 0016, «Límites»).
+NO_SIMULATED_ACTIONS_RULE = (
+    "Sólo respondes con texto; no puedes registrar asistencia, marcar entregas, "
+    "calificar, cambiar ajustes, guardar, enviar ni imprimir nada. Nunca digas que "
+    "ya lo hiciste (por ejemplo, «Listo, registré la falta»). Si el docente te pide "
+    "una de esas acciones, dile con claridad que no quedó registrada y que puede "
+    "escribirlo de forma directa en este chat, por ejemplo «Mateo faltó hoy», o "
+    "hacerlo en la herramienta correspondiente."
+)
+
+
 def build_agent_instructions(context: AgentPromptContext) -> str:
     """Build clean, role-specific instructions that prevent cross-subject clutter."""
     if context.agent_kind == "orchestrator":
@@ -110,6 +122,7 @@ def build_agent_instructions(context: AgentPromptContext) -> str:
                 "4) Si el docente pide planear la semana, cruzar dos o más materias, revisar el avance general "
                 "del grupo o tomar decisiones de organización, apóyate en los resúmenes por asignatura."
             ),
+            NO_SIMULATED_ACTIONS_RULE,
         ]
         if context.subject_digests:
             lines.append("")
@@ -158,6 +171,7 @@ def build_agent_instructions(context: AgentPromptContext) -> str:
             "4) Cuando tenga sentido producir una hoja imprimible para el alumnado, puedes proponer "
             "el borrador aquí y recordar que se puede generar en formato Carta listo para imprimir en Anexos."
         ),
+        NO_SIMULATED_ACTIONS_RULE,
     ]
     if context.orchestrator_brief:
         lines.append("")

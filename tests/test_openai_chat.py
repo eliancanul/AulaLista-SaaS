@@ -170,3 +170,11 @@ def test_context_notes_are_bounded_without_unicode_or_whitespace_bypass(notes):
 
     with pytest.raises(ValidationError):
         ContextRequest(expected_version=0, expected_context_revision=0, notes=notes)
+
+
+def test_legacy_luna_instructions_forbid_claiming_actions_it_did_not_perform():
+    """Spec 0016: Luna nunca simula una acción que no hizo, tampoco en el chat general."""
+    from aulalista_api.openai_chat import INSTRUCTIONS
+
+    assert "Never say you already did" in INSTRUCTIONS
+    assert "record attendance" in INSTRUCTIONS
