@@ -320,8 +320,13 @@ def test_support_notice_message_is_single_line_subject_with_screenshot():
         },
         screenshot_png=png,
     )
-    raw = msg.as_string()
-    assert "MARCADOR-DEBUG" not in raw and "MARCADOR-DIAG" not in raw
+    decoded = "".join(
+        part.get_content()
+        for part in msg.walk()
+        if part.get_content_maintype() == "text"
+    )
+    assert "Se quedó girando." in decoded
+    assert "MARCADOR-DEBUG" not in decoded and "MARCADOR-DIAG" not in decoded
     assert msg["To"] == "dev@example.test"
     assert "\n" not in msg["Subject"] and "\r" not in msg["Subject"]
     assert msg["Bcc"] is None
@@ -419,3 +424,20 @@ def test_support_ticket_is_saved_when_notice_fails(runtime_database, monkeypatch
         assert res.status_code == 201
         listed = client.get(f"/scopes/{s1}/support/tickets")
         assert listed.json()["total"] == 1
+
+
+def test_support_route_respects_notice_cap(runtime_database, monkeypatch):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.setenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", "dev@example.test")
+    sender = FakeMailSender()
+    app = create_app(mail_sender=sender)
+    app.state.support_notifier.max_per_hour = 1
+    app.dependency_overrides[require_actor] = lambda: p1
+
+    with TestClient(app) as client:
+        for _ in range(2):
+            res = client.post(f"/scopes/{s1}/support/tickets", json=_ticket_payload())
+            assert res.status_code == 201
+        assert client.get(f"/scopes/{s1}/support/tickets").json()["total"] == 2
+
+    assert len(sender.sent_support) == 1

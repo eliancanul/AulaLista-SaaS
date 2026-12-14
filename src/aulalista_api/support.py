@@ -312,6 +312,9 @@ class SupportNotifier:
             return True
 
     def notify(self, ticket: dict, screenshot_data_url: str | None) -> None:
+        """Send one notice. Call only after admit() returned True."""
+        if not self.enabled:
+            return
         try:
             png, _, _ = decode_png_screenshot(screenshot_data_url)
             self.mail_sender.send_support_notice(
