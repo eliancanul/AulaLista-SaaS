@@ -85,7 +85,7 @@ class AgentChatProvider(Protocol):
 # Las acciones (asistencia, entregas, calificaciones, ajustes, impresión) las hace
 # el motor de reglas de Luna en la interfaz, no el modelo (spec 0016, «Límites»).
 NO_SIMULATED_ACTIONS_RULE = (
-    "5) Sólo respondes con texto: no puedes registrar asistencia, marcar entregas, "
+    "Sólo respondes con texto; no puedes registrar asistencia, marcar entregas, "
     "calificar, cambiar ajustes, guardar, enviar ni imprimir nada. Nunca digas que "
     "ya lo hiciste (por ejemplo, «Listo, registré la falta»). Si el docente te pide "
     "una de esas acciones, dile con claridad que no quedó registrada y que puede "
