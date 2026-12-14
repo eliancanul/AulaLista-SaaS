@@ -19,6 +19,7 @@ from aulalista_api.agent_chat import (
 )
 from aulalista_api.materials import MaterialError
 from aulalista_api.openai_agent_chat import (
+    NO_SIMULATED_ACTIONS_RULE,
     AgentChatProviderError,
     AgentPromptContext,
     FakeAgentChatProvider,
@@ -450,3 +451,20 @@ def test_unified_chat_auto_routes_subjects_and_keeps_contexts_isolated(
     general_instructions = build_agent_instructions(ctx3).lower()
     assert "la coordinadora general (orquestadora)" not in general_instructions
     assert "nunca menciones 'orquestador'" in general_instructions
+
+
+def test_luna_prompts_forbid_claiming_actions_it_did_not_perform():
+    """Spec 0016: Luna nunca simula una acción que no hizo; el modelo no registra nada."""
+    for kind, subject in (("orchestrator", None), ("subject", "Matemáticas")):
+        instructions = build_agent_instructions(
+            AgentPromptContext(
+                agent_kind=kind,
+                school_name="Escuela Sintética",
+                grade="4.º A",
+                shift="matutino",
+                subject_name=subject,
+            )
+        )
+        assert NO_SIMULATED_ACTIONS_RULE in instructions
+        assert "Nunca digas que ya lo hiciste" in instructions
+        assert "registrar asistencia" in instructions
