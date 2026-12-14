@@ -131,7 +131,7 @@ def create_app(
     install_maintenance_routes(app, engine)
     install_agent_chat_routes(app, engine, provider=agent_chat_provider)
     install_account_routes(app, engine)
-    install_support_routes(app, engine)
+    install_support_routes(app, engine, mail_sender=mail_sender)
     install_curriculum_routes(app, engine)
     install_document_routes(app, engine, web_search_provider=web_search_provider)
     install_billing_routes(app, engine)

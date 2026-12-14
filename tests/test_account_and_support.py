@@ -16,10 +16,13 @@ from aulalista_api.database import PersonalScope, Principal
 from aulalista_api.mail_sender import (
     FakeMailSender,
     SmtpMailSender,
+    UnconfiguredMailSender,
     build_otp_email_message,
+    build_support_notice_message,
     load_auth_email_sender_from_env,
 )
 from aulalista_api.material_routes import require_actor
+from aulalista_api.support import SupportNotifier
 
 
 def _make_valid_png(width: int = 8, height: int = 8) -> bytes:
@@ -299,3 +302,142 @@ def test_support_debug_backlog_with_screenshot_and_redaction(runtime_database):
             ).status_code
             == 404
         )
+
+
+def test_support_notice_message_is_single_line_subject_with_screenshot():
+    png = _make_valid_png()
+    msg = build_support_notice_message(
+        from_email="app@example.test",
+        to_email="dev@example.test",
+        ticket={
+            "id": "t-1",
+            "summary": "No imprime\r\nBcc: intruso@example.test",
+            "severity": "high",
+            "category": "impresion",
+            "description": "Se quedó girando.",
+            "debug_bundle": {"appState": "MARCADOR-DEBUG"},
+            "server_diagnostics": {"flags": "MARCADOR-DIAG"},
+        },
+        screenshot_png=png,
+    )
+    decoded = "".join(
+        part.get_content()
+        for part in msg.walk()
+        if part.get_content_maintype() == "text"
+    )
+    assert "Se quedó girando." in decoded
+    assert "MARCADOR-DEBUG" not in decoded and "MARCADOR-DIAG" not in decoded
+    assert msg["To"] == "dev@example.test"
+    assert "\n" not in msg["Subject"] and "\r" not in msg["Subject"]
+    assert msg["Bcc"] is None
+    assert msg["Subject"].startswith("[AulaLista soporte · high] No imprime")
+    body = msg.get_body(preferencelist=("plain",)).get_content()
+    assert "Se quedó girando." in body and "t-1" in body
+    attachments = list(msg.iter_attachments())
+    assert len(attachments) == 1
+    assert attachments[0].get_content_type() == "image/png"
+    assert attachments[0].get_content() == png
+
+
+def test_support_notifier_is_off_without_address_or_smtp_and_swallows_failures():
+    assert SupportNotifier(FakeMailSender(), "  ").admit() is False
+    assert (
+        SupportNotifier(UnconfiguredMailSender(), "dev@example.test").admit() is False
+    )
+
+    failing = FakeMailSender(fail_with="smtp_send_failed")
+    SupportNotifier(failing, "dev@example.test").notify({"id": "x"}, None)
+    assert failing.sent_support == []
+
+
+def test_support_notifier_caps_notices_per_rolling_hour():
+    now = [1000.0]
+    notifier = SupportNotifier(
+        FakeMailSender(), "dev@example.test", max_per_hour=2, clock=lambda: now[0]
+    )
+    assert notifier.admit() and notifier.admit()
+    assert notifier.admit() is False
+    now[0] += 3600
+    assert notifier.admit() is True
+
+
+def _ticket_payload(**extra):
+    return {
+        "category": "impresion",
+        "severity": "high",
+        "summary": "No imprime el anexo",
+        "description": "Se quedó girando.",
+        **extra,
+    }
+
+
+def test_support_ticket_emails_maintainer_when_configured(
+    runtime_database, monkeypatch
+):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.setenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", "dev@example.test")
+    sender = FakeMailSender()
+    app = create_app(mail_sender=sender)
+    app.dependency_overrides[require_actor] = lambda: p1
+    png = _make_valid_png()
+    data_url = "data:image/png;base64," + base64.b64encode(png).decode()
+
+    with TestClient(app) as client:
+        res = client.post(
+            f"/scopes/{s1}/support/tickets",
+            json=_ticket_payload(screenshot_data_url=data_url),
+        )
+        assert res.status_code == 201
+
+    assert len(sender.sent_support) == 1
+    to_email, ticket, screenshot = sender.sent_support[0]
+    assert to_email == "dev@example.test"
+    assert ticket["id"] == res.json()["id"]
+    assert ticket["summary"] == "No imprime el anexo"
+    assert screenshot == png
+
+
+def test_support_ticket_sends_nothing_without_notify_address(
+    runtime_database, monkeypatch
+):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.delenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", raising=False)
+    sender = FakeMailSender()
+    app = create_app(mail_sender=sender)
+    app.dependency_overrides[require_actor] = lambda: p1
+
+    with TestClient(app) as client:
+        res = client.post(f"/scopes/{s1}/support/tickets", json=_ticket_payload())
+        assert res.status_code == 201
+
+    assert sender.sent_support == []
+
+
+def test_support_ticket_is_saved_when_notice_fails(runtime_database, monkeypatch):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.setenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", "dev@example.test")
+    app = create_app(mail_sender=FakeMailSender(fail_with="smtp_send_failed"))
+    app.dependency_overrides[require_actor] = lambda: p1
+
+    with TestClient(app) as client:
+        res = client.post(f"/scopes/{s1}/support/tickets", json=_ticket_payload())
+        assert res.status_code == 201
+        listed = client.get(f"/scopes/{s1}/support/tickets")
+        assert listed.json()["total"] == 1
+
+
+def test_support_route_respects_notice_cap(runtime_database, monkeypatch):
+    p1, s1 = _seed_user(runtime_database)
+    monkeypatch.setenv("AULALISTA_SUPPORT_NOTIFY_EMAIL", "dev@example.test")
+    sender = FakeMailSender()
+    app = create_app(mail_sender=sender)
+    app.state.support_notifier.max_per_hour = 1
+    app.dependency_overrides[require_actor] = lambda: p1
+
+    with TestClient(app) as client:
+        for _ in range(2):
+            res = client.post(f"/scopes/{s1}/support/tickets", json=_ticket_payload())
+            assert res.status_code == 201
+        assert client.get(f"/scopes/{s1}/support/tickets").json()["total"] == 2
+
+    assert len(sender.sent_support) == 1

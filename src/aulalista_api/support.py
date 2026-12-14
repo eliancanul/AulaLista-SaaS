@@ -5,8 +5,10 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import logging
 import os
 import threading
+import time
 from collections import deque
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -30,6 +32,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from aulalista_api.database import SCHEMA_REVISION, Base
+from aulalista_api.mail_sender import MailSender, MailSendError
 from aulalista_api.materials import MaterialError, authorize
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -262,6 +265,69 @@ def _ticket_summary(row: SupportTicket, *, include_bundles: bool = False) -> dic
         doc["debug_bundle"] = row.debug_bundle or {}
         doc["server_diagnostics"] = row.server_diagnostics or {}
     return doc
+
+
+logger = logging.getLogger(__name__)
+
+
+class SupportNotifier:
+    """Best-effort email to the maintainer after a ticket is committed.
+
+    Notices share the SMTP account with sign-in codes and printing, so they are
+    capped per process: past the cap the ticket is still saved, only the email
+    is skipped.
+    """
+
+    def __init__(
+        self,
+        mail_sender: MailSender,
+        to_email: str | None,
+        *,
+        max_per_hour: int = 20,
+        clock=time.monotonic,
+    ) -> None:
+        self.mail_sender = mail_sender
+        self.to_email = (to_email or "").strip() or None
+        self.max_per_hour = max_per_hour
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._sent_at: deque[float] = deque()
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.to_email and self.mail_sender.is_configured)
+
+    def admit(self) -> bool:
+        """Reserve one notice slot in the rolling hour; False when off or capped."""
+        if not self.enabled:
+            return False
+        now = self._clock()
+        with self._lock:
+            while self._sent_at and now - self._sent_at[0] >= 3600:
+                self._sent_at.popleft()
+            if len(self._sent_at) >= self.max_per_hour:
+                logger.warning("support_notice_capped")
+                return False
+            self._sent_at.append(now)
+            return True
+
+    def notify(self, ticket: dict, screenshot_data_url: str | None) -> None:
+        """Send one notice. Call only after admit() returned True."""
+        if not self.enabled:
+            return
+        try:
+            png, _, _ = decode_png_screenshot(screenshot_data_url)
+            self.mail_sender.send_support_notice(
+                to_email=self.to_email,
+                ticket=ticket,
+                screenshot_png=png,
+            )
+        except MailSendError as exc:
+            logger.warning(
+                "support_notice_failed ticket=%s code=%s", ticket.get("id"), exc.code
+            )
+        except Exception:
+            logger.exception("support_notice_failed ticket=%s", ticket.get("id"))
 
 
 class SupportService:
