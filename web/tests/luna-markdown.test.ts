@@ -140,28 +140,30 @@ describe("casos límite", () => {
 
 describe("TurnDocument", () => {
   const api = { session: { scopeId: "s1" } } as never;
+  const onOpen = () => {};
   const document = { id: "d1", filename: "Planeación de fracciones.pdf", page_count: 3, revoked: false };
 
   it("muestra el PDF guardado con sus dos acciones", () => {
-    const html = renderToStaticMarkup(createElement(TurnDocumentCard, { api, document }));
+    const html = renderToStaticMarkup(createElement(TurnDocumentCard, { api, document, onOpen }));
     expect(html).toContain("<strong>Planeación de fracciones</strong>");
-    expect(html).toContain("3 páginas · Guardado en Documentos");
-    expect(html).toContain('href="/scopes/s1/documents/d1/file"');
+    expect(html).toContain("3 páginas");
+    expect(html).toContain("Guardado en Documentos");
+    expect(html).toContain(">Abrir</button>");
     expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true"');
   });
 
   it("un documento eliminado no ofrece abrirlo", () => {
     const html = renderToStaticMarkup(
-      createElement(TurnDocumentCard, { api, document: { ...document, revoked: true } }),
+      createElement(TurnDocumentCard, { api, document: { ...document, revoked: true }, onOpen }),
     );
     expect(html).toContain("Lo eliminaste de Documentos");
-    expect(html).not.toContain("href=");
+    expect(html).not.toMatch(/href=|<button/);
   });
 
   it("una respuesta anterior sólo se abre como PDF", () => {
     const html = renderToStaticMarkup(
-      createElement(TurnPdfLink, { api, channelKey: "orchestrator:g", turnNumber: 2 }),
+      createElement(TurnPdfLink, { api, channelKey: "orchestrator:g", turnNumber: 2, onOpen }),
     );
-    expect(html).toContain('href="/scopes/s1/agent-chat/channels/orchestrator%3Ag/turns/2/pdf"');
+    expect(html).toContain(">Abrir PDF</button>");
   });
 });

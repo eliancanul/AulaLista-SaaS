@@ -3,59 +3,6 @@
    Tokens Barro (oscuro y claro) · Spec 0016 + 0017
    ========================================================================== */
 
-.luna-workspace-split {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  width: 100%;
-}
-
-.luna-workspace-split .chat-panel {
-  flex: 1;
-  min-width: 0;
-}
-
-.luna-side-pane {
-  width: min(560px, 48%);
-  flex: none;
-  border-left: 1px solid var(--stroke);
-  background: var(--canvas);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(100dvh - 58px);
-  overflow: hidden;
-  animation: luna-card-in var(--ac-dur-panel, 220ms) var(--ac-ease-spring, ease-out);
-}
-
-.luna-side-pane-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--stroke);
-  background: var(--surface);
-}
-
-.luna-side-pane-head strong {
-  font-size: 14.5px;
-  color: var(--ink);
-}
-
-.luna-side-pane-head small {
-  display: block;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.luna-side-pane-body {
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-}
-
 /* ---------- entity underline in user bubble ---------- */
 .luna-entity {
   background: transparent;
@@ -112,8 +59,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .luna-card,
-  .luna-side-pane {
+  .luna-card {
     animation: luna-fade-in 120ms linear;
   }
 }
@@ -875,18 +821,6 @@
   flex: 1;
   min-height: 44px;
   font-size: 13.5px;
-}
-
-@media (max-width: 960px) {
-  .luna-workspace-split {
-    flex-direction: column;
-  }
-  .luna-side-pane {
-    width: 100%;
-    max-height: 55dvh;
-    border-left: 0;
-    border-top: 1px solid var(--stroke);
-  }
 }
 
 @media (max-width: 640px) {

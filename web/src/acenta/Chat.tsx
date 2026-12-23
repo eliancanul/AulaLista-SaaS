@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AcentaController, PanelView } from "./controller";
 import type { ChatUsage } from "./chat-contracts";
@@ -8,6 +8,7 @@ import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
 import { LunaAvatar, NextSteps, buildTodayCards, greetingFor } from "./ChatHome";
 import { SchoolSwitcher } from "./SchoolSwitcher";
+import { panelTitles } from "./WorkspacePanels";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
 import { DocumentFieldDebouncer } from "./luna/document-persistence";
@@ -27,14 +28,25 @@ import {
   type QuickToolAction,
 } from "./luna";
 import { LunaMarkdown, isExportableReply } from "./luna/markdown";
-import { TurnDocumentCard, TurnPdfLink } from "./luna/TurnDocument";
+import { TurnDocumentCard, TurnPdfLink, type OpenPdf } from "./luna/TurnDocument";
 import { canReplay, replayPendingTurns } from "./luna/retry";
+import { PdfPages } from "./side-panel/PdfPages";
+import { SidePanel } from "./side-panel/SidePanel";
+import { NO_TABS, closeTab, openTab, replaceTab, visibleTabs, type SideTab } from "./side-panel/tabs";
 import "./chat.css";
 import "./luna/luna.css";
 
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 type DemoImportModule = typeof import("./luna/demo-import");
 const NO_LUNA_TURNS: LunaTurn[] = [];
+const WORKSPACE_TAB = "workspace";
+const VIEW_TITLES: Record<GroupNavTarget, string> = {
+  bitacora: "Bitácora",
+  alumnos: "Alumnos",
+  evaluar: "Evaluar",
+  entrega: "Entrega del mes",
+  ciclo: "Ciclo escolar",
+};
 let demoImportCache: DemoImportModule | null = null;
 const demoImportPromise: Promise<DemoImportModule> | null = IS_DEMO
   ? import("./luna/demo-import").then((mod) => {
@@ -249,6 +261,7 @@ export function Chat({
   onboardingVisible = false,
   panel,
   panelView = null,
+  onPanelClose,
   groupRepo,
   groupMemory,
   topbarSlot = null,
@@ -260,6 +273,7 @@ export function Chat({
   onboardingVisible?: boolean;
   panel?: ReactNode;
   panelView?: PanelView | null;
+  onPanelClose?: () => void;
   groupRepo?: GroupRepository;
   groupMemory?: Map<string, unknown>;
   /** Barra superior del shell Barro: el encabezado del chat se proyecta ahí en lugar de abrir otra barra. */
@@ -315,7 +329,45 @@ export function Chat({
   const lunaTurnsRef = useRef<LunaTurn[]>(lunaTurns);
   lunaTurnsRef.current = lunaTurns;
   const [printerPrefs, setPrinterPrefs] = useState<PrinterPrefs>(() => ({ ...DEFAULT_PRINTER_PREFS }));
-  const [splitPane, setSplitPane] = useState<{ view: GroupNavTarget; label: string; turnId: string } | null>(null);
+  const [sideTabs, setSideTabs] = useState(NO_TABS);
+  const tabsShown = visibleTabs(sideTabs, lunaGroupId);
+  const activeTab = tabsShown.tabs.find((t) => t.id === tabsShown.activeId);
+  const viewTab = (view: GroupNavTarget, turnId: string): SideTab => ({
+    id: `view-${lunaGroupId}-${view}`,
+    kind: "view",
+    title: VIEW_TITLES[view],
+    view,
+    groupId: lunaGroupId,
+    turnId,
+  });
+  const openPdf: OpenPdf = ({ id, ...pdf }) => setSideTabs((cur) => openTab(cur, { id: `pdf-${id}`, kind: "pdf", ...pdf }));
+  const closeSideTab = (id: string) => {
+    if (id === WORKSPACE_TAB) return onPanelClose?.();
+    setSideTabs((cur) => closeTab(cur, id));
+    input.current?.focus({ preventScroll: true });
+  };
+  // Con el menú Barro, contexto y herramientas son una pestaña más; el menú original conserva su columna.
+  const tabbedPanel = Boolean(onAddSchool);
+  const inlinePanel = tabbedPanel ? null : panel;
+  useLayoutEffect(() => {
+    if (!tabbedPanel) return;
+    setSideTabs((cur) =>
+      panelView
+        ? openTab(cur, { id: WORKSPACE_TAB, kind: "workspace", title: panelTitles[panelView] })
+        : closeTab(cur, WORKSPACE_TAB),
+    );
+  }, [tabbedPanel, panelView]);
+  const activeTabId = activeTab?.id;
+  useEffect(() => {
+    if (!activeTabId || activeTabId === WORKSPACE_TAB) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], [role=menu], [role=listbox]")) return;
+      closeSideTab(activeTabId);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTabId]);
   const [lunaAnnouncement, setLunaAnnouncement] = useState("");
   const [acIndex, setAcIndex] = useState(0);
   const docDebouncerRef = useRef<DocumentFieldDebouncer | null>(null);
@@ -377,7 +429,7 @@ export function Chat({
   useEffect(() => {
     const el = input.current;
     if (!el) return;
-    const raw = activeDraft;
+    const raw = agentThread.sendingText !== undefined && useAgentChat ? "" : activeDraft;
     if (!raw.length) {
       el.style.height = "24px";
       el.style.overflowY = "hidden";
@@ -393,10 +445,10 @@ export function Chat({
     const clamped = Math.max(24, Math.min(144, natural));
     el.style.height = `${clamped}px`;
     el.style.overflowY = natural > 144 ? "auto" : "hidden";
-  }, [activeDraft, isMultiline]);
+  }, [activeDraft, isMultiline, useAgentChat, agentThread.sendingText]);
 
   useEffect(() => {
-    if (!overflowOpen && !plusOpen && !splitPane) return;
+    if (!overflowOpen && !plusOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (overflowOpen && overflowRef.current && !overflowRef.current.contains(target)) {
@@ -416,9 +468,6 @@ export function Chat({
           setPlusOpen(false);
           plusTriggerRef.current?.focus();
         }
-        if (splitPane) {
-          setSplitPane(null);
-        }
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -427,7 +476,7 @@ export function Chat({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [overflowOpen, plusOpen, splitPane]);
+  }, [overflowOpen, plusOpen]);
 
   const groupLoaded = groupSaveState?.loaded !== false;
   const replayPending = (onlyId?: string) => {
@@ -478,7 +527,9 @@ export function Chat({
 
   const legacyTurns = thread.document?.turns ?? [];
   const agentTurns = agentThread.turns;
-  const hasMessages = (useAgentChat ? agentTurns.length > 0 : legacyTurns.length > 0) || lunaTurns.length > 0;
+  const sendingText = useAgentChat ? agentThread.sendingText : undefined;
+  const hasMessages =
+    (useAgentChat ? agentTurns.length > 0 || sendingText !== undefined : legacyTurns.length > 0) || lunaTurns.length > 0;
 
   const lastArchivedIdx = throughTurn > 0
     ? (useAgentChat ? agentTurns : legacyTurns).reduce(
@@ -586,6 +637,8 @@ export function Chat({
       return;
     }
     setEmptyGroupNotice(null);
+    justSent.current = true;
+    if (isHome && composer.current) travelFrom.current = { top: composer.current.getBoundingClientRect().top, at: performance.now() };
     if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
       if (!groupReady()) return;
       runLocalPrompt(trimmed);
@@ -633,8 +686,11 @@ export function Chat({
       );
     },
     onRetry: retryPendingTurn,
-    onOpenSideBySide: (view, label, turnId) => {
-      setSplitPane((cur) => (cur?.turnId === turnId && cur.view === view ? null : { view, label, turnId }));
+    onOpenSideBySide: (view, _label, turnId) => {
+      const tab = viewTab(view, turnId);
+      // El mismo botón de la tarjeta abre y cierra su pestaña.
+      if (activeTab?.id === tab.id && activeTab.kind === "view" && activeTab.turnId === turnId) closeSideTab(tab.id);
+      else setSideTabs((cur) => openTab(cur, tab));
     },
     onSendFollowUp: (prompt) => {
       runLocalPrompt(prompt);
@@ -803,6 +859,32 @@ export function Chat({
   };
 
   const isHome = !archive && !hasMessages;
+
+  // Al enviar el primer mensaje, el composer viaja del centro a su lugar de abajo.
+  const composer = useRef<HTMLFormElement>(null);
+  const travelFrom = useRef<{ top: number; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const from = travelFrom.current;
+    travelFrom.current = null;
+    const form = composer.current;
+    if (isHome || !from || !form || performance.now() - from.at > 1000) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    form.animate(
+      [{ transform: `translateY(${from.top - form.getBoundingClientRect().top}px)` }, { transform: "none" }],
+      { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }, [isHome]);
+
+  // Lo recién enviado y su respuesta quedan a la vista; abrir un historial no mueve la página.
+  const turnsList = useRef<HTMLOListElement>(null);
+  const justSent = useRef(false);
+  const turnCount = agentTurns.length + lunaTurns.length;
+  useEffect(() => {
+    if (!justSent.current) return;
+    if (sendingText === undefined) justSent.current = false;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    turnsList.current?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
+  }, [sendingText, turnCount]);
   const activeGroupLabel = hasGroup
     ? activeSchool.grade
     : groupState
@@ -940,7 +1022,7 @@ export function Chat({
   );
 
   const chatSection = <section
-    className={`chat-panel conversation-panel${panel ? " with-panel" : ""}${hasMessages ? " has-messages" : " is-empty"}${archive ? " is-archive" : ""}`}
+    className={`chat-panel conversation-panel${inlinePanel ? " with-panel" : ""}${hasMessages ? " has-messages" : " is-empty"}${archive ? " is-archive" : ""}`}
     aria-labelledby="chat-title"
   >
     <div className="chat-history-area">
@@ -1002,7 +1084,7 @@ export function Chat({
         </button>
       )}
 
-      <ol className="chat-turns" aria-label="Historial de la conversación">
+      <ol ref={turnsList} className="chat-turns" aria-label="Historial de la conversación">
         {useAgentChat
           ? agentTurns.map((turn, idx) => {
               const isArchivedTurn = throughTurn > 0 && turn.number <= throughTurn;
@@ -1025,9 +1107,9 @@ export function Chat({
                       <>
                         <LunaMarkdown text={turn.assistant_text ?? ""} />
                         {turn.document ? (
-                          <TurnDocumentCard api={controller.api} document={turn.document} />
+                          <TurnDocumentCard api={controller.api} document={turn.document} onOpen={openPdf} />
                         ) : turn.assistant_text && isExportableReply(turn.assistant_text) ? (
-                          <TurnPdfLink api={controller.api} channelKey={activeTarget.channelKey} turnNumber={turn.number} />
+                          <TurnPdfLink api={controller.api} channelKey={activeTarget.channelKey} turnNumber={turn.number} onOpen={openPdf} />
                         ) : null}
                       </>
                     ) : (
@@ -1096,7 +1178,7 @@ export function Chat({
                   turn={lt}
                   state={groupState}
                   repo={groupRepo}
-                  activeSplitTurnId={splitPane?.turnId ?? null}
+                  activeSplitTurnId={activeTab?.kind === "view" ? activeTab.turnId : null}
                   handlers={lunaHandlers}
                 />
               ) : (
@@ -1110,13 +1192,32 @@ export function Chat({
             </article>
           </li>
         ))}
+        {sendingText !== undefined && (
+          <li key="sending" className="chat-turn is-sending">
+            <article className="chat-message chat-user" aria-label="Tu mensaje">
+              <h2 className="sr-only">Tú</h2>
+              <p>{sendingText}</p>
+            </article>
+            {/* El lector de pantalla lo anuncia en .chat-status. */}
+            <div className="chat-message chat-assistant" aria-hidden="true">
+              <span className="chat-assistant-head">
+                <LunaAvatar />
+              </span>
+              <div className="luna-typing">
+                <i />
+                <i />
+                <i />
+              </div>
+            </div>
+          </li>
+        )}
       </ol>
 
-      <div role="status" aria-live="polite" className={`chat-status${lunaAnnouncement ? " sr-only" : ""}`}>
-        {lunaAnnouncement
-          ? lunaAnnouncement
-          : activeStatus === "sending"
-            ? "Luna está respondiendo…"
+      <div role="status" aria-live="polite" className={`chat-status${lunaAnnouncement || sendingText !== undefined ? " sr-only" : ""}`}>
+        {activeStatus === "sending"
+          ? "Luna está respondiendo…"
+          : lunaAnnouncement
+            ? lunaAnnouncement
             : useAgentChat
               ? agentThread.contextNotice
               : (thread.contextNotice ||
@@ -1208,7 +1309,7 @@ export function Chat({
         </button>
       )}
     </div>
-    {panel}
+    {inlinePanel}
     {!archive && <div className="chat-compose-area">
       <div className="chat-composer-shell" ref={plusRef}>
         {IS_DEMO && groupRepo && (
@@ -1380,6 +1481,7 @@ export function Chat({
           </div>
         )}
         <form
+          ref={composer}
           className={`chat-composer${isHome ? " is-home" : ""}${isMultiline && !isHome ? " is-multiline" : ""}`}
           onSubmit={event => { event.preventDefault(); submitMessage(); }}
         >
@@ -1389,7 +1491,7 @@ export function Chat({
             className="chat-composer-input"
             ref={input}
             rows={1}
-            value={activeDraft}
+            value={sendingText === undefined ? activeDraft : ""}
             disabled={useAgentChat ? agentThread.status === "sending" : !!thread.pending}
             placeholder={placeholderText}
             aria-describedby="chat-input-hint"
@@ -1477,36 +1579,37 @@ export function Chat({
     </div>}
   </section>;
 
-  if (!splitPane || !groupRepo) return chatSection;
-
   return (
-    <div className="luna-workspace-split">
+    <div className={`chat-split${tabsShown.tabs.length ? "" : " is-closed"}`}>
       {chatSection}
-      <aside className="luna-side-pane" aria-label={`Vista completa: ${splitPane.label}`}>
-        <div className="luna-side-pane-head">
-          <div>
-            <strong>{splitPane.label.replace(/^Abrir en\s*/i, "")}</strong>
-            <small>Estado compartido en vivo · Esc para cerrar</small>
-          </div>
-          <button
-            type="button"
-            className="luna-btn is-ghost is-sm"
-            aria-label="Cerrar vista lateral"
-            onClick={() => setSplitPane(null)}
-          >
-            Cerrar
-          </button>
-        </div>
-        <div className="luna-side-pane-body">
-          <GroupWorkspaceView
-            key={lunaGroupId}
-            view={splitPane.view}
-            repo={groupRepo}
-            memory={groupMemory ?? new Map()}
-            navigate={(v) => setSplitPane((cur) => (cur ? { ...cur, view: v } : null))}
-          />
-        </div>
-      </aside>
+      {tabsShown.tabs.length > 0 && (
+        <SidePanel
+          state={tabsShown}
+          onSelect={(id) => setSideTabs((cur) => ({ ...cur, activeId: id }))}
+          onClose={closeSideTab}
+          onCloseAll={() => {
+            setSideTabs(NO_TABS);
+            onPanelClose?.();
+            input.current?.focus({ preventScroll: true });
+          }}
+          render={(tab) =>
+            tab.kind === "pdf" ? (
+              <PdfPages url={tab.url} title={tab.title} />
+            ) : tab.kind === "workspace" ? (
+              panel
+            ) : groupRepo ? (
+              <GroupWorkspaceView
+                view={tab.view}
+                repo={groupRepo}
+                memory={groupMemory ?? new Map()}
+                navigate={(view) =>
+                  setSideTabs((cur) => replaceTab(cur, tab.id, viewTab(view, tab.turnId)))
+                }
+              />
+            ) : null
+          }
+        />
+      )}
     </div>
   );
 }

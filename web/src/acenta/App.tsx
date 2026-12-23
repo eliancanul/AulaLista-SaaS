@@ -1020,6 +1020,7 @@ function Workspace({
             <Chat
               controller={controller}
               panelView={panelView}
+              onPanelClose={closePanel}
               groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onboardingVisible={onboardingWithComposer}

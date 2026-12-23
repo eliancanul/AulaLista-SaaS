@@ -67,6 +67,8 @@ export interface AgentChannelThread {
   contextDraft: string | null;
   contextNotice: string;
   status: "idle" | "loading" | "sending" | "error";
+  /** Mensaje en camino: ya se muestra enviado mientras Luna responde. Si falla, sigue en `draft`. */
+  sendingText?: string;
   error: string;
   loaded: boolean;
 }
@@ -341,7 +343,7 @@ export class AgentChatController {
     const expectedVersion = current.channel?.version ?? 0;
     const epoch = this.epoch;
     const operationId = crypto.randomUUID();
-    this.patchThread(channelKey, { status: "sending", error: "", contextNotice: "" });
+    this.patchThread(channelKey, { status: "sending", sendingText: text, error: "", contextNotice: "" });
     try {
       const res = (await this.api.scopedJson(
         `agent-chat/channels/${encodeURIComponent(channelKey)}/turns`,
@@ -371,6 +373,7 @@ export class AgentChatController {
         channel: res.channel,
         turns: ordered,
         draft: latest.draft === text ? "" : latest.draft,
+        sendingText: undefined,
         status: "idle",
         error: "",
         loaded: true,
@@ -387,6 +390,7 @@ export class AgentChatController {
       if (!this.live(epoch)) return false;
       this.patchThread(channelKey, {
         status: "error",
+        sendingText: undefined,
         error: formatAgentError(error),
       });
       if (error instanceof ApiError && error.code === "conflict") {
