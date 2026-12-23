@@ -61,7 +61,6 @@ const PHRASES = {
     "Regina no trajo el anexo 1, todos los demás sí",
     "Todos hicieron el anexo 1, sólo faltó Regina",
     "Nada más Regina no entregó el anexo 1 de todos",
-    "Anexo 1: todos menos Regina",
     "Todos entregaron el anexo 1 pero a Regina se le olvidó",
     "El anexo 1 no lo trajo Regina, todos los demás sí",
     "Del anexo 1 me falta Regina, todos los demás ya",
@@ -99,4 +98,15 @@ describe.each(Object.entries(PHRASES) as [Truth, string[]][])("Regina %s", (trut
       }
     }
   });
+});
+
+it("«Anexo 1: todos menos Regina» no dice qué hicieron: pregunta siempre", () => {
+  const text = "Anexo 1: todos menos Regina";
+  for (const [, decision] of ANNEX) {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = structuredClone(repo.snapshot());
+    const { turn } = runDecision(decision, text, maskStudents(text, before.students), repo, DEFAULT_PRINTER_PREFS)!;
+    expect(turn.assistantText).toContain("no guardé nada");
+    expect(repo.snapshot()).toEqual(before);
+  }
 });
