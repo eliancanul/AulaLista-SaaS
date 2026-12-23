@@ -36,3 +36,12 @@ Se guarda como otro PDF del turno, «Rúbrica - …» o «Lista de cotejo - …�
 ## No incluye
 
 Capturar calificaciones: la pestaña «Evaluar» sigue igual y no se conecta en este corte. Tampoco cambia las herramientas didácticas.
+
+## Precisiones de la implementación
+
+- «Al planear» es automático sólo con grado de primaria reconocido. A petición funciona en cualquier grado.
+- Preguntar por una rúbrica («¿qué es…?», «¿cómo hago…?»), calificar con ella o «todo en sí» no la ofrece.
+- Dos niveles que sólo se distinguen por «muy» cuentan como repetidos. Que un indicador empiece con verbo en presente se pide a la IA, no se valida.
+- La letra de los criterios baja de 9.5 a 8 pt para que la primera página incluya el inicio del registro; si ni así cabe, se rechaza. Con muchas columnas sus encabezados van girados.
+- Si sólo falló el instrumento, del reintento se toma nada más el instrumento.
+- El PDF lleva nombres: vive en Documentos como cualquier otro y se borra desde ahí. Borrar a un estudiante no reescribe los PDF ya entregados.

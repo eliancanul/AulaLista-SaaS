@@ -131,7 +131,7 @@ def test_sheets_are_offered_only_when_asked(text, expected):
 
 def test_planning_offers_sheets_with_the_official_pdas():
     fields = document_fields(payload("Hazme la planeación de plantas"))
-    assert list(fields) == ["titulo", "pda", "hojas", "contenido"]
+    assert list(fields) == ["titulo", "pda", "hojas", "instrumento", "contenido"]
 
 
 @pytest.mark.parametrize(

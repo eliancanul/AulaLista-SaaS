@@ -44,6 +44,8 @@ from aulalista_api.document_security import (
     sniff_and_validate_document,
 )
 from aulalista_api.document_worker import run_isolated_extraction
+from aulalista_api.instrument_rules import SOURCE_MARK as INSTRUMENT_SOURCE_MARK
+from aulalista_api.instrument_rules import instrument_outline
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.worksheet_rules import SOURCE_MARK, sheets_outline
 
@@ -276,9 +278,12 @@ def document_payload(
         "updated_at": row.updated_at.astimezone(UTC).isoformat(),
     }
     shown = row.extracted_text
-    if row.ocr_engine == LUNA_DOCUMENT_ENGINE and (shown or "").startswith(SOURCE_MARK):
-        # Los datos de las hojas son para la IA; la docente no ve JSON.
-        shown = sheets_outline(shown)
+    if row.ocr_engine == LUNA_DOCUMENT_ENGINE:
+        # Los datos de hojas e instrumentos son para la IA; la docente no ve JSON.
+        if (shown or "").startswith(SOURCE_MARK):
+            shown = sheets_outline(shown)
+        elif (shown or "").startswith(INSTRUMENT_SOURCE_MARK):
+            shown = instrument_outline(shown)
     if include_text:
         out["extracted_text"] = shown if row.status != "revoked" else None
     else:
