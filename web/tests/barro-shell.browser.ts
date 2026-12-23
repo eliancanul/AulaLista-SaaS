@@ -250,6 +250,8 @@ test("los controles de cada vista conservan su estilo en la barra de detalle", a
 test("un registro pendiente sin red no pasa a otro grupo al cambiar y reconectar", async ({ page, context }) => {
   await mountBarro(page);
   const input = page.locator("#chat-message");
+  // Sin la primera carga del chat y del grupo no hay registro que dejar pendiente.
+  await page.waitForLoadState("networkidle");
   await context.setOffline(true);
   await input.fill("Hoy faltó Mateo");
   await input.press("Enter");
