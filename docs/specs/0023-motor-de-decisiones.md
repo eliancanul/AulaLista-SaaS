@@ -43,6 +43,8 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **Ambigüedad.** Se conserva la decisión 9 de la 0016: se aplica la mejor opción, en ocre y con
   «Cambiar alumno». No se pregunta.
 - **Sin red o sin IA.** Las reglas de texto actuales quedan como respaldo; Luna sigue marcando faltas.
+  Un anexo sin nombres sólo se da por entregado a todos si la frase lo dice completa («todos hicieron el
+  anexo 14») o sólo lo abre («anexo 14»); lo demás se pregunta.
 - **Costo.** Cada consulta ronda 0.0001 USD, se registra en `usage_ledger_event` (`ai_decision`) y cuenta en
   el tope del ámbito junto con el chat, también si la respuesta no sirvió. Al agotarse, se usa el respaldo.
 - **Repetir** el envío con la misma clave se rechaza (409): no vuelve a cobrar ni aplica dos veces.

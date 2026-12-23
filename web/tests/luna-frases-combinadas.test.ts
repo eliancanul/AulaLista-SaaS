@@ -1,3 +1,4 @@
+import { readGroupPhrase } from "../src/acenta/luna/groupPhrase";
 /**
  * Frases armadas con piezas de las que se conoce la respuesta: lo que pasó con Regina, con Bruno y con los
  * demás. Con cualquier decisión, y sin IA, nunca se guarda algo falso; la decisión correcta de quien se
@@ -378,13 +379,24 @@ it.each(["¿Quién lleva 3 o más faltas?", "Lista de alumnos con 5 o más falta
   expect(payload.kind).not.toBe("limits");
 });
 
+it("el saludo y «los ejercicios del anexo» no estorban la lectura", () => {
+  expect(readGroupPhrase("buenos dias, hoy vinieron todos menos [a1]")).toEqual({ people: new Map([["a1", "falto"]]), rest: "vino" });
+  expect(readGroupPhrase("todos hicieron los ejercicios del anexo 1 menos [a1]")).toEqual({ people: new Map([["a1", "debe"]]), rest: "entrego" });
+  expect(readGroupPhrase("ayer falto [a1], hoy vinieron todos")).toBeNull();
+});
+
 describe("sin IA, un anexo sin nombres", () => {
   const local = (text: string) => {
     const repo = new MemoryGroupRepository(structuredClone(base));
     const before = structuredClone(repo.snapshot());
     return { kind: runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.payload.kind, repo, before };
   };
-  it.each(["Nadie hizo el anexo 14", "Ninguno trajo el anexo 14", "La mitad no hizo el anexo 14", "Varios no hicieron el anexo 14", "¿Quién no trajo el anexo 14?", "Casi todos hicieron el anexo 14"])(
+  it.each(["Nadie hizo el anexo 14", "Ninguno trajo el anexo 14", "La mitad no hizo el anexo 14", "Varios no hicieron el anexo 14", "¿Quién no trajo el anexo 14?", "Casi todos hicieron el anexo 14",
+    "A varios les falta el anexo 14", "A la mitad les faltó terminar el anexo 14", "Faltaron varios de entregar el anexo 14", "Faltaron todos de entregar el anexo 14",
+    "Todavía me faltan varios del anexo 14", "Nadie hizo el anexo 14, faltó tiempo", "Nadie trajo el anexo 14 y faltaron 5", "Varios entregaron tarde el anexo 14",
+    "Medio grupo hizo el anexo 14", "10 niños hicieron el anexo 14", "Diez niños hicieron el anexo 14", "Bastantes hicieron el anexo 14", "Las niñas hicieron el anexo 14",
+    "El equipo 2 hizo el anexo 14", "5 y 8 hicieron los ejercicios del anexo 14", "Pepito hizo el anexo 14", "¿Todos hicieron el anexo 14?", "Mañana hacemos el anexo 14",
+    "Explícame el anexo 14", "Dame la lista de los que no trajeron el anexo 14", "Escribe que 5 y 8 no trajeron el anexo 14"])(
     "«%s» no se da por entregado",
     (text) => {
       const { kind, repo, before } = local(text);
@@ -392,7 +404,8 @@ describe("sin IA, un anexo sin nombres", () => {
       expect(repo.snapshot()).toEqual(before);
     },
   );
-  it.each(["Todos hicieron el anexo 14", "Todos hicieron los ejercicios del anexo 14"])("«%s» sí", (text) => {
+  it.each(["Todos hicieron el anexo 14", "Todos hicieron los ejercicios del anexo 14", "Todos entregaron el anexo 14, no faltó nadie", "Nadie faltó de entregar el anexo 14",
+    "Todos trajeron el anexo 14, muchas gracias", "Todos entregaron el anexo 14 sin problema", "Hoy todo el grupo terminó el anexo 14", "Anexo 14", "Abre el anexo 14", "Revisa el anexo 14, por favor"])("«%s» sí", (text) => {
     expect(local(text).kind).toBe("annex");
   });
 });

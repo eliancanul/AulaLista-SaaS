@@ -508,7 +508,12 @@ export function runLunaCommand(
   rawText: string,
   repo: GroupRepository,
   printer: PrinterPrefs,
-  options?: { offline?: boolean; order?: LunaOrder },
+  options?: {
+    offline?: boolean;
+    order?: LunaOrder;
+    /** Qué contestar si las reglas de texto fueran a dar el anexo por entregado a todos sin que la frase lo diga. */
+    insteadOfAnnexForAll?: () => LunaExecutionResult;
+  },
 ): LunaExecutionResult {
   const text = rawText.trim();
   const norm = normalizeText(text);
@@ -881,6 +886,7 @@ export function runLunaCommand(
       annexId: targetAnnex?.id,
       given,
     });
+    if (!order && !resolved.length && options?.insteadOfAnnexForAll) return options.insteadOfAnnexForAll();
     let annexId = targetAnnex?.id ?? "";
     const undoOperationId = !offline
       ? runCardBatch(() => {

@@ -27,7 +27,7 @@ const WORDS: [Mark, string, Verb?][] = [
   ["skip", "pero nadie (?:me )?(?:aviso|dijo nada)"],
   ["sep", "[,;.:!¡\\n]+|pero|aunque(?= (?:llego )?(?:un poco )?tarde)|mientras que|en cambio"],
   ["person", "\\[(a\\d+)\\]|#\\s*(\\d{1,2})|(?:el|la|al|numero)\\s+(?:numero\\s+)?(\\d{1,2})(?!\\s+de\\b|:)"],
-  ["skip", "(?:en|por) la (?:tarde|manana)|buen[oa]s (?:dias|tardes)|(?:al|por lo|cuando) menos|(?:el|del|en el|con el|al)?\\s*anexo\\s*(?:numero\\s+)?#?\\d+"],
+  ["skip", "(?:en|por) la (?:tarde|manana)|buen[oa]s (?:dias|tardes)|(?:al|por lo|cuando) menos|(?:(?:los ejercicios|las (?:copias|preguntas|actividades|hojas)|la (?:actividad|hoja)) )?(?:el|del|en el|con el|al)?\\s*anexo\\s*(?:numero\\s+)?#?\\d+"],
   ["skip", `de (?:tod[oa]s(?: l[oa]s ${KIDS})?|todo el (?:grupo|salon))|de la gripa|(?:a|de) (?:la )?(?:escuela|clases?)`],
   ["only", "(?:(?:fue|es) )?(?:la|el) unic[oa](?: que)?|nada mas(?: que)?|solo|solamente|nomas|unicamente"],
   ["except", "menos|excepto|salvo|exceptuando|(?:a|con) excepcion del?|quitando|sin contar|mas que|fuera de"],
@@ -126,7 +126,8 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
   const good: Verb = annex ? "entrego" : "vino";
   // «Le falta a Regina» habla de un trabajo.
   if (annex ? /\b(?:a|de) (?:la )?(?:escuela|clases?)\b/.test(said) : /\bles? falt/.test(said)) return null;
-  const list = tokens(said);
+  // «Buenos días, hoy vinieron todos menos Regina»: el saludo no separa dos días.
+  const list = tokens(said.replace(/^(?:(?:hola|oye|luna|buen[oa]s (?:dias|tardes))\b[\s,.!¡]*)+/, ""));
   if (!list) return null;
 
   // Una parte por cada pausa; «ni…» y «los demás…» también empiezan otra cuando se dictan sin coma.

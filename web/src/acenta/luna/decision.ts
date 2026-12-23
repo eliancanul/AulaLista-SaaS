@@ -417,10 +417,23 @@ export function runLocalCommand(
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
-  // «Nadie hizo el anexo 14»: sin un nombre, las reglas de texto dan el anexo por entregado a todos.
-  if (claim === "no_entregaron" && !refs.length && !REQUEST.test(said) && NOT_ALL.test(said)) return unclear(text, claim);
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
-  return runLunaCommand(text, repo, printer, { offline });
+  // «Nadie hizo el anexo 14», «10 niños hicieron el anexo 14»: sin un nombre, las reglas de texto se lo darían por entregado a todos.
+  const everyone = opensAnnex(said) || everyoneDidAnnex(masked.text, repo.snapshot());
+  return runLunaCommand(text, repo, printer, { offline, ...(everyone ? {} : { insteadOfAnnexForAll: () => unclear(text, "no_entregaron") }) });
+}
+
+/** «Anexo 14», «abre el anexo 14»: lo abre con todos en «Cumplió», listo para ajustar. */
+const opensAnnex = (said: string) =>
+  /^[\s¡]*(?:(?:hoy|luna|por favor)[\s,]+)*(?:(?:abre|abrir|abreme|ver|revisa|revisar|revisemos|muestra|muestrame|registra|registrar|marca|captura|checa)\s+)?(?:el\s+)?anexo\s*(?:numero\s+)?#?\d+(?:[\s,]+(?:hoy|por favor|gracias))*[\s.!]*$/.test(said);
+
+/** «Todos hicieron los ejercicios del anexo 14, no faltó nadie»: lo dice de todos, sin nada que no se entienda. */
+function everyoneDidAnnex(masked: string, state: GroupState): boolean {
+  const plain = normalizeText(masked)
+    .replace(/\b(?:los ejercicios|las copias|las preguntas|las actividades|la actividad|la hoja|las hojas) del (?=anexo\b)/g, "el ")
+    .replace(/\bno falto (?:nadie|ningun[oa])\b|\b(?:muchas gracias|muy bien|sin problemas?)\b/g, " ")
+    .replace(/\b(?:nadie|ningun[oa]) falto de (?:entregar|hacer|traer)\b/g, "todos entregaron");
+  return meansEveryone(plain, "anexo", state, state.today);
 }
 
 const SHOW_LIST = [{ label: "Consultar faltas del ciclo", prompt: "¿Quién lleva más faltas?" }];
