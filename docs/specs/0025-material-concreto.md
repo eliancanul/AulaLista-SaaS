@@ -4,7 +4,7 @@ Referencias aprobadas como base el 23 de diciembre de 2026: [mockups/0025](mocku
 
 ## Qué hace concreto a un material
 
-1. **PDA oficiales.** Contenido y PDA salen literales del catálogo; el modelo los cita por `id` y nunca los redacta. Un `id` que no se le dio se rechaza.
+1. **PDA oficiales.** Contenido y PDA salen literales del catálogo; el modelo los elige de la lista cerrada de su grado y nunca los redacta.
 2. **Un problema del grupo.** Parte de una situación con cantidades, no de «la importancia de…».
 3. **Instrucciones que se pueden seguir.** Qué dice la docente, qué hace el alumnado y con qué material. En matemáticas, las cuentas vienen resueltas para ella.
 4. **Qué observar.** Cada sesión deja una evidencia y dice una conducta visible.
@@ -13,7 +13,7 @@ Referencias aprobadas como base el 23 de diciembre de 2026: [mockups/0025](mocku
 
 7. **La metodología del campo.** Cada proyecto sigue la que la SEP sugiere para su campo principal y rotula las sesiones con sus momentos (tabla de abajo). También dice su escenario.
 
-Escuela, fechas, nombres, texto de los PDA, tablas y dibujos los pone el código; el modelo sólo escribe lo que cambia.
+El texto de los PDA y su tabla los pone el código, igual que el formato y los dibujos. Los datos de identificación los escribe el modelo con lo que sabe del grupo; docente y fechas quedan en blanco si no se dijeron.
 
 ## Metodología por campo
 
@@ -43,7 +43,7 @@ La SEP no obliga a un formato único; estos apartados son los que Luna entrega s
 9. Ajustes razonables.
 10. Evaluación formativa: criterios, momentos, instrumentos, auto, co y heteroevaluación, y qué hacer si no se logra.
 
-Sólo las órdenes de planear reciben estas reglas y el catálogo de su grado (unos 11,000 tokens). El modelo escribe una marca con claves cortas (`{{PDA S7.1, L10.2}}`) y el código la cambia por la tabla literal. El número de estudiantes sale de la lista del grupo; no viaja ningún nombre. Docente y fechas quedan en blanco si no se dijeron. Secundaria y preescolar aún no tienen catálogo: la tabla queda para llenar y Luna lo avisa.
+Sólo las órdenes de planear reciben estas reglas y el catálogo de su grado (unos 11,000 tokens). El modelo devuelve las claves en un campo aparte (`pda`, como mucho ocho, sólo valores del grado) y el código pone la tabla literal en el apartado «Contenidos y PDA», en lugar de lo que hubiera ahí. Las sesiones citan «PDA 1», «PDA 2» por ese orden. El número de estudiantes sale de la lista del grupo; no viaja ningún nombre. Secundaria, preescolar y los grupos con varios grados aún no tienen catálogo: la tabla queda para llenar y Luna lo avisa.
 
 ## A prueba de formatos
 

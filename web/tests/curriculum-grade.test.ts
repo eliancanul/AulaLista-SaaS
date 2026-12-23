@@ -1,13 +1,41 @@
 import { expect, it } from "vitest";
-import { primaryGrade } from "../src/acenta/curriculum-api";
+import { phaseFor, primaryGrade } from "../src/acenta/curriculum-api";
+import { expandGradeLong } from "../src/acenta/school-context";
 
+// Los mismos casos están en tests/test_planning_rules.py.
 it.each([
-  ["3.º A", 3],
-  ["1.º de primaria", 1],
+  ["1.º A", 1],
+  ["6B", 6],
   ["6° B", 6],
+  ["4", 4],
+  ["3.º de primaria", 3],
+  ["3ro. A", 3],
+  ["2do grado", 2],
+  ["5.º «C»", 5],
+  ["Tercer grado", 3],
+  ["SEXTO B de primaria", 6],
   ["2.º de secundaria", null],
-  ["Multigrado", null],
+  ["1.º Sec.", null],
+  ["2.º de secu", null],
+  ["Tele 2", null],
+  ["Preescolar 3.º", null],
+  ["2.º de jardín", null],
+  ["1° y 2°", null],
+  ["Multigrado 1-6", null],
+  ["1 a 6", null],
+  ["13", null],
+  ["7.º", null],
   ["", null],
 ])("el grado de «%s» es %s", (text, grade) => {
   expect(primaryGrade(text)).toBe(grade);
+  // El nombre largo no convierte otro nivel en primaria.
+  expect(expandGradeLong(text)).toBe(grade ? `${grade}.º de primaria` : text);
+});
+
+it("la fase guardada sólo vale si no se conoce el grado", () => {
+  expect([1, 2, 3, 4, 5, 6].map((grade) => phaseFor(grade, "Fase 4"))).toEqual(
+    ["Fase 3", "Fase 3", "Fase 4", "Fase 4", "Fase 5", "Fase 5"],
+  );
+  expect(phaseFor(null, "Fase 6")).toBe("Fase 6");
+  expect(phaseFor(null)).toBe("Fase 4");
 });

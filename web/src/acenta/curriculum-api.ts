@@ -50,10 +50,23 @@ export interface AnnexRevisionSummary {
   created_at: string;
 }
 
-/** Grado de primaria (1 a 6) escrito en «3.º A» o «3.º de primaria». */
-export function primaryGrade(grade: string): number | null {
-  const found = /secundaria/i.test(grade) ? null : grade.match(/[1-6]/);
-  return found ? Number(found[0]) : null;
+const ORDINALS = ["primer", "segundo", "tercer", "cuarto", "quinto", "sexto"];
+const GRADE =
+  /^(?:([1-6])(?:\s?\.?\s?(?:°|(?:o|ro|er|do|to)\b)\.?|\.)?|(primer|segundo|tercer|cuarto|quinto|sexto)o?)(?:\s*grado)?(?:\s*["«]?[a-z]["»]?)?(?:\s*(?:de )?primaria)?(?:\s*["«]?[a-z]["»]?)?$/;
+
+/**
+ * Grado de primaria (1 a 6) escrito en «3.º A» o «tercer grado». Otro nivel o varios
+ * grados dan null, nunca uno parecido. Misma regla que `primary_grade` en el servidor.
+ */
+export function primaryGrade(label: string): number | null {
+  const found = label.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").trim().match(GRADE);
+  if (!found) return null;
+  return found[1] ? Number(found[1]) : ORDINALS.indexOf(found[2]!) + 1;
+}
+
+/** Con el grado conocido manda su fase: con otra guardada no saldría ningún PDA. */
+export function phaseFor(grade: number | null, saved?: string): string {
+  return grade ? `Fase ${Math.ceil(grade / 2) + 2}` : saved || "Fase 4";
 }
 
 export async function getCurriculumCatalog(api: AcentaApi, grade: number | null): Promise<CurriculumCatalog> {

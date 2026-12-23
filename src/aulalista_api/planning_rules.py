@@ -1,6 +1,6 @@
 """Qué lleva toda planeación de la Nueva Escuela Mexicana y de dónde salen sus PDA (spec 0025).
 
-El modelo elige los PDA por su clave; el texto oficial lo escribe `fill_pdas`.
+El modelo elige los PDA de una lista cerrada, por su clave; el texto oficial lo escribe `fill_pdas`.
 """
 
 from __future__ import annotations
@@ -22,15 +22,34 @@ _LETTERS = {
     campo["name"]: letter for campo, letter in zip(NEM_CAMPOS_FORMATIVOS, "LSEH")
 }
 _PLANNING_RE = re.compile(
-    r"\b(plane(?!ta)\w*|proyectos?|secuencias?|plan(es)? (de clase|didactic\w+|semanal\w*)"
-    r"|situacion didactica|aventura de aprendizaje)\b"
+    r"\b(planific\w*|plane(?!ta)\w*|proyectos?|secuencias?(?! numeric| de numeros)"
+    r"|plan(es)? (de|para) (la |el |mi )?(clase|sesion|semana|mes|trimestre)"
+    r"|plan(es)? (didactic|semanal|mensual)\w*|unidad(es)? didactica"
+    r"|situacion(es)? didactica|aventura de aprendizaje"
+    # «Prepara la clase del lunes», no «5 ejercicios para la clase».
+    r"|(haz|hac|dame|arma|prepar|quier|necesit|crea|disen|organiz|propon)\w* (dar |hacer )?"
+    r"(una?|la|las|mi|mis|otra|\d+|dos|tres|cuatro|cinco) (clase|sesion)(es)?)\b"
 )
-# El modelo a veces la escribe con una sola llave, en negritas, en lista o con punto final.
-_MARK_RE = re.compile(
-    r"[ \t>*-]*\{+\s*(?:PDA\b|(?=[LSEH]\d+\.\d))([^{}]*)\}+[ \t*.]*", re.I
+# Sólo primaria y un único grado: «3.º», «3° A», «3ro de primaria», «tercer grado».
+_ORDINALS = ("primer", "segundo", "tercer", "cuarto", "quinto", "sexto")
+_GRADE_RE = re.compile(
+    r"(?:([1-6])(?:\s?\.?\s?(?:°|(?:o|ro|er|do|to)\b)\.?|\.)?"
+    r"|(primer|segundo|tercer|cuarto|quinto|sexto)o?)"
+    r"(?:\s*grado)?(?:\s*[\"«]?[a-z][\"»]?)?(?:\s*(?:de )?primaria)?(?:\s*[\"«]?[a-z][\"»]?)?"
 )
-_KEY_RE = re.compile(r"\b[LSEH]\d+\.\d+\b")
-_TO_CHOOSE = "\n\n____ (elige los contenidos y PDA en el programa de tu grado)\n\n"
+_KEY_RE = re.compile(r"(?:\bPDA )?\b([LSEH]\d+\.\d+)\b")
+_CITED_RE = re.compile(r"\bPDA \d")
+_HEADING_RE = re.compile(r"(#{1,6})\s+(.*)|(\*\*)([^*]+)\*\*:?\s*$")
+_PDA_SECTION_RE = re.compile(
+    r"[\d.) *]*(contenidos?\b.*\b(pda|procesos? de desarrollo)\b|pda[\s*:]*$"
+    r"|procesos? de desarrollo de aprendizaje)"
+)
+# Otro apartado cierra el de los PDA aunque el modelo haya errado el nivel del título.
+_OTHER_SECTION_RE = re.compile(
+    r"[\d.) *]*(ejes|producto|secuencia|sesion|recursos|materiales|ajustes|evaluacion"
+    r"|proposito|situacion|metodologia|escenario|datos)\b"
+)
+_TO_CHOOSE = "____ (elige los contenidos y PDA en el programa de tu grado)"
 
 
 def _fold(text: str) -> str:
@@ -44,13 +63,23 @@ def wants_planning(user_messages: Sequence[str]) -> bool:
 
 
 def primary_grade(label: str) -> int | None:
-    """«3.º A» → 3. Otros niveles no tienen catálogo todavía."""
-    folded = _fold(label)
-    if re.search(r"secundaria|preescolar|kinder|prepa|bachillerato", folded):
+    """«3.º A» → 3. Otro nivel o varios grados no tienen catálogo: None, nunca uno parecido.
+
+    `primaryGrade` (web/src/acenta/curriculum-api.ts) sigue la misma regla.
+    """
+    found = _GRADE_RE.fullmatch(_fold(label).strip())
+    if not found:
         return None
-    found = re.search(r"\d+", folded)
-    grade = int(found.group()) if found else 0
-    return grade if 1 <= grade <= 6 else None
+    return int(found[1]) if found[1] else _ORDINALS.index(found[2]) + 1
+
+
+def catalog_grade(grade_label: str, user_messages: Sequence[str]) -> int | None:
+    """Grado cuyo catálogo se ofrece en este turno: sólo al planear."""
+    return primary_grade(grade_label) if wants_planning(user_messages) else None
+
+
+def pda_keys(grade: int) -> list[str]:
+    return list(_by_key(grade))
 
 
 @lru_cache(maxsize=6)
@@ -95,10 +124,13 @@ def planning_rules(grade_label: str, student_count: int = 0) -> str:
     if grade:
         pda_rule = (
             "Elige de CATÁLOGO los PDA que de verdad se trabajan (de 2 a 5, de uno o más campos) y "
-            "escribe sola, en su propia línea, la marca {{PDA S7.1, L10.2}} con sus claves, siempre con la palabra PDA. El sistema "
-            "la cambia por la tabla oficial de campo, contenido y PDA, numerada en ese orden. No "
-            "escribas tú esa tabla ni el texto de los PDA, ni las claves en otro lugar; en cada sesión "
-            "di «PDA 1», «PDA 2». Si corriges una planeación anterior, vuelve a poner la marca."
+            "pon sus claves en el campo «pda», en orden. Escribe sólo el título de este apartado y "
+            "déjalo vacío: el sistema pone ahí la tabla oficial de campo, contenido y PDA, numerada "
+            "en ese orden. No copies claves ni PDA en el texto. El primer renglón de TODAS "
+            "las sesiones termina con los que trabaja, por su número en la tabla («· PDA 1 y 3»), y "
+            "entre todas trabajan todos los elegidos. "
+            "Si corriges una planeación anterior, vuelve a llenar «pda». Si el documento no es una "
+            "planeación, «pda» va vacío."
         )
     else:
         pda_rule = (
@@ -149,35 +181,76 @@ Ya conoces el grado. Con un tema general («las plantas») basta: elige tú una 
     return rules
 
 
-def fill_pdas(markdown: str, grade_label: str) -> str:
-    """Cambia la marca del modelo por la tabla con el texto literal de la SEP."""
-    grade = primary_grade(grade_label)
-    known = _by_key(grade) if grade else {}
+def fill_pdas(markdown: str, keys: Sequence[str], grade: int) -> str:
+    """Pone la tabla con el texto literal de la SEP en el apartado de los PDA.
 
-    marks = _MARK_RE.findall(markdown)
-    if not marks:
-        return markdown
-    keys = dict.fromkeys(
-        key for mark in marks for key in _KEY_RE.findall(mark.upper()) if key in known
-    )
-    chosen = [known[key] for key in keys][:MAX_PDAS]
-    table = "\n".join(
-        [
-            "",
-            "",
-            f"| Campo formativo | Contenido | PDA de {grade}.º |",
-            "|---|---|---|",
-            *(
-                f"| {n}. {pda['campo_formativo']} | {_cell(pda['title'])} "
-                f"| {_cell(pda['description'])} |"
-                for n, pda in enumerate(chosen, start=1)
+    Lo que el modelo haya escrito ahí se descarta: no está comprobado.
+    """
+    lines = cite_by_number(markdown, keys).split("\n")
+    table = _table(keys, grade) if keys else _TO_CHOOSE
+    start = _find(lines, _PDA_SECTION_RE)
+    if start is not None:
+        level = _heading(lines[start])[0]
+        end = next(
+            (
+                n
+                for n in range(start + 1, len(lines))
+                if (found := _heading(lines[n]))
+                and (found[0] <= level or _OTHER_SECTION_RE.match(found[1]))
             ),
-            "",
-            "",
-        ]
+            len(lines),
+        )
+        lines[start + 1 : end] = ["", table, ""]
+        return "\n".join(lines).rstrip()
+    if not keys:
+        return markdown
+    section = ["## Contenidos y PDA", "", table, ""]
+    axes = _find(lines, re.compile(r"[\d.) *]*ejes articuladores"))
+    if axes is not None:
+        lines[axes:axes] = section
+    elif _CITED_RE.search(markdown):
+        lines += ["", *section[:-1]]
+    return "\n".join(lines)
+
+
+def cite_by_number(text: str, keys: Sequence[str]) -> str:
+    """«S7.1» no le dice nada a la docente: se cita como en la tabla, «PDA 1»."""
+    return _KEY_RE.sub(
+        lambda m: f"PDA {keys.index(m[1]) + 1}" if m[1] in keys else m[0], text
     )
-    first = _MARK_RE.sub(lambda _: table if chosen else _TO_CHOOSE, markdown, count=1)
-    return _MARK_RE.sub("", first)
+
+
+def _heading(line: str) -> tuple[int, str] | None:
+    """Nivel y texto; un renglón entero en negritas también titula."""
+    found = _HEADING_RE.match(line.strip())
+    if not found:
+        return None
+    return (len(found[1]), _fold(found[2])) if found[1] else (6, _fold(found[4]))
+
+
+def _find(lines: Sequence[str], wanted: re.Pattern[str]) -> int | None:
+    return next(
+        (
+            n
+            for n, line in enumerate(lines)
+            if (found := _heading(line)) and wanted.match(found[1])
+        ),
+        None,
+    )
+
+
+def _table(keys: Sequence[str], grade: int) -> str:
+    known = _by_key(grade)
+    rows = [f"| Campo formativo | Contenido | PDA de {grade}.º |", "|---|---|---|"]
+    for n, key in enumerate(keys, start=1):
+        # Una clave desconocida deja su renglón: quitarlo cambiaría el número de las demás.
+        pda = known.get(key, {})
+        campo, title, text = (
+            _cell(pda.get(name, "____"))
+            for name in ("campo_formativo", "title", "description")
+        )
+        rows.append(f"| {n}. {campo} | {title} | {text} |")
+    return "\n".join(rows)
 
 
 def _cell(text: str) -> str:

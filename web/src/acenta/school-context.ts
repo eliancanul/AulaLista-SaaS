@@ -8,6 +8,7 @@
  */
 
 import type { AcentaApi } from "./api";
+import { primaryGrade } from "./curriculum-api";
 
 export interface SubjectSpace {
   id: string;
@@ -84,9 +85,8 @@ export function deriveInitials(name: string): string {
 }
 
 export function expandGradeLong(grade: string): string {
-  const match = grade.match(/([1-6])/);
-  if (match) return `${match[1]}.º de primaria`;
-  return grade.trim();
+  const primary = primaryGrade(grade);
+  return primary ? `${primary}.º de primaria` : grade.trim();
 }
 
 function freshSnapshot(): SchoolContextSnapshot {

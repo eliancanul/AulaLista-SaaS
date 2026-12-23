@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
@@ -612,6 +613,15 @@ def _column_widths(rows: list[list[str]], width: float) -> list[float]:
 _SESSION_RE = re.compile(r"^\**(sesi[oó]n|clase|d[ií]a|jornada)\s*\d", re.I)
 # «1. Miden. 2. Anotan.»: cada paso en su renglón.
 _STEP_RE = re.compile(r"(?<=[.!?»)]) (?=[2-9]\. [A-ZÁÉÍÓÚÑ«¿¡])")
+_MOMENT_RE = re.compile(r"^\**(inicio|desarrollo|cierre)\b", re.I)
+_FACTS_RE = re.compile(
+    r"^[\d.) *]*(datos (generales|de identificaci[oó]n)\b.*|identificaci[oó]n)\**$",
+    re.I,
+)
+_GENERIC_HEADER_RE = re.compile(
+    r"^\**(datos?|informaci[oó]n|valor|detalles?|descripci[oó]n|respuesta|contenido)\**$",
+    re.I,
+)
 _SESSION_FOOT_RE = re.compile(r"^\**(recursos|materiales|evidencia|observa si)", re.I)
 
 
@@ -621,11 +631,17 @@ def _is_session(heading: Block, table: Block) -> bool:
         and len(table.rows) > 2
         and max(len(row) for row in table.rows) == 2
         and _SESSION_RE.match(heading.lines[0])
+        and sum(bool(_MOMENT_RE.match(row[0])) for row in table.rows) >= 2
     )
 
 
-def _session(title: str, rows: list[list[str]], width: float, st) -> list:
-    """Tarjeta de una sesión: banda con su título, momentos y pie con recursos y evidencia."""
+def _session(
+    title: str, rows: list[list[str]], width: float, st, lead: Sequence = ()
+) -> list:
+    """Tarjeta de una sesión: banda con su título, momentos y pie con recursos y evidencia.
+
+    `lead` es el título del apartado, si la tarjeta es lo primero que lleva.
+    """
 
     def cell(text: str, style: str) -> Paragraph:
         return _para(inline(text, cell=True), st[style])
@@ -679,17 +695,21 @@ def _session(title: str, rows: list[list[str]], width: float, st) -> list:
     table = Table(data, colWidths=[label, width - label], splitInRow=1)
     table.setStyle(TableStyle(style))
     # Junta si cabe en una hoja; si no, se parte entre momentos.
-    return [Spacer(1, 4), KeepTogether([table]), Spacer(1, 10)]
+    return [KeepTogether([*lead, Spacer(1, 4), table]), Spacer(1, 10)]
 
 
 def _facts(rows: list[list[str]], width: float, st) -> list:
     """Datos de identificación en tres columnas: etiqueta tenue y valor."""
+    pairs = [(row + ["", ""])[:2] for row in rows]
+    # El modelo a veces pone el primer dato donde iría el encabezado.
+    if not any(pairs[0]) or _GENERIC_HEADER_RE.match(pairs[0][1]):
+        pairs = pairs[1:]
     cells = [
         [
             _para(inline(name, cell=True), st["factname"]),
             _para(inline(value or "____", cell=True), st["cellhead"]),
         ]
-        for name, value in ((row + ["", ""])[:2] for row in rows[1:])
+        for name, value in pairs
     ]
     cells += [""] * (-len(cells) % 3)
     table = Table(
@@ -779,9 +799,9 @@ def _list(block: Block, st: dict[str, ParagraphStyle]) -> list:
 
 def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) -> list:
     out: list = []
-    previous: Block | None = None
+    earlier = before = previous = None
     for block, following in zip_longest(blocks, blocks[1:]):
-        before, previous = previous, block
+        earlier, before, previous = before, previous, block
         if (
             not tables_as_cards
             and block.kind == "heading"
@@ -791,11 +811,13 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
             continue
         if not tables_as_cards and block.kind == "table" and before is not None:
             if before.kind == "heading" and _is_session(before, block):
-                out.extend(_session(before.lines[0], block.rows, width, st))
+                titled = earlier is not None and earlier.kind == "heading"
+                lead = [out.pop()] if titled else []
+                out.extend(_session(before.lines[0], block.rows, width, st, lead))
                 continue
             if (
                 before.kind == "heading"
-                and "identificación" in before.lines[0].lower()
+                and _FACTS_RE.match(before.lines[0])
                 and all(len(row) <= 2 for row in block.rows)
                 and len(block.rows) > 1
             ):

@@ -3,6 +3,7 @@ import type { AcentaApi } from "./api";
 import {
   getCurriculumCatalog,
   listCurricularProfiles,
+  phaseFor,
   primaryGrade,
   saveCurricularProfile,
   type CurricularProfile,
@@ -29,8 +30,7 @@ export function CurricularContextPanel({
 }) {
   const [catalog, setCatalog] = useState<CurriculumCatalog | null>(null);
   const gradeNumber = primaryGrade(grade);
-  const ownPhase = gradeNumber ? `Fase ${Math.ceil(gradeNumber / 2) + 2}` : "Fase 4";
-  const [phase, setPhase] = useState(ownPhase);
+  const [phase, setPhase] = useState(phaseFor(gradeNumber));
   const [campo, setCampo] = useState("Saberes y Pensamiento Científico");
   const [selectedEjes, setSelectedEjes] = useState<string[]>([]);
   const [selectedPdas, setSelectedPdas] = useState<PdaItem[]>([]);
@@ -53,13 +53,13 @@ export function CurricularContextPanel({
           profiles.find((p) => p.group_id === schoolId && p.subject_id === subjectId) ??
           profiles.find((p) => p.group_id === schoolId && p.subject_id === "__school__");
         if (match) {
-          setPhase(match.phase || ownPhase);
+          setPhase(phaseFor(gradeNumber, match.phase));
           setCampo(match.campo_formativo || "");
           setSelectedEjes(match.ejes_articuladores || []);
           setSelectedPdas(match.pdas || []);
           setNotes(match.notes || "");
         } else {
-          setPhase(ownPhase);
+          setPhase(phaseFor(gradeNumber));
           setSelectedEjes([]);
           setSelectedPdas([]);
           setNotes("");
@@ -71,7 +71,7 @@ export function CurricularContextPanel({
     return () => {
       active = false;
     };
-  }, [api, schoolId, subjectId, gradeNumber, ownPhase]);
+  }, [api, schoolId, subjectId, gradeNumber]);
 
   function toggleEje(eje: string) {
     setSelectedEjes((prev) =>

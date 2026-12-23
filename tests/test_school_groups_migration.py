@@ -728,6 +728,8 @@ def test_conversation_before_0020_is_found_through_new_api(empty_database):
     group_id = benito["id"]
     math = next(s["id"] for s in benito["subjects"] if s["name"] == "Matemáticas")
 
+    # El servicio actual necesita el esquema actual.
+    command.upgrade(config(), "head")
     chat = AgentChatService(empty_database, provider=FakeAgentChatProvider())
     orchestrator = chat.get_channel(actor, scope, f"orchestrator:{group_id}")
     assert [t["number"] for t in orchestrator["turns"]] == [1, 2]

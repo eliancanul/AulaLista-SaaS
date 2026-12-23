@@ -10,6 +10,7 @@ import json
 import os
 import re
 import unicodedata
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Protocol
@@ -17,7 +18,15 @@ from typing import Any, Literal, Protocol
 import requests
 
 from aulalista_api.pdf_markdown import MAX_MARKDOWN_CHARS
-from aulalista_api.planning_rules import fill_pdas, planning_rules, wants_planning
+from aulalista_api.planning_rules import (
+    MAX_PDAS,
+    catalog_grade,
+    cite_by_number,
+    fill_pdas,
+    pda_keys,
+    planning_rules,
+    wants_planning,
+)
 
 DEFAULT_CHAT_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -163,6 +172,25 @@ REPLY_SCHEMA: dict[str, Any] = {
     "required": ["mensaje", "documento"],
     "additionalProperties": False,
 }
+
+
+def _reply_schema(grade: int | None) -> dict[str, Any]:
+    """Al planear, el documento también lleva los PDA, de la lista cerrada de su grado."""
+    if grade is None:
+        return REPLY_SCHEMA
+    schema = deepcopy(REPLY_SCHEMA)
+    document = schema["properties"]["documento"]["anyOf"][0]
+    document["properties"] = {
+        "titulo": {"type": "string"},
+        "pda": {
+            "type": "array",
+            "items": {"type": "string", "enum": pda_keys(grade)},
+            "maxItems": MAX_PDAS,
+        },
+        "contenido": {"type": "string"},
+    }
+    document["required"] = list(document["properties"])
+    return schema
 
 
 def build_agent_instructions(context: AgentPromptContext) -> str:
@@ -618,8 +646,14 @@ def _delivered_message(title: str) -> str:
     return f"Preparé «{title}». Revísalo antes de usarlo con tu grupo."
 
 
-def _parse_reply(raw: str, grade: str = "") -> tuple[str, ProductDocument | None]:
-    """Separa el mensaje del material; sin mensaje ni material válidos es un error."""
+def _parse_reply(
+    raw: str, grade: int | None = None
+) -> tuple[str, ProductDocument | None]:
+    """Separa el mensaje del material; sin mensaje ni material válidos es un error.
+
+    `grade` es el del catálogo de PDA que se le ofreció al modelo, si se le ofreció.
+    """
+    pdas: list[str] = []
     try:
         value = json.loads(raw)
         message = _clean(value["mensaje"])
@@ -628,6 +662,7 @@ def _parse_reply(raw: str, grade: str = "") -> tuple[str, ProductDocument | None
         if produced is not None:
             title = _collapse_whitespace(_clean(produced["titulo"]))[:120]
             markdown = _clean(produced["contenido"])
+            pdas = [str(key) for key in produced.get("pda") or []]
             if not markdown:
                 raise ValueError("documento vacío")
             document = ProductDocument(title or "Material de Luna", markdown)
@@ -642,14 +677,19 @@ def _parse_reply(raw: str, grade: str = "") -> tuple[str, ProductDocument | None
             message = _delivered_message(title)
     elif not message or len(message) > 1200:
         message = _delivered_message(document.title)
-    if document is not None:
-        document = replace(document, markdown=fill_pdas(document.markdown, grade))
+    if document is not None and grade is not None:
+        message = cite_by_number(message, pdas)
+        document = replace(document, markdown=fill_pdas(document.markdown, pdas, grade))
     if document is not None and len(document.markdown) > MAX_DOCUMENT_CHARS:
         # Recortarlo entregaría un material a medias sin decirlo.
         raise AgentChatProviderError("chat_incomplete", status=502)
     if not message:
         raise AgentChatProviderError("chat_invalid_response", status=502)
     return message[:16000], document
+
+
+def _user_texts(messages: list[dict[str, str]]) -> list[str]:
+    return [m["content"] for m in messages if m["role"] == "user"]
 
 
 class OpenAIAgentChatProvider:
@@ -700,7 +740,8 @@ class OpenAIAgentChatProvider:
                 ),
             }
         instructions = build_agent_instructions(context)
-        if wants_planning([m["content"] for m in messages if m["role"] == "user"]):
+        asked = _user_texts(messages)
+        if wants_planning(asked):
             instructions += "\n\n" + planning_rules(
                 context.grade, context.student_count
             )
@@ -713,7 +754,7 @@ class OpenAIAgentChatProvider:
                     "type": "json_schema",
                     "name": "respuesta_luna",
                     "strict": True,
-                    "schema": REPLY_SCHEMA,
+                    "schema": _reply_schema(catalog_grade(context.grade, asked)),
                 }
             },
             "max_output_tokens": MAX_OUTPUT_TOKENS,
@@ -755,7 +796,10 @@ class OpenAIAgentChatProvider:
         payload = self.build_payload(context=context, messages=messages)
         body, reply = self._completed(payload)
         try:
-            text, document = _parse_reply(_extract_response_text(body), context.grade)
+            text, document = _parse_reply(
+                _extract_response_text(body),
+                catalog_grade(context.grade, _user_texts(messages)),
+            )
         except AgentChatProviderError as error:
             error.reply = reply
             raise
