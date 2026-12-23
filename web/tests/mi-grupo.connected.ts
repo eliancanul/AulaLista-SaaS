@@ -582,6 +582,16 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await page.keyboard.press("Escape");
   await expect(sidePanel).toHaveCount(0);
   await expect(composer).toBeFocused();
+  // «Cerrar todo» con un PDF y Contexto abiertos tampoco pierde el foco.
+  await docCards.first().getByRole("button", { name: "Abrir" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Opciones del chat", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Revisar contexto", exact: true }).click();
+  await expect(sidePanel.getByRole("tab")).toHaveCount(2);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await sidePanel.getByRole("button", { name: /^Cerrar todo/ }).click();
+  await expect(sidePanel).toHaveCount(0);
+  await expect(composer).toBeFocused();
   await page.setViewportSize({ width: 1700, height: 900 });
   await expect(page.locator(".chat-panel")).not.toHaveAttribute("inert");
   for (const i of [0, 1]) await docCards.nth(i).getByRole("button", { name: "Abrir" }).click();
