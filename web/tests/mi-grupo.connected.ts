@@ -471,6 +471,16 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   });
   expect(blockedUnload).toBe(true);
 
+  // Cambiar de grupo con eso pendiente avisa y no lo pierde.
+  await switchSchool(page, "Primaria Juárez");
+  const networkNotice = page.getByRole("dialog", { name: "Hay fallas de red" });
+  await expect(networkNotice).toBeVisible();
+  await networkNotice.getByRole("button", { name: "Quedarme en este grupo" }).click();
+  await expect(networkNotice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Cambiar grupo activo/ })).toContainText("4.º A");
+  await openSection(page, "Bitácora");
+  await expect(syncStack).toBeVisible();
+
   // Restore network and flush pending queue.
   await page.unroute("**/scopes/*/groups/*/operations");
   const recoveryWrite = page.waitForResponse(

@@ -127,6 +127,7 @@ export class SchoolContextStore {
   private closed = false;
   private persistEnabled = false;
   private pending = 0;
+  private switchGuard: ((proceed: () => void) => boolean) | null = null;
   private readonly api?: AcentaApi;
 
   constructor(api?: AcentaApi) {
@@ -262,7 +263,19 @@ export class SchoolContextStore {
       : (school.subjects[0]?.id ?? "");
   }
 
+  /** Quien tiene cambios sin guardar decide si el cambio de grupo procede; si no, lo retoma con `proceed`. */
+  setSwitchGuard(guard: ((proceed: () => void) => boolean) | null) {
+    this.switchGuard = guard;
+  }
+
   switchSchool(schoolId: string): boolean {
+    if (this.closed) return false;
+    const leaving = this.state.activeSchoolId !== "" && this.state.activeSchoolId !== schoolId;
+    if (leaving && this.switchGuard && !this.switchGuard(() => void this.applySwitch(schoolId))) return false;
+    return this.applySwitch(schoolId);
+  }
+
+  private applySwitch(schoolId: string): boolean {
     if (this.closed) return false;
     const school = this.state.schools.find((sc) => sc.id === schoolId);
     if (!school) return false;

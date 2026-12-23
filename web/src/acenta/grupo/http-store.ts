@@ -1209,6 +1209,13 @@ export class HttpGroupRepository implements GroupRepository {
     };
   };
 
+  /** Encola lo que aún se está escribiendo y dice si queda algo por enviar. */
+  hasPendingWrites(): boolean {
+    if (this.closed) return false;
+    for (const hook of this.beforeCloseListeners) hook();
+    return this.saveState().pendingCount > 0;
+  }
+
   close(): void {
     if (this.closed) return;
     const hooks = Array.from(this.beforeCloseListeners);
@@ -1911,6 +1918,20 @@ export class GroupRepoManager {
     if (this.repo && this.repo instanceof HttpGroupRepository) {
       void this.repo.load();
     }
+  }
+
+  /**
+   * Al cambiar de grupo se cierra su repositorio y con él su cola (#221). Devuelve true si no hay
+   * nada por enviar; si lo hay, lo intenta y avisa con `done(guardado)`.
+   */
+  settleBeforeSwitch(done: (saved: boolean) => void, waitMs = 4_000): boolean {
+    const repo = this.repo;
+    if (!(repo instanceof HttpGroupRepository) || !repo.hasPendingWrites()) return true;
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+    void Promise.race([repo.flush(), timeout]).then(() => {
+      if (this.repo === repo) done(!repo.hasPendingWrites());
+    });
+    return false;
   }
 
   dispose(): void {

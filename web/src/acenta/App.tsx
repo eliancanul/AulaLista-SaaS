@@ -533,6 +533,23 @@ function Workspace({
     groupRepoManager.sync(controller.api, schoolState.activeSchoolId);
   }, [groupRepoManager, controller.api, schoolState.activeSchoolId]);
   useEffect(() => () => groupRepoManager.dispose(), [groupRepoManager]);
+  // Sin red, cambiar de grupo perdería lo que falta por enviar: se avisa antes (#221).
+  const [blockedSwitch, setBlockedSwitch] = useState<{ proceed: () => void } | null>(null);
+  useEffect(() => {
+    let latest = 0;
+    controller.schools.setSwitchGuard((proceed) => {
+      const request = ++latest;
+      return groupRepoManager.settleBeforeSwitch((saved) => {
+        if (request !== latest) return;
+        if (saved) proceed();
+        else setBlockedSwitch({ proceed });
+      });
+    });
+    return () => {
+      latest = -1;
+      controller.schools.setSwitchGuard(null);
+    };
+  }, [controller, groupRepoManager]);
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
     () => onLogout ? onLogout() : controller.closeSession()));
@@ -1560,6 +1577,30 @@ function Workspace({
           }}
           onClose={() => setSchoolModal(null)}
         />
+      )}
+      {blockedSwitch && (
+        <Dialog title="Hay fallas de red" onClose={() => setBlockedSwitch(null)}>
+          <h2>Hay fallas de red</h2>
+          <p>
+            Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda. Sigue aquí y se
+            enviará al volver la conexión.
+          </p>
+          <footer>
+            <button type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
+              Quedarme en este grupo
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                blockedSwitch.proceed();
+                setBlockedSwitch(null);
+              }}
+            >
+              Cambiar sin guardar
+            </button>
+          </footer>
+        </Dialog>
       )}
       {supportOpen && (
         <Dialog

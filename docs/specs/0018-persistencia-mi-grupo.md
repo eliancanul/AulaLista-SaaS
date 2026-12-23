@@ -248,6 +248,8 @@ Otra cuenta no puede ver ni modificar nada de lo suyo. Una marca que no llegó a
     | 409 | El control muestra el valor del servidor y, en ocre, el de la docente con «Usar el mío». |
     | 422 | El control conserva lo escrito con el error en texto. |
 
+    Cambiar de grupo con operaciones por enviar primero intenta enviarlas. Si no se puede, avisa «Hay fallas de red» y la docente elige quedarse, sin perder nada, o cambiar sin guardar (#221). No hay cola entre grupos.
+
     Con operaciones sin confirmar, `beforeunload` avisa. Nada se escribe en el almacenamiento del navegador. `today` es la fecha local del dispositivo.
 
 ## Verificación
