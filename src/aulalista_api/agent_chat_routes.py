@@ -16,6 +16,7 @@ from aulalista_api.agent_chat import (
     AgentContextRequest,
     AgentTurnRequest,
 )
+from aulalista_api.group_decision import DecisionRequest, GroupDecisionService
 from aulalista_api.material_routes import Actor, Operation, bounded_content
 from aulalista_api.materials import MaterialError
 from aulalista_api.pdf_markdown import document_title, render_markdown_pdf
@@ -48,6 +49,23 @@ def _pdf_filename(title: str) -> str:
 def install_agent_chat_routes(app: FastAPI, engine, *, provider=None) -> None:
     service = AgentChatService(engine, provider=provider)
     app.state.agent_chat = service
+    decisions = GroupDecisionService(engine, provider=provider)
+    app.state.group_decision = decisions
+
+    @app.post("/scopes/{scope_id}/groups/{group_id}/decision")
+    async def decide_group_action(
+        scope_id: UUID,
+        group_id: UUID,
+        actor: Actor,
+        operation: Operation,
+        request: Request,
+    ):
+        body = await _parse_json(request, DecisionRequest)
+        return _json_response(
+            await run_in_threadpool(
+                decisions.decide, actor, scope_id, group_id, operation, body
+            )
+        )
 
     @app.get("/scopes/{scope_id}/agent-chat/capability")
     def agent_chat_capability(scope_id: UUID, actor: Actor):

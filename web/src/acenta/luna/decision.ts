@@ -1,0 +1,495 @@
+/** La acción que decidió la IA, comprobada contra el grupo antes de guardar nada (spec 0023). */
+
+import {
+  captureDayAtOrBefore,
+  enrolledOn,
+  formatLong,
+  isClassDay,
+  type GroupRepository,
+  type GroupState,
+  type Instrument,
+  type ISODate,
+  type Student,
+} from "../grupo";
+import {
+  buildNoticeTurn,
+  findAnnexByNumber,
+  normalizeText,
+  orderedInstrument,
+  runLunaCommand,
+  studentTokens,
+  type GivenMention,
+  type LunaExecutionResult,
+  type LunaOrder,
+} from "./lunaEngine";
+import type { FichaMomentId, PrinterPrefs } from "./types";
+
+export type GroupDecision =
+  | {
+      kind: "asistencia";
+      estado: "falta" | "retardo" | "presente";
+      todos: boolean;
+      alumnos: string[];
+      no_encontrados: string[];
+      fecha: ISODate;
+    }
+  | {
+      kind: "anexo";
+      numero: number;
+      alumnos_son: "no_entregaron" | "entregaron";
+      alumnos: string[];
+      no_encontrados: string[];
+    }
+  | { kind: "calificar"; tipo: "rubrica" | "cotejo" | "escala"; producto: string }
+  | { kind: "consultar_faltas" }
+  | { kind: "ficha_grupo"; momento: FichaMomentId }
+  | { kind: "rezago"; periodo: string }
+  | { kind: "impresora"; copias: number | null; hora: string | null }
+  | { kind: "fuera_de_alcance"; motivo: "enviar_mensajes" | "convertir_calificaciones" };
+
+/** Mensaje sin nombres de la lista: cada mención viaja como [A1], [A2]… */
+export interface MaskedMessage {
+  text: string;
+  marks: Record<string, GivenMention>;
+}
+
+const PARTICLES = new Set(["de", "del", "la", "las", "los"]);
+const MONTHS = new Set([
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]);
+
+/** Palabra con su apóstrofo interno: «O'Brien» es una sola. */
+const WORD = /[\p{L}\p{M}]+(?:['’´`][\p{L}\p{M}]+)*/gu;
+const DATE_BEFORE =
+  /(\b(el|del|al|desde|hasta|d[ií]a|lunes|martes|mi[eé]rcoles|jueves|viernes)\s+\d{1,2}|\bmes|\brezago)\s+del?\s+$/i;
+
+interface Word {
+  key: string;
+  start: number;
+  end: number;
+}
+
+/** Cambia por marcas los nombres de la lista, también los de quien ya no está inscrito. */
+export function maskStudents(text: string, students: readonly Student[]): MaskedMessage {
+  const roster = students.map((student) => {
+    const { givenParts, surnameParts } = studentTokens(student);
+    const names = (parts: string[]) => parts.flatMap(wordKeys).filter((p) => !PARTICLES.has(p));
+    return { id: student.id, given: new Set(names(givenParts)), all: new Set(names([...givenParts, ...surnameParts])) };
+  });
+  const known = new Set(roster.flatMap((s) => [...s.all]));
+  const words: Word[] = [...text.matchAll(WORD)].map((m) => ({
+    key: nameKey(m[0]),
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
+  const adjacent = (i: number) => /^[\s-]+$/.test(text.slice(words[i]!.end, words[i + 1]?.start ?? words[i]!.end));
+  const lunaIsStudent = roster.some((s) => s.given.has("luna"));
+  const isName = (i: number) => {
+    const word = words[i];
+    if (!word || !known.has(word.key)) return false;
+    const before = text.slice(0, word.start);
+    // «el 3 de julio», «rezago de abril»: es la fecha. «Julio Soto» nunca lo es.
+    let next = i;
+    while (adjacent(next) && PARTICLES.has(words[next + 1]!.key)) next += 1;
+    const followedByName = adjacent(next) && known.has(words[next + 1]!.key);
+    if (MONTHS.has(word.key) && !followedByName && DATE_BEFORE.test(before)) return false;
+    // «Luna, …» le habla a la asistente, salvo que haya una alumna Luna.
+    const greeting = /\b(hola|oye|ok|gracias|por favor|buen[oa]s?\s+(d[ií]as?|tardes|noches))[\s,]+$/i.test(before);
+    const calls = /^\s*[¿¡]?\s*$/.test(before) && /^\s*[,:]/.test(text.slice(word.end));
+    return !(word.key === "luna" && !lunaIsStudent && !followedByName && (greeting || calls));
+  };
+
+  const marks: Record<string, GivenMention> = {};
+  const byName = new Map<string, string>();
+  let masked = "";
+  let cursor = 0;
+  const mark = (run: Word[], candidates: string[]) => {
+    const { start } = run[0]!;
+    const { end } = run.at(-1)!;
+    const name = run.map((w) => w.key).join(" ");
+    let ref = byName.get(name);
+    if (!ref) {
+      ref = `A${byName.size + 1}`;
+      byName.set(name, ref);
+      marks[ref] = { raw: text.slice(start, end), start, end, candidates };
+    }
+    masked += `${text.slice(cursor, start)}[${ref}]`;
+    cursor = end;
+  };
+
+  for (let i = 0; i < words.length; i += 1) {
+    if (!isName(i)) continue;
+    let last = i;
+    for (let j = i; j + 1 < words.length && adjacent(j); j += 1) {
+      if (isName(j + 1)) last = j + 1;
+      else if (!PARTICLES.has(words[j + 1]!.key)) break;
+    }
+    const run = words.slice(i, last + 1);
+    for (const part of splitRun(run, roster)) mark(part.words, part.candidates);
+    i = last;
+  }
+  return { text: masked + text.slice(cursor), marks };
+}
+
+const nameKey = (word: string) => normalizeText(word).replace(/['’´`]/g, "");
+const wordKeys = (part: string) => (part.match(WORD) ?? []).map(nameKey);
+
+/** Un alumno completo, o varios seguidos sin coma («Ana Beto»); si no cuadra, nadie de la lista. */
+function splitRun(
+  run: Word[],
+  roster: { id: string; given: Set<string>; all: Set<string> }[],
+): { words: Word[]; candidates: string[] }[] {
+  const names = (words: Word[]) => words.filter((w) => !PARTICLES.has(w.key)).map((w) => w.key);
+  const parts: { words: Word[]; candidates: string[] }[] = [];
+  for (let from = 0; from < run.length; ) {
+    let to = run.length;
+    let found: string[] = [];
+    for (; to > from; to -= 1) {
+      const wanted = names(run.slice(from, to));
+      found = wanted.length ? roster.filter((s) => wanted.every((n) => s.all.has(n))).map((s) => s.id) : [];
+      if (found.length) break;
+    }
+    const startsWithGiven = from === 0 || roster.some((s) => s.given.has(run[from]!.key));
+    if (!found.length || !startsWithGiven) return [{ words: run, candidates: [] }];
+    parts.push({ words: run.slice(from, to), candidates: found });
+    from = to;
+  }
+  return parts;
+}
+
+const SHOW_LIST = [{ label: "Consultar faltas del ciclo", prompt: "¿Quién lleva más faltas?" }];
+
+/**
+ * Ejecuta la decisión con las tarjetas de siempre. `null`: no es una orden clara y el mensaje sigue a
+ * Luna como conversación. Lo que no se encuentra se avisa sin guardar nada.
+ */
+export function runDecision(
+  decision: GroupDecision,
+  text: string,
+  masked: MaskedMessage,
+  repo: GroupRepository,
+  printer: PrinterPrefs,
+): LunaExecutionResult | null {
+  const state = repo.snapshot();
+  const run = (order: LunaOrder) => runLunaCommand(text, repo, printer, { order });
+  const notice = (assistantText: string, reason: string, view: "alumnos" | "bitacora" | "evaluar" = "alumnos") => ({
+    turn: buildNoticeTurn(text, assistantText, reason, SHOW_LIST, view),
+  });
+  const unmask = (value: string) =>
+    value.replace(/\[?\b(A\d{1,2})\b\]?/g, (whole, ref: string) => masked.marks[ref]?.raw ?? whole).trim();
+
+  /** Una acción por mensaje: a quien se nombró y quedó fuera se le dice, no se calla. */
+  const runNaming = (order: LunaOrder, refs: string[]) => {
+    const result = run(order);
+    const left = Object.entries(masked.marks).filter(([ref]) => !refs.includes(ref));
+    if (!left.length) return result;
+    const who = left.map(([, m]) => `«${m.raw}»`).join(", ");
+    const assistantText = `${result.turn.assistantText} De ${who} no anoté nada; si falta algo, dímelo en otro mensaje.`;
+    return { ...result, turn: { ...result.turn, assistantText } };
+  };
+
+  /** Alumnos de la orden inscritos ese día, o el aviso de quién no está. */
+  const resolve = (refs: string[], missing: string[], date: ISODate) => {
+    const students: GivenMention[] = [];
+    const unknown = missing.map(unmask).filter(Boolean);
+    for (const ref of new Set(refs)) {
+      const given = ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, date) : masked.marks[ref];
+      // Una marca que no pusimos o un número que no escribió: la decisión no habla de este mensaje.
+      if (!given) return null;
+      const candidates = given.candidates.filter((id) => {
+        const student = state.students.find((s) => s.id === id);
+        return student && enrolledOn(student, date);
+      });
+      if (candidates.length) students.push({ ...given, candidates });
+      else unknown.push(given.raw);
+    }
+    if (!unknown.length) return { students };
+    const who = unknown.map((name) => `«${name}»`).join(", ");
+    return {
+      problem: notice(
+        `No encontré a ${who} en la lista del grupo, así que no guardé nada.`,
+        "Revisa cómo está escrito el nombre o usa su número de lista. Si es de nuevo ingreso, dalo de alta en Alumnos.",
+      ),
+    };
+  };
+
+  switch (decision.kind) {
+    case "asistencia": {
+      const day = captureDay(decision.fecha, state);
+      if (!day && !state.schoolYear.start) {
+        return notice(
+          "Todavía no configuras tu ciclo escolar, así que no guardé nada de otro día.",
+          "Pon las fechas de tu ciclo en Bitácora; mientras tanto puedo anotar la asistencia de hoy.",
+          "bitacora",
+        );
+      }
+      if (!day) {
+        return notice(
+          decision.fecha > state.today
+            ? `El ${formatLong(decision.fecha).toLowerCase()} todavía no llega, así que no guardé nada.`
+            : `El ${formatLong(decision.fecha).toLowerCase()} no hubo clases en tu ciclo escolar, así que no guardé nada.`,
+          "Dime el día en que pasó, por ejemplo «ayer faltó #5».",
+          "bitacora",
+        );
+      }
+      const found = resolve(decision.alumnos, decision.no_encontrados, day);
+      if (!found) return null;
+      if (found.problem) return found.problem;
+      if (found.students.length) {
+        // «Vinieron todos» y a la vez una lista se contradicen: mejor no adivinar.
+        if (decision.todos) return null;
+        const kind = { falta: "absent", retardo: "late", presente: "present" } as const;
+        return runNaming({ kind: kind[decision.estado], students: found.students, date: day }, decision.alumnos);
+      }
+      const everyone = decision.todos && decision.estado === "presente" && meansEveryone(masked.text, "asistencia", state, day);
+      return everyone ? run({ kind: "all-present", date: day }) : null;
+    }
+    case "anexo": {
+      // El modelo siempre debe dar un número; sólo vale el que escribió la docente.
+      if (!namesAnnex(text, decision.numero)) return null;
+      const annex = findAnnexByNumber(state, decision.numero);
+      const day = annex?.date ?? captureDay(state.today, state) ?? state.today;
+      const found = resolve(decision.alumnos, decision.no_encontrados, day);
+      if (!found) return null;
+      if (found.problem) return found.problem;
+      if (!found.students.length) {
+        // Sin alumnos sólo vale «todos lo entregaron».
+        if (!meansEveryone(masked.text, "anexo", state, day)) return null;
+        return run({ kind: "annex-not-done", students: [], annexNumber: decision.numero });
+      }
+      if (decision.alumnos_son === "no_entregaron") {
+        return runNaming(
+          { kind: "annex-not-done", students: found.students, annexNumber: decision.numero },
+          decision.alumnos,
+        );
+      }
+      if (!annex) {
+        return notice(
+          `Todavía no hay un anexo ${decision.numero} en la Bitácora, así que no guardé nada.`,
+          `Primero dime quién no lo entregó, por ejemplo «el anexo ${decision.numero} no lo hizo #5».`,
+          "bitacora",
+        );
+      }
+      return runNaming({ kind: "annex-done", students: found.students, annexNumber: decision.numero }, decision.alumnos);
+    }
+    case "calificar": {
+      const query = unmask(decision.producto);
+      const preferred = ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo];
+      const instrument = orderedInstrument(state.instruments, query, preferred);
+      const students = instrument ? exceptions(text, state, instrument) : [];
+      if (!students) {
+        return notice(
+          "No me quedó claro a quién poner «Sí» y a quién «No», así que no califiqué a nadie.",
+          "Para todo el grupo di «todo en sí»; con excepciones, «todo en sí, menos #5» o el nombre como está en la lista.",
+          "evaluar",
+        );
+      }
+      return run({ kind: "instrument", query, preferred, students });
+    }
+    case "consultar_faltas":
+      return run({ kind: "absences" });
+    case "ficha_grupo":
+      return run({ kind: "ficha", moment: decision.momento });
+    case "rezago":
+      return run({ kind: "rezago", period: unmask(decision.periodo) });
+    case "impresora":
+      if (decision.copias === null && decision.hora === null) return null;
+      return run({ kind: "printer", copies: decision.copias, time: decision.hora });
+    case "fuera_de_alcance":
+      return run({ kind: decision.motivo === "enviar_mensajes" ? "no-messages" : "no-conversion" });
+    default:
+      // Acción de un servidor más nuevo que esta página.
+      return null;
+  }
+}
+
+/** Hoy en un día sin clase se anota en el último día de clase, como siempre; otra fecha debe ser exacta. */
+function captureDay(date: ISODate, state: GroupState): ISODate | null {
+  if (date === state.today) return captureDayAtOrBefore(date, state.schoolYear) ?? date;
+  return date < state.today && isClassDay(date, state.schoolYear) ? date : null;
+}
+
+const UNITS = ["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"];
+const NUMBER_WORDS = [
+  ...UNITS, "diez", "once", "doce", "trece", "catorce", "quince",
+  "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte",
+  ...UNITS.map((u) => `veinti${u}`), "treinta", ...UNITS.map((u) => `treinta y ${u}`), "cuarenta",
+];
+
+const MONTH = [...MONTHS].join("|");
+const WEEKDAY = "lunes|martes|miercoles|jueves|viernes|sabado|domingo";
+const NUMBER_MARK = "(?:numero|num\\.?|n\\.?\\s*[º°o]\\.?|no\\.|#)";
+
+/** El número con cifras o con letra, como parte de una expresión regular sobre texto normalizado. */
+const written = (number: number) => {
+  const word = NUMBER_WORDS[number - 1];
+  const alone = number === 30 ? `(?! y (?:${UNITS.join("|")})\\b)` : "";
+  return `(?:0*${number}${word ? `|${word}${alone}` : ""})(?!\\w|:\\d|\\s*\\.?[º°])`;
+};
+
+/** El número va junto a «anexo»; el de un alumno o un día no cuenta, y dos anexos a la vez no son una orden. */
+function namesAnnex(text: string, number: number): boolean {
+  // «Anexos 3, 4 y 5»: anotar sólo uno callaría los demás.
+  const other = `(?:\\d|(?:${NUMBER_WORDS.join("|")})\\b)`;
+  const several = `\\banexos\\s*[\\d\\w]+\\s*(?:,|y|e|ni|al?)\\s*(?:el\\s+)?${other}|\\banexo\\s*\\d+\\s*,\\s*\\d`;
+  if (new RegExp(several).test(normalizeText(text))) return false;
+  return new RegExp(`\\banexos?\\s*${NUMBER_MARK}?\\s*${written(number)}(?!\\s*(?:y|e|ni)\\s+(?:el\\s+)?(?:anexo\\s*)?\\d)`).test(
+    normalizeText(text),
+  );
+}
+
+/**
+ * Alumno por número de lista: «#5», «el alumno 5», «5, 8 y Regina». No lo son una cantidad
+ * («faltaron 5», «5 niños»), un anexo, una hora ni una fecha.
+ */
+function byListNumber(text: string, masked: string, number: number, state: GroupState, date: ISODate): GivenMention | null {
+  const said = normalizeText(masked);
+  const pattern = () => new RegExp(`(?<![\\w:.])${written(number)}`, "g");
+  const item = "(?:\\[a\\d+\\]|#?\\d{1,2})";
+  const link = "(?:\\s*,\\s*|\\s+)(?:(?:y|e|ni)\\s+)?(?:a\\s+)?(?:el\\s+|la\\s+)?";
+  const index = [...said.matchAll(pattern())].findIndex((m) => {
+    const before = said.slice(0, m.index);
+    const after = said.slice(m.index + m[0].length);
+    if (new RegExp(`\\banexos?\\s*${NUMBER_MARK}?\\s*(?:\\d+\\s*(?:,|y|e)\\s*)*$`).test(before)) return false;
+    if (new RegExp(`\\b(?:a las|dia|${WEEKDAY})\\s*$`).test(before)) return false;
+    if (
+      new RegExp(
+        `^\\s*(?:de\\s+(?:${MONTH})|nin[oa]s?|alumn\\w*|estudiantes?|chic\\w*|copias?|juegos?|veces|vez|dias?|anos?|minutos?|horas?)\\b`,
+      ).test(after)
+    ) {
+      return false;
+    }
+    if (new RegExp(`(?:${NUMBER_MARK}|\\b(?:el|la|al|del))\\s*$`).test(before)) return true;
+    if (m[0] === "uno") return false;
+    const listed = new RegExp(`${item}${link}$`).test(before) || new RegExp(`^${link}${item}`).test(after);
+    return listed || !/\b(?:\w+(?:aron|ieron)|son|hay|hubo|tengo|tuve|solo|casi|como|unos|otros|los|las|de)\s*$/.test(before);
+  });
+  if (index < 0) return null;
+  // Las marcas no llevan números sueltos: la misma aparición está en el texto original.
+  const place = [...normalizeText(text).matchAll(pattern())][index];
+  const start = place?.index ?? -1;
+  const end = place ? start + place[0].length : -1;
+  return {
+    raw: place ? text.slice(start, end) : `#${number}`,
+    start,
+    end,
+    candidates: state.students.filter((s) => s.listNumber === number && enrolledOn(s, date)).map((s) => s.id),
+  };
+}
+
+const EVERYONE_WORDS = new Set(
+  (
+    "hoy ayer antier anteayer luna hola oye gracias buenos buenas dias tardes noches por favor ya y a al el los la de del que " +
+    "si siempre mi mis me se su sus lo aqui en con tuve tengo hubo hay esta estan estuvo estuvieron fue pase paso pon ponles marca marcales registra anota " +
+    "todo todos todas mundo cero grupo salon clase alumnos ninos completo completa completos lista asistencia presente presentes tiempo " +
+    "vino vinieron llego llegaron asistio asistieron no nadie ninguno ninguna falto faltaron falta faltas sin " +
+    "anexo tarea entrego entregaron trajo trajeron hizo hicieron cumplio cumplieron termino terminaron"
+  ).split(" "),
+);
+
+/**
+ * El grupo entero, sin excepciones. Se reconoce la frase completa: con una palabra de más («las niñas»,
+ * «quitando a…», «olvidaron») marcar a todos podría anotar lo contrario de lo que dijo.
+ */
+function meansEveryone(masked: string, about: "asistencia" | "anexo", state: GroupState, date: ISODate): boolean {
+  const total = state.students.filter((s) => enrolledOn(s, date)).length;
+  let said = normalizeText(masked)
+    .replace(new RegExp(`\\b(?:${WEEKDAY})(?:\\s+\\d{1,2})?\\b|\\b\\d{1,2}\\s+de\\s+(?:${MONTH})\\b|\\bde\\s+(?:${MONTH})\\b`, "g"), " ")
+    .replace(new RegExp(`\\blos\\s+${total}\\b`, "g"), "todos");
+  if (about === "anexo") {
+    said = said.replace(new RegExp(`\\banexo\\s*${NUMBER_MARK}?\\s*(?:\\d{1,2}|${NUMBER_WORDS.join("|")})\\b`, "g"), "anexo");
+  }
+  const words = said.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!words.every((w) => EVERYONE_WORDS.has(w))) return false;
+  const has = (rule: RegExp) => rule.test(said);
+  if (/[¿?]/.test(masked)) return false;
+  const everyone = has(/\b(todos|todas|todo (el|mi) (grupo|salon)|todo (el )?mundo|toda la clase|complet[oa]s?)\b/);
+  if (about === "anexo") {
+    return everyone && !has(/\b(no|nadie|ningun[oa]|falt\w*|sin)\b/) && has(/\b(entreg|traj|hizo|hicieron|cumpl|termin)/);
+  }
+  // «Todos los que vinieron llegaron a tiempo» habla de una parte del grupo.
+  if (has(/(?<!\b(marca|pon|registra|anota)) que\b|\b(los|alumnos|ninos) presentes\b/)) return false;
+  if (has(/\bno falt(o|aron)( hoy| ayer)? tod/)) return false;
+  // «No faltó nadie» y «sin faltas» también son todos; «nadie vino» o «faltaron todos», lo contrario.
+  const noAbsences = has(/\b(no falt(o|aron)|no hubo faltas?|(sin|cero) faltas?|(nadie|ningun[oa]) falto)\b/);
+  const rest = said.replace(/\b(no falt(o|aron)( (nadie|ningun[oa]))?|no hubo faltas?|(sin|cero) faltas?|(nadie|ningun[oa]) falto)\b/g, " ");
+  if (/\b(no|nadie|ningun[oa]|falt\w*|sin|cero|anexo|tarea|entreg\w*|traj\w*)\b/.test(rest)) return false;
+  return everyone || noAbsences;
+}
+
+const FULL_MARKS_WORDS = new Set(
+  (
+    "lista cotejo rubrica escala valorativa proyecto califica calificar calificame evalua evaluar evaluemos " +
+    "pon poner pones ponle ponles ponme marca marcar marcales registra registrar llena llenar abre abrir haz usa aplica aplicar " +
+    "voy vamos quiero necesito puedes ayudame terminamos pongas que me mi mis lo la el los en con para a al y ya de del hoy por favor " +
+    "luna hola oye ok gracias buenos buenas dias tardes noches todo todos todas grupo salon clase alumnos ninos"
+  ).split(" "),
+);
+
+/**
+ * Alumnos de «todo en sí, menos…». `null` si la frase dice algo más («para las niñas», «Kevin pendiente»):
+ * calificaría a todo el grupo sin que lo pidiera.
+ */
+function exceptions(text: string, state: GroupState, instrument: Instrument): GivenMention[] | null {
+  const said = normalizeText(text);
+  const all = /\btodo en si\b/.exec(said);
+  if (!all) return [];
+  // Del título sólo valen sus palabras; «a Regina» o «el 2» señalan a alguien aunque el título los incluya.
+  const title = new Set(normalizeText(`${instrument.title} ${instrument.project ?? ""}`).match(/[\p{L}\p{N}]+/gu));
+  const people = new Set(state.students.flatMap((s) => studentTokens(s).allParts));
+  const understood = (part: string) => {
+    const words = part.match(/[\p{L}\p{N}]+/gu) ?? [];
+    return words.every((w, i) => {
+      if (w === "luna" && /^(a|al)$/.test(words[i - 1] ?? "")) return false;
+      if (FULL_MARKS_WORDS.has(w)) return true;
+      const pointsAt = (people.has(w) || /\d/.test(w)) && /^(a|al|el|la|equipo)$/.test(words[i - 1] ?? "");
+      return title.has(w) && !pointsAt;
+    });
+  };
+  const after = all.index + all[0].length;
+  const from = /\b(menos|excepto|salvo|exceptuando|quitando|excepcion de)(?=l?\b)/.exec(said.slice(after));
+  const between = from ? said.slice(after, after + from.index) : said.slice(after);
+  if (/[¿?]/.test(text) || !understood(said.slice(0, all.index)) || !understood(between)) return null;
+  if (!from) return [];
+
+  const start = after + from.index + from[0].length;
+  const reason = /,?\s+(?:que|porque|pues)\s|;|\.(?=\s|$)/.exec(text.slice(start));
+  // «…, Luna» le habla a la asistente sólo si nadie del grupo se llama así.
+  const lunaIsStudent = state.students.some((s) => studentTokens(s).givenParts.includes("luna"));
+  const courtesy = "[\\s,.¡]+(?:(?:muchas\\s+)?gracias|por favor|porfa(?:vor)?)(?:[\\s,]+luna)?";
+  const tail = (reason ? text.slice(start, start + reason.index) : text.slice(start)).replace(
+    new RegExp(`(?:${courtesy}${lunaIsStudent ? "" : "|\\s*,\\s*luna"})+[^\\p{L}\\p{N}]*$`, "iu"),
+    "",
+  );
+  if (reason) {
+    // El motivo no se interpreta: si podría sumar a alguien más, mejor preguntar de nuevo.
+    const why = text.slice(start + reason.index);
+    if (Object.keys(maskStudents(why, state.students).marks).length) return null;
+    if (/\b(y|e|ni|tampoco|menos|tambien)\b|\d/.test(normalizeText(why))) return null;
+  }
+
+  const named = maskStudents(tail, state.students);
+  // «menos el equipo 2»: habla de un equipo, no de la alumna 2.
+  if (/\bequipos?\s+(de\s+)?(\[|#|\d)/i.test(named.text)) return null;
+  const found: GivenMention[] = Object.values(named.marks).map((m) => {
+    // Esta tarjeta no deja cambiar de alumna: «Luna» es quien se llama así antes que quien se apellida así.
+    const byGivenName = m.candidates.filter((id) =>
+      studentTokens(state.students.find((s) => s.id === id)!).givenParts.includes(normalizeText(m.raw)),
+    );
+    return { raw: m.raw, start: -1, end: -1, candidates: byGivenName.length ? byGivenName : m.candidates };
+  });
+  const rest = normalizeText(named.text.replace(/\[A\d+\]/g, " "))
+    .replace(new RegExp(`${NUMBER_MARK}(?=\\s*\\d)`, "g"), " ")
+    .replace(/\b\d{1,2}\b/g, (n) => {
+      const candidates = state.students.filter((s) => s.listNumber === Number(n)).map((s) => s.id);
+      found.push({ raw: `#${Number(n)}`, start: -1, end: -1, candidates });
+      return " ";
+    });
+  // «menos Regina en el huerto»: el producto puede ir al final.
+  const unknown = (rest.match(/[\p{L}\p{N}]+/gu) ?? []).some(
+    (w) => !/^(y|e|ni|a|al|l|el|la|los|las|numeros?|en|de|del|hoy)$/.test(w) && !title.has(w),
+  );
+  const enrolled = (id: string) => enrolledOn(state.students.find((s) => s.id === id)!, state.today);
+  return unknown || !found.length || !found.every((m) => m.candidates.some(enrolled)) ? null : found;
+}

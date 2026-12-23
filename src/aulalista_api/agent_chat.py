@@ -726,12 +726,9 @@ class AgentChatService:
             if not provider.is_configured:
                 raise MaterialError(503, "chat_unavailable")
 
-            spent = session.scalar(
-                select(
-                    func.coalesce(func.sum(AgentChatTurn.estimated_cost_usd), 0)
-                ).where(AgentChatTurn.scope_id == scope_id)
-            )
-            if Decimal(spent) >= provider.scope_budget_usd:
+            from aulalista_api.billing import scope_ai_spend
+
+            if scope_ai_spend(session, scope_id) >= provider.scope_budget_usd:
                 raise MaterialError(429, "chat_budget_exhausted")
 
             now = datetime.now(UTC)

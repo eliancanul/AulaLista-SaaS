@@ -8,6 +8,7 @@ import json
 import os
 import time
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -168,6 +169,32 @@ class UsageLedgerEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+def scope_ai_spend(
+    session: Session,
+    scope_id: UUID,
+    start: datetime | None = None,
+    end: datetime | None = None,
+) -> Decimal:
+    """Gasto estimado de IA del ámbito: respuestas de Luna y decisiones (spec 0023)."""
+    turns = select(func.coalesce(func.sum(AgentChatTurn.estimated_cost_usd), 0)).where(
+        AgentChatTurn.scope_id == scope_id
+    )
+    decisions = select(
+        func.coalesce(func.sum(UsageLedgerEvent.estimated_usd_micros), 0)
+    ).where(
+        UsageLedgerEvent.scope_id == scope_id,
+        UsageLedgerEvent.event_type == "ai_decision",
+    )
+    if start is not None and end is not None:
+        turns = turns.where(
+            AgentChatTurn.created_at >= start, AgentChatTurn.created_at < end
+        )
+        decisions = decisions.where(
+            UsageLedgerEvent.created_at >= start, UsageLedgerEvent.created_at < end
+        )
+    return Decimal(session.scalar(turns)) + Decimal(session.scalar(decisions)) / 10**6
 
 
 class CheckoutRequest(BaseModel):
@@ -472,14 +499,9 @@ class BillingService:
             )
             or 0
         )
-        ai_cost_raw = session.scalar(
-            select(func.coalesce(func.sum(AgentChatTurn.estimated_cost_usd), 0)).where(
-                AgentChatTurn.scope_id == scope_id,
-                AgentChatTurn.created_at >= month_start,
-                AgentChatTurn.created_at < month_end,
-            )
+        ai_spend_usd = round(
+            float(scope_ai_spend(session, scope_id, month_start, month_end)), 4
         )
-        ai_spend_usd = round(float(ai_cost_raw or 0.0), 4)
 
         annexes = int(
             session.scalar(
@@ -505,7 +527,11 @@ class BillingService:
 
         ledger_rows = session.scalars(
             select(UsageLedgerEvent)
-            .where(UsageLedgerEvent.scope_id == scope_id)
+            .where(
+                UsageLedgerEvent.scope_id == scope_id,
+                # Una por mensaje: taparían los movimientos del plan.
+                UsageLedgerEvent.event_type != "ai_decision",
+            )
             .order_by(UsageLedgerEvent.created_at.desc())
             .limit(30)
         ).all()

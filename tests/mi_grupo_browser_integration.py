@@ -6,6 +6,7 @@ import socket
 import subprocess
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 import uvicorn
@@ -59,7 +60,21 @@ def test_mi_grupo_reload_and_offline_through_real_api(runtime_database, monkeypa
     )
     monkeypatch.delenv("AULALISTA_GOOGLE_CLIENT_ID", raising=False)
     # Sólo el modelo es de prueba; el PDF, Documentos y la descarga son los reales.
-    app = create_app(agent_chat_provider=FakeAgentChatProvider())
+    provider = FakeAgentChatProvider()
+    provider.decisions = {
+        "A [A1] se le hizo tarde": (
+            "asistencia",
+            {
+                "estado": "retardo",
+                "todos": False,
+                "alumnos": ["A1"],
+                "no_encontrados": [],
+                "fecha": date.today().isoformat(),
+            },
+        ),
+        "Arma la ficha de grupo": ("ficha_grupo", {"momento": "m1"}),
+    }
+    app = create_app(agent_chat_provider=provider)
     sender = CapturingSender()
     app.state.auth.sender = sender
     assert not app.dependency_overrides
