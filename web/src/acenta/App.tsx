@@ -642,7 +642,7 @@ function Workspace({
   }, [controller]);
   if (s.closed) return <AccessView />;
   const panelView = isPanelView(s.view) ? s.view : null;
-  const conversational = s.view === "home" || s.view === "chat" || !!panelView;
+  const conversational = s.view === "home" || s.view === "chat" || s.view === "projects" || !!panelView;
   const groupView =
     s.view === "bitacora" ||
     s.view === "alumnos" ||
@@ -887,7 +887,7 @@ function Workspace({
         <div className="sidebar-nav-group">
           <button
             type="button"
-            className={`sidebar-nav-item${s.view === "home" || s.view === "chat" ? " selected" : ""}`}
+            className={`sidebar-nav-item${s.view === "home" || s.view === "chat" || s.view === "projects" ? " selected" : ""}`}
             aria-label="Inicio"
             title={expanded ? undefined : "Inicio"}
             onClick={() => controller.navigate("home")}
@@ -1044,6 +1044,7 @@ function Workspace({
               panelView={panelView}
               onPanelClose={closePanel}
               visible={conversational && !hideChatForOnboardingOrError}
+              projectsOpen={s.view === "projects"}
               groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onboardingVisible={onboardingWithComposer}

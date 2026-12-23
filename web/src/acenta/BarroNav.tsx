@@ -44,7 +44,7 @@ export const BARRO_NAV_ENTRIES: readonly {
   {
     id: "home",
     label: "Inicio",
-    matches: (view, panelOpen) => view === "home" || view === "chat" || panelOpen,
+    matches: (view, panelOpen) => view === "home" || view === "chat" || view === "projects" || panelOpen,
   },
   {
     id: "escuela",
@@ -55,6 +55,7 @@ export const BARRO_NAV_ENTRIES: readonly {
 
 export const BARRO_VIEW_TITLES: Record<View, string> = {
   home: "Luna",
+  projects: "Luna",
   chat: "Luna",
   conversations: "Luna",
   example: "Luna",

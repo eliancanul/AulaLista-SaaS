@@ -109,6 +109,15 @@ def test_planning_receives_every_required_element():
         ("Prepárame la semana", True),
         ("Diseña actividades para la semana", True),
         ("plan para el lunes", True),
+        # Lo que escriben «Elegir» y «Crear uno…» en web/src/acenta/projects.ts (spec 0028).
+        (
+            "Haz la planeación del proyecto «El puesto de aguas frescas» para mi grupo.",
+            True,
+        ),
+        (
+            "Haz la planeación de un proyecto con lo que vive mi grupo. Lo que pasa es que ",
+            True,
+        ),
         ("prepárame clases de fracciones", True),
         ("una secuencia de imágenes", False),
         ("¿qué dice el plan de estudios?", False),
