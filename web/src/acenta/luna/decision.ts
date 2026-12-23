@@ -185,14 +185,16 @@ const DONE: Record<Claim, string> = {
 };
 
 /** «Faltaron 5», «vinieron más de diez», «once no vinieron», «y dos más»: cuántos, no quién. «Faltaron 5 y Regina» sí es la número 5. */
-const COUNT = "(?:\\d+|un[oa]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\\w+|veint\\w+|treinta|cuarenta)";
+const WORD_COUNT = "(?:un[oa]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\\w+|veint\\w+|treinta|cuarenta)";
+const COUNT = `(?:\\d+|${WORD_COUNT})`;
 const DID_HOW_MANY = `\\w+ron (?:como |casi |solo |mas de |menos de |cerca de |alrededor de )?${COUNT}\\b(?!\\s*(?:(?:,|y|ni)?\\s*#?\\d|(?:y|ni)?\\s*\\[))`;
-/** «El 12 no vino», «5 y 8 no vinieron»: ahí el número sí es de alguien. */
-const NOT_LISTED = "(?<!(?:el|la|#|numero|anexo) ?|\\d|[\\d\\]]\\s*,\\s*|[\\d\\]]\\s*,?\\s+(?:y|e|ni)\\s+)";
-const HOW_MANY = `${DID_HOW_MANY}|${NOT_LISTED}${COUNT} (?:(?:no|si|me|lo|la) )*\\w+ron|${COUNT} mas|(?<!lleva )${COUNT} faltas`;
+/** «El 12 no vino» es alguien; «5 y 8 no vinieron», al empezar, también; «faltó Regina y 3 llegaron tarde» son tres. */
+const LISTED = "(?:el|la|#|numero|anexo) ?|\\d|(?:^|[.;:]\\s*|\\bhoy\\s+)(?:(?:el |la |#)?\\[?a?\\d+\\]?\\s*(?:,|y|e|ni)\\s*(?:y\\s+)?)+";
+const THEN_DID = "(?:(?:no|si|me|lo|la) )*\\w+ron";
+const HOW_MANY = `${DID_HOW_MANY}|${WORD_COUNT} ${THEN_DID}|(?<!${LISTED})\\d+ ${THEN_DID}|${WORD_COUNT} (?:tampoco|tambien)|${COUNT} mas|(?<!(?:lleva|tiene) )${COUNT} faltas`;
 /** El grupo entero, una parte de él o alguien sin nombre: al guardar, los demás quedarían como presentes. */
 const GROUP = new RegExp(
-  "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|vari[oa]s|algun[oa]s|otr[oa]s?(?! vez)|poc[oa]s|poquit[oa]s|unic[oa]s?|ni|mitad|tercio|mayoria|parte del|" +
+  "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|vari[oa]s|algun[oa]s|otr[oa]s?(?! vez)|poc[oa]s|poquit[oa]s|unic[oa]s?|ni(?! avis)|mitad|tercio|mayoria|parte del|" +
     "much[oa]s|mucha gente|muchisim[oa]s|bastantes?|monton|gente|tant[oa]s|cuant[oa]s|nin[oa]s|alumn[oa]s|companer[oa]s?|un[oa]? (?:nin|alumn|chic)[oa]|(?:mas|solo) que|(?:alguien|quien) mas|y sus? \\w+(?! (?:me |nos |ya )*(?:avis|dij|mand|habl|llam|escrib|trajo un|justific))|los de|pur[oa]s?|solo|complet[oa]s?|" +
     `(?:el|mi|la|medi[oa]) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|${HOW_MANY})\\b`,
 );
@@ -281,9 +283,6 @@ function saysOf(said: string, claim: Claim, refs: string[]): boolean {
  */
 function isStated(masked: string, claim: Claim, refs: string[]): boolean {
   const plain = normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " ");
-  // «Faltaron 5 niños», «anexo 5»: ese número no es de nadie, y al buscarlo no se encontrará.
-  const mentioned = new Set(idsIn(plain.replace(/\banexo\s*#?\d+|\b\d+ (?:nin|alumn)[oa]s\b/g, " ").replace(new RegExp(`\\b${DID_HOW_MANY}`, "g"), " ")));
-  if (!refs.every((ref) => mentioned.has(idOf(ref)))) return true;
   const read = readGroupPhrase(plain);
   if (read) {
     const fact: Fact = claim === "si" ? (/\banexo\s*#?\d/.test(plain) ? "entrego" : "vino") : ({ falta: "falto", retardo: "tarde", no_entregaron: "debe" } as const)[claim];
@@ -330,6 +329,7 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
 });
 
 const looseNumber = (said: string) =>
+  /\b(?:falto|vino|trajo|hizo|entrego|cumplio|olvido|deben?|\w+(?:aron|ieron|jeron))\b/.test(said) &&
   /\d/.test(
     said
       .replace(new RegExp(`\\b${DID_HOW_MANY}`, "g"), " ")
@@ -345,8 +345,14 @@ const OTHER_DAY = new RegExp(
 /** La frase habla de un día que no es hoy. «Mañana trae justificante» o «regresa el lunes» no cambian el día de la falta. */
 function isOtherDay(said: string, today: ISODate): boolean {
   const date = new Date(`${today}T12:00:00`);
-  const rest = said
-    .replace(new RegExp(`\\b(?:manana|el (?:${DAY})) (?:ya )?(?:trae|regresa|vuelve)\\b|\\b(?:trae|regresa|vuelve)[^,;.]*? (?:manana|el (?:${DAY}))\\b`, "g"), " ")
+  // «Regina no vino, desde ayer está con fiebre»: el comentario no dice cuándo faltó.
+  const fact = said
+    .replace(/\bporque\b[^,;.]*|\bdesde (?:ayer|antier|el \w+)/g, " ")
+    .split(/[,;.]|\bpero\b/)
+    .filter((part, i) => i === 0 || /\b(?:falt[oa]|faltaron|(?:no|si) (?:vin|asist|llego)|vinieron|tarde|retardo)/.test(part) || part.trim().split(/\s+/).length <= 2)
+    .join(", ");
+  const rest = fact
+    .replace(new RegExp(`\\b(?:manana|el (?:${DAY})) (?:ya )?(?:trae|regresa|vuelve)\\b|\\b(?:trae|regresa|vuelve|(?<!no )viene)[^,;.]*? (?:manana|el (?:${DAY}))\\b`, "g"), " ")
     .replace(new RegExp(`\\b${date.getDate()} de ${[...MONTHS][date.getMonth()]}\\b`, "g"), " ")
     .replace(new RegExp(`(?:\\b(?:el|este) |^)${WEEKDAYS[date.getDay()]}\\b(?! pasado)`, "g"), " ");
   return OTHER_DAY.test(rest);
@@ -481,7 +487,11 @@ export function runDecision(
       decision.kind === "anexo"
         ? decision.alumnos_son === "entregaron" ? "si" : "no_entregaron"
         : decision.estado === "presente" ? "si" : decision.estado;
-    if (!isStated(masked.text, claim, decision.alumnos)) return unclear(text, claim);
+    // «Faltaron 5 niños», «anexo 5»: ese número no es de nadie; más abajo no se encuentra y sigue como conversación.
+    const named = decision.alumnos.every((ref) =>
+      ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref],
+    );
+    if (named && !isStated(masked.text, claim, decision.alumnos)) return unclear(text, claim);
   }
 
   switch (decision.kind) {

@@ -266,7 +266,8 @@ it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina
   expect(repo.snapshot()).toEqual(before);
 });
 
-it.each(["Hoy 3 de diciembre faltó Regina", "Jueves: faltó Regina", "El jueves faltó Regina", "Regina faltó, mañana trae justificante", "Regina faltó, regresa el lunes",
+it.each(["Hoy 3 de diciembre faltó Regina", "Jueves: faltó Regina", "El jueves faltó Regina", "Regina faltó, mañana trae justificante", "Regina faltó, regresa el lunes", "Regina no vino, desde ayer está con fiebre", "Regina no vino, mañana sí viene", "Regina no vino, viene mañana", "Regina no vino, el lunes entrega la tarea",
+  "Hoy faltó Regina, ni avisó", "Regina faltó, ya tiene 2 faltas",
   "Faltó Regina y su mamá me avisó", "Regina faltó, tiene mucha fiebre", "Regina faltó, ya lleva 3 faltas"])(
   "«%s», dicho el jueves 3 de diciembre, es de hoy",
   (text) => {
@@ -293,6 +294,15 @@ describe("números de lista con el grupo", () => {
   };
   it.each([
     ["El 10 y el 12 no vinieron, los demás tampoco", ["#10", "#12"], null],
+    ["Faltaron 7 y el 14, los demás sí", ["#7", "#14"], null],
+    ["Faltaron 7, Bruno y Mateo, los demás sí", ["#7", "A1", "A2"], null],
+    ["Vinieron 7 y el 14, los demás no", ["#7", "#14"], null],
+    ["No vinieron 7, Bruno y Mateo, los demás tampoco", ["#7", "A1", "A2"], null],
+    ["Faltó Regina y tres llegaron tarde", ["A1"], null],
+    ["Faltó el 12 y tres llegaron tarde", ["#12"], null],
+    ["Faltó Regina y once no vinieron", ["A1"], null],
+    ["No vino Regina y 3 llegaron tarde", ["A1"], null],
+    ["5 y 8 no vinieron", ["#5", "#8"], "falta"],
     ["#10 y #12 no vinieron, los demás tampoco", ["#10", "#12"], null],
     ["Regina y el 12 no vinieron, los demás tampoco", ["A1", "#12"], null],
     ["Vinieron todos, el 10 y el 12 llegaron tarde", ["#10", "#12"], "retardo"],
@@ -306,6 +316,9 @@ describe("números de lista con el grupo", () => {
     if (!truth) expect(run(text, null, alumnos)).toBe("limits");
   });
   it.each([
+    ["El anexo 1 no lo trajeron 7, Regina y Bruno, los demás sí", ["#7", "A1", "A2"], null],
+    ["Regina no trajo el anexo 1 y once tampoco", ["A1"], null],
+    ["Regina no trajo el anexo 1 y tres no lo trajeron", ["A1"], null],
     ["5 y 8 no trajeron el anexo 1, los demás tampoco", ["#5", "#8"], null],
     ["El 10 y el 12 no trajeron el anexo 1, los demás sí", ["#10", "#12"], "no_entregaron"],
   ] as [string, string[], "no_entregaron" | null][])("«%s»", (text, alumnos, truth) => {
@@ -322,3 +335,15 @@ it.each(["5 y 8 no trajeron el anexo 1", "Todos trajeron el anexo 1, 5 y 8 no lo
     expect(repo.snapshot()).toEqual(before);
   },
 );
+
+it("con IA, «Hoy faltó Regina, ayer no vino» se guarda hoy", () => {
+  const text = "Hoy faltó Regina, ayer no vino";
+  const repo = new MemoryGroupRepository(structuredClone(base));
+  runDecision({ kind: "asistencia", estado: "falta", todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);
+  expect(attendanceStatusOf(repo.snapshot().attendance, idOf("Regina"), TODAY)).toBe("absent");
+});
+
+it("sin IA, «Imprime 25 copias del anexo 1» sigue siendo de la impresora", () => {
+  const { payload } = runLocalCommand("Imprime 25 copias del anexo 1", new MemoryGroupRepository(structuredClone(base)), DEFAULT_PRINTER_PREFS).turn;
+  expect(payload.kind).toBe("settings");
+});
