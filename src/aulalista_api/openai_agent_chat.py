@@ -765,14 +765,28 @@ def _read_attempt(raw: str, grade: int | None, sheet_grade: int | None) -> _Atte
 
 def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
     """El reintento sólo suma: nunca borra el material ni las hojas que ya salieron."""
-    renewed = {sheet.title for sheet in second.sheets}
-    kept = [sheet for sheet in first.sheets if sheet.title not in renewed]
+    titles = {sheet.title for sheet in second.sheets}
+    data = [sheet.worksheet for sheet in second.sheets]
+    kept = [
+        sheet
+        for sheet in first.sheets
+        if sheet.title not in titles and sheet.worksheet not in data
+    ]
     sheets = (*kept, *second.sheets)
     if len(sheets) > first.asked:
         sheets = second.sheets
-    if first.document is None or second.document is not None:
-        return replace(second, sheets=sheets)
-    return replace(first, sheets=sheets, failures=second.failures)
+    # Lo que falló en el segundo pero ya había salido en el primero no falta.
+    failures = tuple(
+        failure
+        for failure in second.failures
+        if not any(failure.startswith(f"«{sheet.title}»") for sheet in sheets)
+    )
+    old, new = first.document, second.document
+    if old and (new is None or len(new.markdown) < len(old.markdown) / 2):
+        # Sin material, o con un «Igual que antes.»: vale el completo.
+        return replace(first, sheets=sheets, failures=failures)
+    title = second.title if new or second.sheets else first.title
+    return replace(second, title=title, sheets=sheets, failures=failures)
 
 
 def _retry_request(failures: tuple[str, ...]) -> str:

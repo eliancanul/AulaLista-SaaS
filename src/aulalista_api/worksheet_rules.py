@@ -11,7 +11,6 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
-from difflib import SequenceMatcher
 from functools import lru_cache
 from io import BytesIO
 from typing import Any
@@ -50,10 +49,15 @@ _WANTS_RE = re.compile(
 )
 
 
+_ARTICLE_RE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
 _SHEET_RE = re.compile(r"\b(?:hoj(?:it)?a|fich(?:it)?a|anexo)\b")
 _SEVERAL_RE = re.compile(
-    r"\b(hoj(it)?as|fich(it)?as|anexos|otr[ao]s?|ambas|vari[ao]s|cada un[ao]"
-    r"|por separado|separad[ao]s)\b"
+    r"\b(?:hoj(?:it)?as|fich(?:it)?as|anexos|(?:por|en paginas?) separad[ao]s?|por separado"
+    r"|paginas? (?:distint|diferent|apart)\w*"
+    # «Una hoja de sumas y otra de restas», «… y también una de restas».
+    r"|(?:hoj(?:it)?a|fich(?:it)?a|anexo)\b.*\b"
+    r"(?:otr[ao]s?|ambas|vari[ao]s|cada un[ao]|una? (?:de|para|con|sobre)))\b",
+    re.DOTALL,
 )
 _FRACTION_RE = re.compile(r"\d\s*/\s*\d|[½¼¾⅛⅜⅝⅞]")
 
@@ -272,9 +276,9 @@ def _check_grade(worksheet: Worksheet, grade: int) -> None:
     for exercise in worksheet.ejercicios:
         if exercise.tipo in _FRACTION_TYPES:
             raise SheetError("Las fracciones empiezan en 3.º.")
-        if exercise.tipo == "escribir" and not exercise.dibujos:
+        if exercise.tipo == "escribir" and not (exercise.dibujos or exercise.recuadro):
             raise SheetError(
-                f"En {grade}.º cada ejercicio de escribir lleva un dibujo."
+                f"En {grade}.º cada ejercicio de escribir lleva un dibujo o un recuadro para dibujar."
             )
         if exercise.tipo == "problema" and _FRACTION_RE.search(
             f"{exercise.texto} {exercise.respuesta}"
@@ -295,11 +299,13 @@ def _check_words(worksheet: Worksheet) -> None:
     for exercise in worksheet.ejercicios:
         if exercise.tipo == "relacionar":
             for pair in exercise.pares:
-                own, word = _fold(ICONS[pair.dibujo].nombre), _fold(pair.palabra)
-                right = pair.palabra.strip().lower() == ICONS[pair.dibujo].nombre
-                # Otra palabra (en inglés, en maya) sí puede ir; una casi igual es un error.
-                close = SequenceMatcher(None, own, word).ratio() > 0.6
-                if not right and (word in names or close):
+                name = ICONS[pair.dibujo].nombre
+                word = _ARTICLE_RE.sub("", pair.palabra.strip().lower())
+                # Otra palabra («pear», «mis tijeras») sí puede ir; el nombre de otro
+                # dibujo, o el suyo sin acento, es un error.
+                if word != name and (
+                    _fold(word) in names or _fold(word) == _fold(name)
+                ):
                     raise SheetError(
                         f"«{pair.palabra}» no es el nombre del dibujo «{pair.dibujo}»."
                     )
@@ -307,7 +313,11 @@ def _check_words(worksheet: Worksheet) -> None:
                 raise SheetError("«puerta» y «salida» se confunden: deja sólo una.")
         elif exercise.tipo == "problema":
             unit = _fold(exercise.unidad).strip()
-            if any(ch.isdigit() for ch in unit) or unit in _fold(exercise.respuesta):
+            # «5 peras» + «peras»; «m²» y «monedas de 5 pesos» sí son unidades.
+            repeated = re.search(
+                rf"(?<!\w){re.escape(unit)}(?!\w)", _fold(exercise.respuesta)
+            )
+            if unit[:1].isdigit() or repeated:
                 raise SheetError(
                     "«respuesta» es sólo la cantidad y «unidad», sólo la unidad."
                 )

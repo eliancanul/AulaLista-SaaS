@@ -209,6 +209,18 @@ def match(cat: str, drawing="sol", word="sol") -> dict:
     }
 
 
+LINE = {
+    "tipo": "recta_fraccion",
+    "fracciones": [
+        {"numerador": 1, "denominador": 4},
+        {"numerador": 7, "denominador": 8},
+    ],
+}
+READ = {
+    "tipo": "leer_fraccion",
+    "figuras": [{"partes": 2, "rayadas": 1}, {"partes": 8, "rayadas": 5}],
+}
+
 HALF = {"tipo": "leer_fraccion", "figuras": [{"partes": 2, "rayadas": 1}]}
 WRITE = {
     "tipo": "escribir",
@@ -233,7 +245,8 @@ WRITE = {
         (sheet("Restas", problem(answer="5 peras")), "sólo la cantidad"),
         (sheet("Restas", problem(unit="5 peras")), "sólo la cantidad"),
         (sheet("Une", match("perro")), "no es el nombre"),
-        (sheet("Une", match("gatto")), "no es el nombre"),
+        (sheet("Une", match("el perro")), "no es el nombre"),
+        (sheet("Mitad", problem("Come la mitad.", "½")), "en 3"),
         (sheet("Une", match("gato", "salida", "salida")), "se confunden"),
         (sheet("Une", match("gato", "arbol", "arbol")), "no es el nombre"),
         ("hoja", "forma"),
@@ -242,6 +255,25 @@ WRITE = {
 def test_a_sheet_that_does_not_fit_the_rules_is_rejected(data, reason):
     with pytest.raises(SheetError, match=reason):
         build_sheet(data, 1)
+
+
+@pytest.mark.parametrize(
+    "exercise",
+    [
+        problem(answer="24", unit="m²"),
+        problem(answer="24", unit="cm3"),
+        problem(answer="4", unit="monedas de 5 pesos"),
+        problem(answer="1 m", unit="y medio más"),
+        match("el gato"),
+        match("cat"),
+        match("mis gatos"),
+        match("gato", "pera", "pear"),
+        match("gato", "tomate", "tomato"),
+        {**WRITE, "consigna": "Dibuja a tu familia.", "dibujos": [], "recuadro": True},
+    ],
+)
+def test_correct_words_and_units_are_accepted(exercise):
+    assert build_sheet(sheet("Bien", exercise), 1)
 
 
 def test_the_same_sheets_are_valid_in_third_grade():
@@ -329,11 +361,43 @@ def test_the_retry_never_loses_the_material(second, titles):
         assert got.text == "Preparé el plan."
 
 
-def test_the_retry_never_loses_a_good_sheet():
+OTHER = {**COUNT, "filas": [{"dibujo": "sol", "cantidad": 2}] * 2}
+
+
+@pytest.mark.parametrize(
+    "again, titles, missing",
+    [
+        ([sheet("Dragones", OTHER)], ["Buena", "Dragones"], False),
+        ([sheet("Buena"), sheet("Dragones", OTHER)], ["Buena", "Dragones"], False),
+        # Ahora falla la que ya había salido.
+        (
+            [{**BAD, "titulo": "Buena"}, sheet("Dragones", OTHER)],
+            ["Buena", "Dragones"],
+            False,
+        ),
+        # Devuelve sólo la buena con otro nombre: no se duplica y se dice que falta una.
+        ([sheet("Buena 2")], ["Buena 2"], True),
+        # Cambió los títulos: nunca más hojas de las que pidió.
+        ([sheet("Uno", OTHER), sheet("Dos", LINE)], ["Uno", "Dos"], False),
+    ],
+)
+def test_the_retry_never_loses_a_good_sheet(again, titles, missing):
     first = reply([sheet("Buena"), BAD])
-    got = ask(Model(first, reply([sheet("Dragones")])), "Hazme dos hojas")
-    assert [s.title for s in got.sheets] == ["Buena", "Dragones"]
-    assert "no salió" not in got.text
+    got = ask(Model(first, reply(again)), "Hazme dos hojas", "3.º A")
+    assert [s.title for s in got.sheets] == titles
+    assert ("no salió" in got.text) is missing
+
+
+def test_a_short_second_answer_does_not_replace_the_planning():
+    first = reply([BAD], content="# Plan\n\n" + "Contar piedras. " * 20)
+    got = ask(Model(first, reply([sheet()], content="Igual que antes.")))
+    assert got.document.markdown.startswith("# Plan") and got.sheets
+
+
+def test_the_topic_survives_an_empty_second_answer():
+    second = {"mensaje": "Listo.", "documento": None}
+    got = ask(Model(reply([sheet(), BAD], title="Mi tema"), second), "Hazme dos hojas")
+    assert got.sheets_title == "Mi tema" and "«Mi tema»" in got.text
 
 
 def test_an_unexpected_drawing_failure_does_not_break_the_turn(monkeypatch):
@@ -384,19 +448,6 @@ def test_the_written_problem_asks_the_teacher_to_check_it():
     )
 
 
-LINE = {
-    "tipo": "recta_fraccion",
-    "fracciones": [
-        {"numerador": 1, "denominador": 4},
-        {"numerador": 7, "denominador": 8},
-    ],
-}
-READ = {
-    "tipo": "leer_fraccion",
-    "figuras": [{"partes": 2, "rayadas": 1}, {"partes": 8, "rayadas": 5}],
-}
-
-
 def test_half_empty_sheets_are_joined_on_one_page():
     """Tres hojas de un ejercicio gastan papel: si caben, salen en una."""
     loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE), sheet("Contamos", COUNT)]
@@ -421,6 +472,10 @@ def test_half_empty_sheets_are_joined_on_one_page():
         "Hazme dos hojas de fracciones",
         "Hazme una hoja de sumas y otra de restas",
         "Quiero una hoja para contar y una hoja para comparar",
+        "Hazme una hoja de sumas y una de restas",
+        "Hazme una hoja de sumas y también una de restas",
+        "Quiero una ficha de sumas, una de restas y una de contar",
+        "Dame ejercicios de sumas y restas en páginas distintas",
         "Hazme dos fichas para contar",
         "Dame 2 fichas de trabajo",
     ],
@@ -435,6 +490,19 @@ def test_sheets_asked_apart_stay_apart(text):
         {"role": "user", "content": "Hazlas más fáciles"},
     ]
     assert asks_several_sheets(history)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hazme otra hoja de fracciones",
+        "Dame ejercicios para cada uno de los temas",
+        "Hazme una hoja de fracciones",
+    ],
+)
+def test_one_sheet_asked_is_one_page(text):
+    loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE)]
+    assert len(ask(Model(reply(loose)), text, "3.º A").sheets) == 1
 
 
 def test_sheets_stay_apart_when_cited_or_too_long():
