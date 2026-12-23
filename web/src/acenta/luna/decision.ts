@@ -186,13 +186,14 @@ const DONE: Record<Claim, string> = {
 
 /** «Faltaron 5», «vinieron más de diez», «once no vinieron», «y dos más»: cuántos, no quién. «Faltaron 5 y Regina» sí es la número 5. */
 const COUNT = "(?:\\d+|un[oa]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\\w+|veint\\w+|treinta|cuarenta)";
-const HOW_MANY =
-  `\\w+ron (?:como |casi |solo |mas de |menos de |cerca de |alrededor de )?${COUNT}\\b(?!\\s*(?:(?:,|y|ni)?\\s*#?\\d|(?:y|ni)?\\s*\\[))|` +
-  `(?<!(?:el|la|#|numero|anexo) ?)${COUNT} (?:(?:no|si|me|lo|la) )*\\w+ron|${COUNT} mas|${COUNT} faltas`;
+const DID_HOW_MANY = `\\w+ron (?:como |casi |solo |mas de |menos de |cerca de |alrededor de )?${COUNT}\\b(?!\\s*(?:(?:,|y|ni)?\\s*#?\\d|(?:y|ni)?\\s*\\[))`;
+/** «El 12 no vino», «5 y 8 no vinieron»: ahí el número sí es de alguien. */
+const NOT_LISTED = "(?<!(?:el|la|#|numero|anexo) ?|\\d|[\\d\\]]\\s*,\\s*|[\\d\\]]\\s*,?\\s+(?:y|e|ni)\\s+)";
+const HOW_MANY = `${DID_HOW_MANY}|${NOT_LISTED}${COUNT} (?:(?:no|si|me|lo|la) )*\\w+ron|${COUNT} mas|(?<!lleva )${COUNT} faltas`;
 /** El grupo entero, una parte de él o alguien sin nombre: al guardar, los demás quedarían como presentes. */
 const GROUP = new RegExp(
   "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|vari[oa]s|algun[oa]s|otr[oa]s?(?! vez)|poc[oa]s|poquit[oa]s|unic[oa]s?|ni|mitad|tercio|mayoria|parte del|" +
-    "much[oa]s?|muchisim[oa]s|bastantes?|monton|gente|tant[oa]s|cuant[oa]s|nin[oa]s|alumn[oa]s|companer[oa]s?|un[oa]? (?:nin|alumn|chic)[oa]|(?:mas|solo) que|(?:alguien|quien) mas|y sus? \\w+|los de|pur[oa]s?|solo|complet[oa]s?|" +
+    "much[oa]s|mucha gente|muchisim[oa]s|bastantes?|monton|gente|tant[oa]s|cuant[oa]s|nin[oa]s|alumn[oa]s|companer[oa]s?|un[oa]? (?:nin|alumn|chic)[oa]|(?:mas|solo) que|(?:alguien|quien) mas|y sus? \\w+(?! (?:me |nos |ya )*(?:avis|dij|mand|habl|llam|escrib|trajo un|justific))|los de|pur[oa]s?|solo|complet[oa]s?|" +
     `(?:el|mi|la|medi[oa]) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|${HOW_MANY})\\b`,
 );
 
@@ -281,7 +282,7 @@ function saysOf(said: string, claim: Claim, refs: string[]): boolean {
 function isStated(masked: string, claim: Claim, refs: string[]): boolean {
   const plain = normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " ");
   // «Faltaron 5 niños», «anexo 5»: ese número no es de nadie, y al buscarlo no se encontrará.
-  const mentioned = new Set(idsIn(plain.replace(/\banexo\s*#?\d+|\b\d+ (?:nin|alumn)[oa]s\b/g, " ").replace(new RegExp(HOW_MANY, "g"), " ")));
+  const mentioned = new Set(idsIn(plain.replace(/\banexo\s*#?\d+|\b\d+ (?:nin|alumn)[oa]s\b/g, " ").replace(new RegExp(`\\b${DID_HOW_MANY}`, "g"), " ")));
   if (!refs.every((ref) => mentioned.has(idOf(ref)))) return true;
   const read = readGroupPhrase(plain);
   if (read) {
@@ -329,7 +330,19 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
 });
 
 const WEEKDAYS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-const OTHER_DAY = /\b(?:ayer|(?<!\b(?:la|esta) )manana|antier|antes de ayer|anteayer|(?:el|este) (?:lunes|martes|miercoles|jueves|viernes)|\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))\b|^(?:lunes|martes|miercoles|jueves|viernes)\b/;
+const DAY = "lunes|martes|miercoles|jueves|viernes";
+const OTHER_DAY = new RegExp(
+  `\\b(?:ayer|antier|antes de ayer|anteayer|(?<!\\b(?:la|esta) )manana|(?:semana|mes) pasad[oa]|(?:el|este) (?:${DAY})|\\d{1,2}(?:ro|ero)? de (?:${[...MONTHS].join("|")}))\\b|^(?:${DAY})\\b`,
+);
+/** La frase habla de un día que no es hoy. «Mañana trae justificante» o «regresa el lunes» no cambian el día de la falta. */
+function isOtherDay(said: string, today: ISODate): boolean {
+  const date = new Date(`${today}T12:00:00`);
+  const rest = said
+    .replace(new RegExp(`\\b(?:manana|el (?:${DAY})) (?:ya )?(?:trae|regresa|vuelve)\\b|\\b(?:trae|regresa|vuelve)[^,;.]*? (?:manana|el (?:${DAY}))\\b`, "g"), " ")
+    .replace(new RegExp(`\\b${date.getDate()} de ${[...MONTHS][date.getMonth()]}\\b`, "g"), " ")
+    .replace(new RegExp(`(?:\\b(?:el|este) |^)${WEEKDAYS[date.getDay()]}\\b(?! pasado)`, "g"), " ");
+  return OTHER_DAY.test(rest);
+}
 const otherDay = (text: string): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "Eso es de otro día, así que no guardé nada en el de hoy.", "Anótalo en la Bitácora en su fecha, o dime sólo lo de hoy.", SHOW_LIST, "bitacora"),
 });
@@ -376,7 +389,7 @@ export function runLocalCommand(
   // «Regina sí vino, los demás no»: corregirían sólo a Regina y callarían lo del resto.
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.
-  if (claim && claim !== "no_entregaron" && refs.length && OTHER_DAY.test(said) && !/\banexo\b/.test(said)) return otherDay(text);
+  if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
   return runLunaCommand(text, repo, printer, { offline });
 }
@@ -484,7 +497,7 @@ export function runDecision(
       if (!found) return null;
       // La frase dice «ayer» o «el lunes» y la decisión trae hoy.
       const said = normalizeText(text);
-      if (decision.fecha === state.today && OTHER_DAY.test(said) && !/\bhoy\b/.test(said) && (/\bpasado\b/.test(said) || !said.includes(WEEKDAYS[new Date(`${state.today}T12:00:00`).getDay()]!)) && !said.includes(` ${Number(state.today.slice(8))} de `)) return otherDay(text);
+      if (decision.fecha === state.today && !/\bhoy\b/.test(said) && isOtherDay(said, state.today)) return otherDay(text);
       if (found.problem) return found.problem;
       if (found.students.length) {
         // «Vinieron todos» y a la vez una lista se contradicen: mejor no adivinar.

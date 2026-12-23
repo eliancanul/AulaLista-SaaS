@@ -110,7 +110,7 @@ for (const [said, regina, bruno] of [
   ["Ni Regina ni Bruno, todos los demás vinieron", "falta", "falta"],
 ] as [string, State, State][]) phrases.push({ text: said, regina, bruno, rest: "presente" });
 phrases.push(
-  ...["Ni Regina, los demás sí", "Regina está enferma, los demás sí vinieron", "Hoy completos menos Regina", "Vino el grupo menos Regina"].map((text): Phrase => ({ text, regina: "falta", rest: "presente" })),
+  ...["Ni Regina, los demás sí", "Regina está enferma, los demás sí vinieron", "Faltas: Regina. Los demás asistieron", "Hoy completos menos Regina", "Vino el grupo menos Regina"].map((text): Phrase => ({ text, regina: "falta", rest: "presente" })),
   { text: "Vino la clase, Regina también", regina: "presente", rest: "presente" },
 );
 
@@ -249,7 +249,7 @@ it.each(["ni Regina ni Bruno, los demás sí", "ni Regina, los demás ya"])("«A
   }
 });
 
-it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina", "Lunes: faltó Regina", "Mañana no viene Regina, faltó hoy Bruno", "El 1 de diciembre faltó Regina"])(
+it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina", "Lunes: faltó Regina", "Mañana no viene Regina, faltó hoy Bruno", "El 1 de diciembre faltó Regina", "El 1ro de diciembre faltó Regina", "La semana pasada faltó Regina"])(
   "sin IA, «%s» no se anota hoy",
   (text) => {
     const repo = new MemoryGroupRepository(structuredClone(base));
@@ -264,4 +264,51 @@ it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina
   const before = structuredClone(repo.snapshot());
   runDecision({ kind: "asistencia", estado: "retardo", todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);
   expect(repo.snapshot()).toEqual(before);
+});
+
+it.each(["Hoy 3 de diciembre faltó Regina", "Jueves: faltó Regina", "El jueves faltó Regina", "Regina faltó, mañana trae justificante", "Regina faltó, regresa el lunes",
+  "Faltó Regina y su mamá me avisó", "Regina faltó, tiene mucha fiebre", "Regina faltó, ya lleva 3 faltas"])(
+  "«%s», dicho el jueves 3 de diciembre, es de hoy",
+  (text) => {
+    for (const withAi of [true, false]) {
+      const repo = new MemoryGroupRepository(structuredClone(base));
+      if (withAi) runDecision({ kind: "asistencia", estado: "falta", todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);
+      else runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+      expect(attendanceStatusOf(repo.snapshot().attendance, idOf("Regina"), TODAY)).toBe("absent");
+    }
+  },
+);
+
+/** Los números de lista, también de dos cifras y sin «#», se cuidan igual que los nombres. */
+describe("números de lista con el grupo", () => {
+  const run = (text: string, estado: State | "entregaron" | "no_entregaron" | null, alumnos: string[]) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const masked = maskStudents(text, base.students);
+    if (!estado) return runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.payload.kind;
+    const about = { alumnos, no_encontrados: [] };
+    const decision: GroupDecision = estado === "entregaron" || estado === "no_entregaron"
+      ? { kind: "anexo", numero: 1, alumnos_son: estado, ...about }
+      : { kind: "asistencia", estado, todos: false, fecha: TODAY, ...about };
+    return runDecision(decision, text, masked, repo, DEFAULT_PRINTER_PREFS)?.turn.payload.kind ?? "limits";
+  };
+  it.each([
+    ["El 10 y el 12 no vinieron, los demás tampoco", ["#10", "#12"], null],
+    ["#10 y #12 no vinieron, los demás tampoco", ["#10", "#12"], null],
+    ["Regina y el 12 no vinieron, los demás tampoco", ["A1", "#12"], null],
+    ["Vinieron todos, el 10 y el 12 llegaron tarde", ["#10", "#12"], "retardo"],
+    ["El 10 y el 12 no vinieron, los demás sí", ["#10", "#12"], "falta"],
+    ["#10 y #12 sí vinieron, los demás no", ["#10", "#12"], "presente"],
+    ["Regina y #12 llegaron tarde, los demás a tiempo", ["A1", "#12"], "retardo"],
+    ["El 10 y el 12 sí vinieron", ["#10", "#12"], "presente"],
+    ["Vinieron todos, 5 y 8 llegaron tarde", ["#5", "#8"], null],
+  ] as [string, string[], State | null][])("«%s»", (text, alumnos, truth) => {
+    for (const estado of STATES) expect(run(text, estado, alumnos), estado).toBe(estado === truth ? "attendance" : "limits");
+    if (!truth) expect(run(text, null, alumnos)).toBe("limits");
+  });
+  it.each([
+    ["5 y 8 no trajeron el anexo 1, los demás tampoco", ["#5", "#8"], null],
+    ["El 10 y el 12 no trajeron el anexo 1, los demás sí", ["#10", "#12"], "no_entregaron"],
+  ] as [string, string[], "no_entregaron" | null][])("«%s»", (text, alumnos, truth) => {
+    for (const son of ["entregaron", "no_entregaron"] as const) expect(run(text, son, alumnos), son).toBe(son === truth ? "annex" : "limits");
+  });
 });
