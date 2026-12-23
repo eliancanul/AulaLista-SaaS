@@ -51,6 +51,10 @@ MAX_PARAGRAPH_LINES = 100
 # Con columnas más angostas que esto la tabla se presenta como fichas.
 MIN_COLUMN_WIDTH = 40
 MAX_LIST_LEVEL = 6
+# Desde aquí el «número» suele ser un año («1810.»): se respeta.
+FIRST_YEAR_NUMBER = 1000
+# Más saltos en una celda cuestan segundos de maquetado; los demás son espacios.
+MAX_CELL_BREAKS = 40
 FONT_DIR = Path(__file__).parent / "pdf_fonts"
 BODY = "AcentaSans"
 BOLD = "AcentaSans-Semibold"
@@ -115,9 +119,12 @@ _LATEX_SYMBOLS = {
     r"\left": "",
     r"\right": "",
 }
-_FRAC_RE = re.compile(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+# Admite un nivel de llaves («x^{2}»). No cruza otra fracción: la interior va primero.
+_PART = r"\{((?:[^{}\\]|\\(?![dt]?frac)|\{[^{}]*\})*)\}"
+_FRAC_RE = re.compile(rf"\\[dt]?frac\s*{_PART}\s*{_PART}")
 # Numerador o denominador que necesita paréntesis al escribirse con «/».
 _OPERATOR_RE = re.compile(r"[-+*/=<>×÷·±−≤≥≠≈→]")
+_WRAPPED_RE = re.compile(r"\([^()]*\)")
 _TEXT_RE = re.compile(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}")
 # El `(?!\d)` deja «$$50 y $$60» como dinero.
 _MATH_DELIMS_RE = re.compile(
@@ -134,13 +141,12 @@ _SYMBOL_RE = re.compile(
 def _fraction(m: re.Match) -> str:
     num, den = (
         f"({part})"
-        if _OPERATOR_RE.search(part)
-        and not (part.startswith("(") and part.endswith(")"))
+        if _OPERATOR_RE.search(part) and not _WRAPPED_RE.fullmatch(part)
         else part
         for part in (m.group(1).strip(), m.group(2).strip())
     )
     # «2\\frac{1}{2}» es un número mixto: «2 1/2», nunca «21/2».
-    mixed = m.start() > 0 and m.string[m.start() - 1] in "0123456789"
+    mixed = m.start() > 0 and m.string[m.start() - 1] in "0123456789}"
     return f"{' ' if mixed else ''}{num}/{den}"
 
 
@@ -156,13 +162,15 @@ def _plain_math(expr: str) -> str:
 def normalize_math(text: str) -> str:
     def delimited(m: re.Match) -> str:
         expr = next(g for g in m.groups() if g is not None).strip()
-        mixed = (
-            m.start() > 0
-            and m.string[m.start() - 1] in "0123456789"
-            and expr.startswith(("\\frac", "\\dfrac", "\\tfrac"))
-        )
         clean = _plain_math(expr).replace("{", "").replace("}", "").strip()
-        return f" {clean}" if mixed else clean
+        fraction = expr.startswith(("\\frac", "\\dfrac", "\\tfrac"))
+        before = m.string[max(m.start() - 2, 0) : m.start()]
+        # Ni «2» seguido de una fracción ni dos fórmulas pegadas se funden.
+        glued = (fraction and before[-1:] in tuple("0123456789}")) or (
+            before in ("\\)", "\\]", "$$")
+            and (fraction or clean[:1] in tuple("0123456789"))
+        )
+        return f" {clean}" if glued else clean
 
     text = _MATH_DELIMS_RE.sub(delimited, text)
     return _plain_math(text) if "\\" in text else text
@@ -237,7 +245,8 @@ def inline(text: str, font: str = BODY, *, cell: bool = False) -> str:
     text = _VERBATIM_RE.sub(verbatim, text)
     text = _emphasis(text)
     if cell:
-        text = _BR_RE.sub("<br/>", text)
+        text = _BR_RE.sub("<br/>", text, count=MAX_CELL_BREAKS)
+        text = _BR_RE.sub(" ", text)
     while _HELD_RE.search(text):
         text = _HELD_RE.sub(lambda m: held[int(m.group(1))], text)
     return text
@@ -333,7 +342,8 @@ def _number_lists(blocks: list[Block]) -> None:
 
     La cuenta sigue entre listas separadas sólo por líneas en blanco.
     """
-    last: dict[int, tuple[int, int]] = {}  # nivel -> (número escrito, mostrado)
+    # nivel -> (número escrito, mostrado, si la serie ya se renumeró)
+    last: dict[int, tuple[int, int, bool]] = {}
     for block in blocks:
         if block.kind != "list":
             last.clear()
@@ -344,9 +354,12 @@ def _number_lists(blocks: list[Block]) -> None:
             if item.ordered:
                 written = item.number
                 previous = last.get(item.level)
-                if previous and previous[0] == written:
-                    item.number = previous[1] + 1
-                last[item.level] = (written, item.number)
+                renumbered = False
+                if previous and written < FIRST_YEAR_NUMBER:
+                    before, shown, renumbered = previous
+                    if written == before or (renumbered and written <= shown):
+                        item.number, renumbered = shown + 1, True
+                last[item.level] = (written, item.number, renumbered)
 
 
 def _normalize_outside_code(markdown: str) -> str:
@@ -672,11 +685,17 @@ def _render(markdown: str, context_line: str, created_at: datetime | None) -> by
     st = _styles()
     blocks = parse_blocks(markdown)
     title = document_title(markdown)
-    # El primer título encabeza el documento con su texto original y no se repite.
-    # Un subtítulo precedido de texto se queda en su lugar.
+    # El título que abre el documento (a lo más tras una línea «Aquí tienes:») lo
+    # encabeza y no se repite. Cualquier otro se queda en su lugar.
     heading = title
     first = next((n for n, b in enumerate(blocks) if b.kind == "heading"), None)
-    if first is not None and (first == 0 or blocks[first].level == 1):
+    intro = (
+        first == 1
+        and blocks[0].kind == "paragraph"
+        and len(blocks[0].lines) == 1
+        and blocks[0].lines[0].rstrip().endswith(":")
+    )
+    if first == 0 or intro:
         if _plain(blocks[first].lines[0]):
             heading = blocks[first].lines[0]
         blocks = blocks[:first] + blocks[first + 1 :]

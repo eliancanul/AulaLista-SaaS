@@ -144,6 +144,10 @@ def test_badly_nested_emphasis_never_breaks_the_pdf():
         '"<br" + " " * 50000',
         '"a<br\\n\\n|<br" + " " * 30000 + "|\\n|---|"',
         '"\\\\frac{" * 8000',
+        '"\\\\frac{" + "{" * 32000',
+        '"\\\\frac{" + "{}" * 16000',
+        '"\\\\frac{1}{" * 3200',
+        '"|a|\\n|---|\\n|" + "<br>" * 8000 + "|"',
         '"linea\\n" * 8000',
         '"- a\\n" + "  b\\n" * 10000',
     ],
@@ -325,3 +329,19 @@ def test_prompt_names_the_button_the_interface_shows():
     from aulalista_api.openai_agent_chat import NO_SIMULATED_ACTIONS_RULE
 
     assert "«Abrir PDF»" in NO_SIMULATED_ACTIONS_RULE
+
+
+def test_a_later_title_stays_in_its_place():
+    text = _text(render_markdown_pdf("1. ¿2+2?\n\n# Respuestas\n\n1. 4"))
+    assert "Material de Luna" in text
+    assert text.index("¿2+2?") < text.rindex("Respuestas") < text.index("1. 4")
+    for intro in ("Claro.", "Aquí va:\ny más:"):
+        text = _text(render_markdown_pdf(f"{intro}\n\n# Plan\n\ncuerpo"))
+        assert "Material de Luna" in text
+
+
+def test_line_breaks_per_cell_are_capped():
+    from aulalista_api.pdf_markdown import inline
+
+    markup = inline("a<br>" * 100, cell=True)
+    assert markup.count("<br/>") == 40 and "&lt;br" not in markup

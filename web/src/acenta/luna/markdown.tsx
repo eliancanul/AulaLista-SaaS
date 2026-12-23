@@ -46,7 +46,10 @@ const SYMBOL_RE = new RegExp(
     .join("|"),
   "g",
 );
-const FRAC_RE = /\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
+// Admite un nivel de llaves («x^{2}»). No cruza otra fracción: la interior va primero.
+const PART = String.raw`\{((?:[^{}\\]|\\(?![dt]?frac)|\{[^{}]*\})*)\}`;
+const FRAC_RE = new RegExp(String.raw`\\[dt]?frac\s*${PART}\s*${PART}`, "g");
+const WRAPPED_RE = /^\([^()]*\)$/;
 // Numerador o denominador que necesita paréntesis al escribirse con «/».
 const OPERATOR_RE = /[-+*/=<>×÷·±−≤≥≠≈→]/;
 const TEXT_RE = /\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}/g;
@@ -56,10 +59,10 @@ const MATH_DELIMS_RE = /\\\(([\s\S]{1,1000}?)\\\)|\\\[([\s\S]{1,1000}?)\\\]|\$\$
 function fraction(_m: string, num: string, den: string, offset: number, source: string): string {
   const [a, b] = [num, den].map((raw) => {
     const part = raw.trim();
-    return OPERATOR_RE.test(part) && !(part.startsWith("(") && part.endsWith(")")) ? `(${part})` : part;
+    return OPERATOR_RE.test(part) && !WRAPPED_RE.test(part) ? `(${part})` : part;
   });
   // «2\frac{1}{2}» es un número mixto: «2 1/2», nunca «21/2».
-  const mixed = offset > 0 && /[0-9]/.test(source[offset - 1]);
+  const mixed = offset > 0 && /[0-9}]/.test(source[offset - 1]);
   return `${mixed ? " " : ""}${a}/${b}`;
 }
 
@@ -74,9 +77,14 @@ function plainMath(expr: string): string {
 export function normalizeMath(text: string): string {
   const out = text.replace(MATH_DELIMS_RE, (_m, a, b, c, offset: number, source: string) => {
     const expr = String(a ?? b ?? c ?? "").trim();
-    const mixed = offset > 0 && /[0-9]/.test(source[offset - 1]) && /^\\[dt]?frac/.test(expr);
     const clean = plainMath(expr).replace(/[{}]/g, "").trim();
-    return mixed ? ` ${clean}` : clean;
+    const isFraction = /^\\[dt]?frac/.test(expr);
+    const before = source.slice(Math.max(offset - 2, 0), offset);
+    // Ni «2» seguido de una fracción ni dos fórmulas pegadas se funden.
+    const glued =
+      (isFraction && /[0-9}]$/.test(before)) ||
+      (["\\)", "\\]", "$$"].includes(before) && (isFraction || /^[0-9]/.test(clean)));
+    return glued ? ` ${clean}` : clean;
   });
   return out.includes("\\") ? plainMath(out) : out;
 }
@@ -111,13 +119,15 @@ const INLINE_RE =
   /(`[^`]+`)|(\*\*.{1,500}?\*\*(?!\*)|__(?=\p{L})[^_]+?(?<=\p{L})__)|((?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w_])_(?=\p{L})[^_\n]+?(?<=\p{L})_(?![\w_]))|(\[[^[\]]+\]\(https?:\/\/[^)\s"'<>]{1,2000}\))|\\([*_`#|])/gu;
 // «<br>» sólo se respeta en celdas de tabla.
 const BR_RE = /<br\s{0,5}\/?>/i;
+// Igual que en el PDF: los saltos que pasan del tope son espacios.
+const MAX_CELL_BREAKS = 40;
 
-function renderInline(text: string, keyBase = "i", cell = false): ReactNode[] {
+function renderInline(text: string, keyBase = "i", cell?: { breaks: number }): ReactNode[] {
   const out: ReactNode[] = [];
   const plain = (part: string) => {
     if (!cell) return void out.push(part);
     part.split(BR_RE).forEach((piece, i) => {
-      if (i) out.push(<br key={`${keyBase}-br${out.length}`} />);
+      if (i) out.push(cell.breaks++ < MAX_CELL_BREAKS ? <br key={`${keyBase}-br${out.length}`} /> : " ");
       if (piece) out.push(piece);
     });
   };
@@ -174,6 +184,8 @@ type Block =
   | { kind: "code"; lines: string[] };
 
 const MAX_LIST_LEVEL = 6;
+// Desde aquí el «número» suele ser un año («1810.»): se respeta.
+const FIRST_YEAR_NUMBER = 1000;
 const HEADING_RE = /^(#{1,6})\s+(\S.*)?$/;
 const RULE_RE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const UL_RE = /^(\s*)[-*+•]\s+(\S.*)?$/;
@@ -215,7 +227,7 @@ const isTableStart = (lines: string[], i: number) =>
  * La cuenta sigue entre listas separadas sólo por líneas en blanco.
  */
 function numberLists(blocks: Block[]): void {
-  const last = new Map<number, { written: number; shown: number }>(); // por nivel
+  const last = new Map<number, { written: number; shown: number; renumbered: boolean }>(); // por nivel
   for (const block of blocks) {
     if (block.kind !== "list") {
       last.clear();
@@ -226,8 +238,15 @@ function numberLists(blocks: Block[]): void {
       if (!item.ordered) continue;
       const written = item.number;
       const previous = last.get(item.level);
-      if (previous?.written === written) item.number = previous.shown + 1;
-      last.set(item.level, { written, shown: item.number });
+      let renumbered = false;
+      if (previous && written < FIRST_YEAR_NUMBER) {
+        renumbered = previous.renumbered;
+        if (written === previous.written || (renumbered && written <= previous.shown)) {
+          item.number = previous.shown + 1;
+          renumbered = true;
+        }
+      }
+      last.set(item.level, { written, shown: item.number, renumbered });
     }
   }
 }
@@ -362,11 +381,11 @@ export function LunaMarkdown({ text }: { text: string }) {
               <div key={key} className="luna-md-table" role="region" aria-label={`Tabla: ${head.join(", ")}`} tabIndex={0}>
                 <table>
                   <thead>
-                    <tr>{pad(head).map((c, j) => <th key={j} scope="col">{renderInline(c, `${key}-h${j}`, true)}</th>)}</tr>
+                    <tr>{pad(head).map((c, j) => <th key={j} scope="col">{renderInline(c, `${key}-h${j}`, { breaks: 0 })}</th>)}</tr>
                   </thead>
                   <tbody>
                     {body.map((row, r) => (
-                      <tr key={r}>{pad(row).map((c, j) => <td key={j}>{renderInline(c, `${key}-${r}-${j}`, true)}</td>)}</tr>
+                      <tr key={r}>{pad(row).map((c, j) => <td key={j}>{renderInline(c, `${key}-${r}-${j}`, { breaks: 0 })}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>

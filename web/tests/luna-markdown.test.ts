@@ -182,3 +182,24 @@ describe("tabla compartida con el PDF", () => {
     expect(render("`c\\*`")).toContain("<code>c\\*</code>");
   });
 });
+
+describe("saltos en celdas", () => {
+  it("caps line breaks per cell like the PDF", () => {
+    const html = render(`| A |\n|---|\n| ${"a<br>".repeat(60)}**b<br>c** |`);
+    expect(html.match(/<br\/>/g)).toHaveLength(40);
+    expect(html).not.toContain("&lt;br");
+  });
+});
+
+describe("fracciones con llaves adversas", () => {
+  it.each([
+    "\\frac{".repeat(5000),
+    "\\frac{" + "{".repeat(32000),
+    "\\frac{" + "{}".repeat(16000),
+    "\\frac{1}{".repeat(3200),
+  ])("caso %#", (text) => {
+    const started = performance.now();
+    normalizeMath(text);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
