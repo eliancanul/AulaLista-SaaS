@@ -349,6 +349,14 @@ export function Chat({
     setSideTabs((cur) => closeTab(cur, id));
     input.current?.focus({ preventScroll: true });
   };
+  // Con el panel a pantalla completa, el chat no admite foco hasta que se cierra la última pestaña.
+  const panelOpen = tabsShown.tabs.length > 0;
+  const panelWasOpen = useRef(false);
+  useEffect(() => {
+    if (panelWasOpen.current && !panelOpen && visible && document.activeElement === document.body)
+      input.current?.focus({ preventScroll: true });
+    panelWasOpen.current = panelOpen;
+  }, [panelOpen, visible]);
   // Con el menú Barro, contexto y herramientas son una pestaña más; el menú original conserva su columna.
   const tabbedPanel = Boolean(onAddSchool);
   const inlinePanel = tabbedPanel ? null : panel;

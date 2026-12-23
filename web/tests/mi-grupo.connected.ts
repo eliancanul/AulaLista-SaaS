@@ -538,8 +538,36 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
     return el.scrollTop > 0 && el.getBoundingClientRect().bottom <= innerHeight;
   })).toBe(true);
   await expect(body.locator(".pdf-page").last()).toBeInViewport();
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // Cerrar pestañas a pantalla completa deja el foco en la que queda y, al final, en el composer.
+  const closeInactive = sidePanel.locator(".side-tab:not(.is-active) .side-tab-close");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await closeInactive.click();
+  await expect(sidePanel.getByRole("tab", { selected: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sidePanel).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await page.setViewportSize({ width: 1700, height: 900 });
   await expect(page.locator(".chat-panel")).not.toHaveAttribute("inert");
+  for (const i of [0, 1]) await docCards.nth(i).getByRole("button", { name: "Abrir" }).click();
+  // El ancho elegido cede al reducir la ventana: el chat conserva su sitio.
+  const grip = sidePanel.getByRole("separator", { name: "Ancho del panel" });
+  await grip.focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowLeft");
+  await expect(grip).toHaveAttribute("aria-valuenow", "1280");
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(grip).toHaveAttribute("aria-valuenow", "680");
+  expect((await sidePanel.boundingBox())!.width).toBeLessThanOrEqual(680);
+  // Un diálogo abierto sigue usable si la ventana se estrecha.
+  await page.evaluate(() => {
+    const dialog = document.createElement("dialog");
+    dialog.id = "synthetic-dialog";
+    document.querySelector("main")!.after(dialog);
+  });
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.locator(".chat-panel")).toHaveAttribute("inert", "");
+  await expect(page.locator("#synthetic-dialog")).not.toHaveAttribute("inert");
+  await page.evaluate(() => document.getElementById("synthetic-dialog")!.remove());
+  await page.setViewportSize({ width: 1280, height: 900 });
   await sidePanel.getByRole("tab").first().click();
   await sidePanel.getByRole("button", { name: /^Cerrar (?!todo|panel)/ }).first().click();
   await expect(sidePanel.getByRole("tab")).toHaveCount(1);

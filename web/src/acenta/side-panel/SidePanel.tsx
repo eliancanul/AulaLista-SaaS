@@ -15,6 +15,11 @@ const watchNarrow = (notify: () => void) => {
   return () => query.removeEventListener("change", notify);
 };
 
+const watchResize = (notify: () => void) => {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+};
+
 /** Mientras el panel cubre la pantalla, lo que queda detrás no recibe foco ni lectura. */
 function useCover(root: { current: HTMLElement | null }, covering: boolean) {
   useEffect(() => {
@@ -22,7 +27,8 @@ function useCover(root: { current: HTMLElement | null }, covering: boolean) {
     const covered: Element[] = [];
     for (let el = root.current; el && el !== document.body; el = el.parentElement) {
       for (const sibling of el.parentElement?.children ?? []) {
-        if (sibling === el || sibling.hasAttribute("inert")) continue;
+        // Un diálogo abierto está por encima del panel: sigue usable.
+        if (sibling === el || sibling.matches("[inert], dialog")) continue;
         sibling.setAttribute("inert", "");
         covered.push(sibling);
       }
@@ -51,6 +57,9 @@ export function SidePanel({
   const strip = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const narrow = useSyncExternalStore(watchNarrow, () => window.matchMedia(NARROW).matches);
+  // Al cambiar la ventana, el ancho elegido se ajusta para que el chat conserve su sitio.
+  useSyncExternalStore(watchResize, () => window.innerWidth);
+  const shownWidth = width === null ? null : clampWidth(width);
   useCover(root, narrow && visible);
   const active = state.tabs.find((t) => t.id === state.activeId);
 
@@ -58,7 +67,7 @@ export function SidePanel({
     const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     tab?.closest(".side-tab")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (narrow && !root.current?.contains(document.activeElement)) tab?.focus({ preventScroll: true });
-  }, [state.activeId, narrow]);
+  }, [state.activeId, state.tabs.length, narrow]);
 
   const onTabKey = (event: KeyboardEvent, tab: SideTab) => {
     const at = state.tabs.indexOf(tab);
@@ -79,7 +88,7 @@ export function SidePanel({
   };
 
   return (
-    <aside ref={root} className="side-panel" aria-label="Panel lateral" style={width ? { width } : undefined}>
+    <aside ref={root} className="side-panel" aria-label="Panel lateral" style={shownWidth ? { width: shownWidth } : undefined}>
       <div
         className="side-panel-grip"
         role="separator"
@@ -87,7 +96,7 @@ export function SidePanel({
         aria-label="Ancho del panel"
         aria-valuemin={MIN_WIDTH}
         aria-valuemax={maxWidth()}
-        aria-valuenow={Math.round(width ?? Math.min(780, window.innerWidth * 0.46))}
+        aria-valuenow={Math.round(shownWidth ?? Math.min(780, window.innerWidth * 0.46))}
         tabIndex={0}
         onPointerDown={(e) => {
           e.preventDefault();
