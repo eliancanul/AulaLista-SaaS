@@ -42,7 +42,7 @@ const WORDS: [Mark, string, Verb?][] = [
   ["verb", "(?:falto|faltaron) (?:fue|fueron)|falto|faltaron|falta|faltan|ausentes?|enferm[oa]s?|mal[oa]s|mala|malit[oa]s?", "falto"],
   ["verb", "(?:ha|han|pudo|pudieron|quiso|quisieron)\\s+(?:me\\s+)?(?:venido|llegado|asistido|venir|llegar|asistir)|va a venir|van a venir|se presento|se presentaron", "vino"],
   ["verb", `${CAME}|(?<=\\bno )llegan?|tengo a|presentes?`, "vino"],
-  ["verb", "(?:me\\s+)?(?:ha|han|pudo|pudieron|quiso|quisieron)\\s+(?:entregado|traido|hecho|dado|entregar|traer|hacer|dar)|trajo|trajeron|dio|dieron|entrego|entregaron|hizo|hicieron|cumplio|cumplieron|termino|terminaron|acabo|acabaron", "entrego"],
+  ["verb", "(?:me\\s+)?(?:ha|han|pudo|pudieron|quiso|quisieron)\\s+(?:entregado|traido|hecho|dado|entregar|traer|hacer|dar)|trajo|trajeron|dio|dieron|entrego|entregaron|hizo|hicieron|cumplio|cumplieron|termino|terminaron|acabo|acabaron|contesto|contestaron", "entrego"],
   ["aux", "(?:esta|estan|estuvo|estuvieron)(?: aqui)?|aqui|anda|andan"],
   ["fine", "bien|sin problemas?|participo(?: mucho)?|felicite a"],
   ["neither", "tampoco"],

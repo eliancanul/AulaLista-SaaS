@@ -396,7 +396,9 @@ describe("sin IA, un anexo sin nombres", () => {
     "Todavía me faltan varios del anexo 14", "Nadie hizo el anexo 14, faltó tiempo", "Nadie trajo el anexo 14 y faltaron 5", "Varios entregaron tarde el anexo 14",
     "Medio grupo hizo el anexo 14", "10 niños hicieron el anexo 14", "Diez niños hicieron el anexo 14", "Bastantes hicieron el anexo 14", "Las niñas hicieron el anexo 14",
     "El equipo 2 hizo el anexo 14", "5 y 8 hicieron los ejercicios del anexo 14", "Pepito hizo el anexo 14", "¿Todos hicieron el anexo 14?", "Mañana hacemos el anexo 14",
-    "Explícame el anexo 14", "Dame la lista de los que no trajeron el anexo 14", "Escribe que 5 y 8 no trajeron el anexo 14"])(
+    "Explícame el anexo 14", "Dame la lista de los que no trajeron el anexo 14", "Escribe que 5 y 8 no trajeron el anexo 14",
+    "Hola Luna, nadie hizo el anexo 14", "Luna, la mitad hizo el anexo 14", "Nadie hizo el anexo 14, gracias Luna", "Hola Luna, 10 niños hicieron el anexo 14",
+    "Nadie hizo el anexo 14 el 3 de julio", "Regina contestó el anexo 14", "Todos los niños que terminaron hicieron el anexo 14"])(
     "«%s» no se da por entregado",
     (text) => {
       const { kind, repo, before } = local(text);
@@ -405,7 +407,31 @@ describe("sin IA, un anexo sin nombres", () => {
     },
   );
   it.each(["Todos hicieron el anexo 14", "Todos hicieron los ejercicios del anexo 14", "Todos entregaron el anexo 14, no faltó nadie", "Nadie faltó de entregar el anexo 14",
-    "Todos trajeron el anexo 14, muchas gracias", "Todos entregaron el anexo 14 sin problema", "Hoy todo el grupo terminó el anexo 14", "Anexo 14", "Abre el anexo 14", "Revisa el anexo 14, por favor"])("«%s» sí", (text) => {
+    "Todos trajeron el anexo 14, muchas gracias", "Todos entregaron el anexo 14 sin problema", "Hoy todo el grupo terminó el anexo 14", "Anexo 14", "Abre el anexo 14", "Revisa el anexo 14, por favor",
+    "Hola Luna, anexo 14", "El grupo hizo el anexo 14", "Los niños hicieron el anexo 14", "Toda la clase entregó el anexo 14", "Todos contestaron el anexo 14"])("«%s» sí", (text) => {
     expect(local(text).kind).toBe("annex");
+  });
+});
+
+describe("sin IA, saludar a «Luna» no nombra a quien se apellida Luna", () => {
+  const run = (text: string) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const { turn } = runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+    return { turn, repo };
+  };
+  it("«Hola Luna, faltó Bruno» sólo anota a Bruno y conserva lo escrito", () => {
+    const { turn, repo } = run("Hola Luna, faltó Bruno");
+    const plain = run("Faltó Bruno").repo.snapshot();
+    expect(repo.snapshot().attendance).toEqual(plain.attendance);
+    expect(turn.userText).toBe("Hola Luna, faltó Bruno");
+  });
+  it("«Hola Luna, todos hicieron el anexo 1» no exceptúa a nadie", () => {
+    expect(run("Hola Luna, todos hicieron el anexo 1").repo.snapshot()).toEqual(run("Todos hicieron el anexo 1").repo.snapshot());
+  });
+  it.each(["Hola Luna, nadie faltó", "Luna, faltaron varios"])("«%s» no anota ninguna falta", (text) => {
+    expect(run(text).repo.snapshot().attendance).toEqual(base.attendance);
+  });
+  it("«Faltó Regina Luna» sí es ella", () => {
+    expect(run("Faltó Regina Luna").repo.snapshot().attendance).toEqual(run("Faltó Regina Estrada").repo.snapshot().attendance);
   });
 });

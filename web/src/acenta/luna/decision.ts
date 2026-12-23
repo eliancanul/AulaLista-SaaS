@@ -175,7 +175,7 @@ const SUBJECT = `${PERSON}(?:(?:\\s*,\\s*${PERSON})*\\s*,?\\s+(?:y|e|ni)\\s+(?:a
 const EXCEPT = "(?:menos|excepto|salvo|exceptuando|excepcion del?|quitando|sin contar|mas que|fuera de)";
 const BRIEF = "(?:(?:hoy|ayer|ya|si|siempre|tambien|solo|me|lo|la|los|las)\\s+)*";
 const CAME = "(?:vino|vinieron|llego|llegaron|asistio|asistieron)";
-const GAVE = "(?:trajo|trajeron|entrego|entregaron|hizo|hicieron|cumplio|cumplieron|termino|terminaron)";
+const GAVE = "(?:trajo|trajeron|entrego|entregaron|hizo|hicieron|cumplio|cumplieron|termino|terminaron|contesto|contestaron)";
 const LATE = "\\s+(?:(?!pero\\b|y\\b)[^\\s,;.]+\\s+){0,4}tarde";
 const DONE: Record<Claim, string> = {
   falta: `(?:falto|faltaron|falta|faltan|no\\s+${BRIEF}${CAME}(?!${LATE}))`,
@@ -322,7 +322,7 @@ const SAY_IT: Record<Claim, string> = {
   falta: "Dime sólo quién faltó, por ejemplo «hoy faltó #5».",
   retardo: "Dime sólo quién llegó tarde, por ejemplo «#5 llegó tarde».",
   si: "Dime sólo quién no, por ejemplo «hoy faltó #5» o «el anexo 1 no lo trajo #5».",
-  no_entregaron: "Dime sólo quién no lo entregó, por ejemplo «el anexo 1 no lo trajo #5».",
+  no_entregaron: "Dime sólo quién no lo entregó, por ejemplo «el anexo 1 no lo trajo #5», o «todos hicieron el anexo 1».",
 };
 const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "No me quedó claro quién sí y quién no, así que no guardé nada.", SAY_IT[claim], SHOW_LIST, "bitacora"),
@@ -420,20 +420,30 @@ export function runLocalCommand(
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
   // «Nadie hizo el anexo 14», «10 niños hicieron el anexo 14»: sin un nombre, las reglas de texto se lo darían por entregado a todos.
   const everyone = opensAnnex(said) || everyoneDidAnnex(masked.text, repo.snapshot());
-  return runLunaCommand(text, repo, printer, { offline, ...(everyone ? {} : { insteadOfAnnexForAll: () => unclear(text, "no_entregaron") }) });
+  // «Hola Luna, faltó Bruno»: las reglas de texto tomarían el saludo por alguien de apellido Luna.
+  const marks = Object.values(masked.marks);
+  const plain = text.replace(/\bluna\b/gi, (word, at: number) => (marks.some((m) => at >= m.start && at < m.end) ? word : " ".repeat(word.length)));
+  const { turn, ...result } = runLunaCommand(plain, repo, printer, {
+    offline,
+    namesSomeone: refs.length > 0,
+    ...(everyone ? {} : { insteadOfAnnexForAll: () => unclear(text, "no_entregaron") }),
+  });
+  return { ...result, turn: { ...turn, userText: text } };
 }
 
 /** «Anexo 14», «abre el anexo 14»: lo abre con todos en «Cumplió», listo para ajustar. */
 const opensAnnex = (said: string) =>
-  /^[\s¡]*(?:(?:hoy|luna|por favor)[\s,]+)*(?:(?:abre|abrir|abreme|ver|revisa|revisar|revisemos|muestra|muestrame|registra|registrar|marca|captura|checa)\s+)?(?:el\s+)?anexo\s*(?:numero\s+)?#?\d+(?:[\s,]+(?:hoy|por favor|gracias))*[\s.!]*$/.test(said);
+  /^[\s¡]*(?:(?:hoy|hola|oye|luna|buen[oa]s (?:dias|tardes)|por favor)[\s,.!]+)*(?:(?:abre|abrir|abreme|ver|revisa|revisar|revisemos|muestra|muestrame|registra|registrar|marca|captura|checa)\s+)?(?:el\s+)?anexo\s*(?:numero\s+)?#?\d+(?:[\s,]+(?:hoy|por favor|gracias|luna))*[\s.!]*$/.test(said);
 
 /** «Todos hicieron los ejercicios del anexo 14, no faltó nadie»: lo dice de todos, sin nada que no se entienda. */
 function everyoneDidAnnex(masked: string, state: GroupState): boolean {
   const plain = normalizeText(masked)
     .replace(/\b(?:los ejercicios|las copias|las preguntas|las actividades|la actividad|la hoja|las hojas) del (?=anexo\b)/g, "el ")
     .replace(/\bno falto (?:nadie|ningun[oa])\b|\b(?:muchas gracias|muy bien|sin problemas?)\b/g, " ")
-    .replace(/\b(?:nadie|ningun[oa]) falto de (?:entregar|hacer|traer)\b/g, "todos entregaron");
-  return meansEveryone(plain, "anexo", state, state.today);
+    .replace(/\b(?:nadie|ningun[oa]) falto de (?:entregar|hacer|traer)\b/g, "todos entregaron")
+    .replace(/\b(?:contest|complet|acab)(?:aron|o)\b/g, "hicieron")
+    .replace(/(?<!\btodo )\bel grupo\b|(?<!\btodos )\blos (?:ninos|alumnos)\b|\btoda la clase\b/g, "todos");
+  return !/\bque\b/.test(plain) && meansEveryone(plain, "anexo", state, state.today);
 }
 
 const SHOW_LIST = [{ label: "Consultar faltas del ciclo", prompt: "¿Quién lleva más faltas?" }];

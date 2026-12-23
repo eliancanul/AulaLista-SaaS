@@ -511,6 +511,8 @@ export function runLunaCommand(
   options?: {
     offline?: boolean;
     order?: LunaOrder;
+    /** `false`: la frase no nombra a nadie, aunque una fecha o un apellido lo parezcan. */
+    namesSomeone?: boolean;
     /** Qué contestar si las reglas de texto fueran a dar el anexo por entregado a todos sin que la frase lo diga. */
     insteadOfAnnexForAll?: () => LunaExecutionResult;
   },
@@ -886,7 +888,7 @@ export function runLunaCommand(
       annexId: targetAnnex?.id,
       given,
     });
-    if (!order && !resolved.length && options?.insteadOfAnnexForAll) return options.insteadOfAnnexForAll();
+    if (!order && (!resolved.length || options?.namesSomeone === false) && options?.insteadOfAnnexForAll) return options.insteadOfAnnexForAll();
     let annexId = targetAnnex?.id ?? "";
     const undoOperationId = !offline
       ? runCardBatch(() => {
