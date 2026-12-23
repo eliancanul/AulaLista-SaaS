@@ -146,7 +146,7 @@ describe("ejecutar la decisión", () => {
 
   it.each([
     "Vinieron todos", "Todo el grupo vino hoy", "Asistencia completa hoy", "No faltó nadie", "Hoy no hubo faltas",
-    "Nadie faltó", "Vinieron los 30", "Luna, hoy sí vinieron todos, gracias", "No faltó ninguno",
+    "Nadie faltó", "Vinieron los 30", "Luna, hoy sí vinieron todos, gracias", "No faltó ninguno", "Vino todo mundo", "Cero faltas",
   ])("«%s» es todo el grupo", (text) => {
     const { repo, status, run } = setup();
     repo.setAttendanceStatus(repo.snapshot().students[4]!.id, TODAY, "absent");
@@ -166,7 +166,7 @@ describe("ejecutar la decisión", () => {
   it.each([
     "No vino el 5", "Faltó #5", "Faltaron 5 y 8", "Faltaron 3, 5 y 8", "No llegó el cinco", "Faltó el número 5",
     "Faltó Regina y 5", "Faltaron 5 y Regina", "El alumno 5 no vino", "La alumna 5 faltó", "Faltó 5", "Faltas: 5",
-    "Faltaron 5, 8, y 12", "Faltaron 3 5 8", "Faltaron el cinco y el ocho", "Ponle falta al 5", "Faltó el n.º 5",
+    "Faltaron 5, 8, y 12", "Faltaron 3 5 8", "Faltaron el cinco y el ocho", "Ponle falta al 5", "Faltó el n.º 5", "Faltó el 5: está enfermo",
   ])(
     "acepta números de lista: %s",
     (text) => {
@@ -206,6 +206,11 @@ describe("ejecutar la decisión", () => {
     "Huerto: todo en sí menos Regina porque no trajo y Bruno",
     "Huerto: todo en sí menos Regina. Tampoco Bruno",
     "Huerto: todo en sí menos Regina y Kevin",
+    "Ponle a Kevin todo en sí en el huerto",
+    "Huerto: todo en sí para las niñas",
+    "Huerto: el equipo rojo todo en sí",
+    "Huerto: todo en sí, Kevin pendiente",
+    "Califica el huerto de Regina, todo en sí",
   ])("«%s»: no califica a nadie si la excepción no es clara", (text) => {
     const { repo, run } = setup();
     const before = structuredClone(repo.snapshot());
@@ -255,15 +260,16 @@ describe("ejecutar la decisión", () => {
     ["Nadie entregó el anexo 1", annex({ alumnos: [] })],
     ["Vinieron todos menos Regina", attendance({ estado: "presente", todos: true, alumnos: [] })],
     ["Vinieron todos menos el 5", attendance({ estado: "presente", todos: true, alumnos: [] })],
-    ...["Vinieron todas las niñas", "Vinieron todos, Kevin no", "Vinieron todos quitando a Kevin", "Nadie vino", "Faltaron todos", "Todos llegaron tarde", "Vinieron los 12"].map(
+    ...["Vinieron todas las niñas", "Vinieron todos, Kevin no", "Vinieron todos quitando a Kevin", "Nadie vino", "Faltaron todos", "Todos llegaron tarde", "Vinieron los 12", "Todos los que vinieron llegaron a tiempo", "¿Vinieron todos?", "No faltaron todos"].map(
       (text): [string, GroupDecision] => [text, attendance({ estado: "presente", todos: true, alumnos: [] })],
     ),
-    ...["Todos olvidaron el anexo 44", "Todos deben el anexo 44", "Todas las niñas entregaron el anexo 44", "Todo el equipo rojo entregó el anexo 44", "Anexo 44"].map(
+    ...["Todos olvidaron el anexo 44", "Todos deben el anexo 44", "Todas las niñas entregaron el anexo 44", "Todo el equipo rojo entregó el anexo 44", "Anexo 44", "¿Todos entregaron el anexo 44?"].map(
       (text): [string, GroupDecision] => [text, annex({ numero: 44, alumnos: [] })],
     ),
     ["El 14 no trajo el anexo", annex({ numero: 14, alumnos: ["#14"] })],
     ["Regina no trajo el anexo del 14 de octubre", annex({ numero: 14 })],
     ["Regina no trajo los anexos 3 y 4", annex({ numero: 3 })],
+    ["Regina no trajo los anexos 3, 4 y 5", annex({ numero: 3 })],
     ["Faltaron los 5 del equipo rojo", attendance({ alumnos: ["#5"] })],
     ["Regina no trajo el anexo 5", attendance({ alumnos: ["#5"] })],
     ["Regina, del 5.º A, no vino", attendance({ alumnos: ["#5"] })],
@@ -292,6 +298,20 @@ describe("ejecutar la decisión", () => {
     expect(annexes.find((a) => a.id === annexId)!.title).toMatch(/^Anexo 1 /);
     expect(annexMarks.find((m) => m.annexId === annexId && m.studentId === id("Regina"))!.done).toBe(false);
   });
+
+  it("acepta el anexo dictado con dos puntos", () => {
+    const { run } = setup();
+    expect(run("Anexo 3: no lo hizo Regina", annex({ numero: 3 }))!.turn.payload).toMatchObject({ annexNumber: 3 });
+  });
+
+  it.each(["Califica el huerto: todo en sí", "Lista de cotejo del proyecto del huerto, todo en sí para todos"])(
+    "«%s» califica al grupo",
+    (text) => {
+      const { run } = setup();
+      const { turn } = run(text, { kind: "calificar", tipo: "cotejo", producto: "huerto" })!;
+      expect(turn.payload).toMatchObject({ kind: "instrument", defaultedYes: true });
+    },
+  );
 
   it("abre el instrumento que nombró aunque sea de otro tipo", () => {
     const { run } = setup();

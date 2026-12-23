@@ -272,7 +272,7 @@ export function runDecision(
       return runNaming({ kind: "annex-done", students: found.students, annexNumber: decision.numero }, decision.alumnos);
     }
     case "calificar": {
-      const students = exceptions(text, masked, decision.producto, state);
+      const students = exceptions(text, state);
       if (!students) {
         return notice(
           "No supe a quién dejar en «No», así que no califiqué a nadie.",
@@ -325,11 +325,13 @@ const NUMBER_MARK = "(?:numero|num\\.?|n\\.?\\s*[º°o]\\.?|no\\.|#)";
 const written = (number: number) => {
   const word = NUMBER_WORDS[number - 1];
   const alone = number === 30 ? `(?! y (?:${UNITS.join("|")})\\b)` : "";
-  return `(?:0*${number}${word ? `|${word}${alone}` : ""})(?![\\w:]|\\s*\\.?[º°])`;
+  return `(?:0*${number}${word ? `|${word}${alone}` : ""})(?!\\w|:\\d|\\s*\\.?[º°])`;
 };
 
 /** El número va junto a «anexo»; el de un alumno o un día no cuenta, y dos anexos a la vez no son una orden. */
 function namesAnnex(text: string, number: number): boolean {
+  // «Anexos 3, 4 y 5»: anotar sólo uno callaría los demás.
+  if (/\banexos\s*\d+\s*(?:,|y|e|ni)\s*\d/.test(normalizeText(text))) return false;
   return new RegExp(`\\banexos?\\s*${NUMBER_MARK}?\\s*${written(number)}(?!\\s*(?:y|e|ni)\\s+(?:el\\s+)?(?:anexo\\s*)?\\d)`).test(
     normalizeText(text),
   );
@@ -378,7 +380,7 @@ const EVERYONE_WORDS = new Set(
   (
     "hoy ayer antier anteayer luna hola oye gracias buenos buenas dias tardes noches por favor ya y a al el los la de del que " +
     "si siempre mi mis me se su sus lo aqui en con tuve tengo hubo hay esta estan estuvo estuvieron fue pase paso pon ponles marca marcales registra anota " +
-    "todo todos todas grupo salon clase alumnos ninos completo completa completos lista asistencia presente presentes tiempo " +
+    "todo todos todas mundo cero grupo salon clase alumnos ninos completo completa completos lista asistencia presente presentes tiempo " +
     "vino vinieron llego llegaron asistio asistieron no nadie ninguno ninguna falto faltaron falta faltas sin " +
     "anexo tarea entrego entregaron trajo trajeron hizo hicieron cumplio cumplieron termino terminaron"
   ).split(" "),
@@ -399,41 +401,56 @@ function meansEveryone(masked: string, about: "asistencia" | "anexo", state: Gro
   const words = said.match(/[\p{L}\p{N}]+/gu) ?? [];
   if (!words.every((w) => EVERYONE_WORDS.has(w))) return false;
   const has = (rule: RegExp) => rule.test(said);
-  const everyone = has(/\b(todos|todas|todo (el|mi) (grupo|salon)|toda la clase|complet[oa]s?)\b/);
+  if (/[¿?]/.test(masked)) return false;
+  const everyone = has(/\b(todos|todas|todo (el|mi) (grupo|salon)|todo (el )?mundo|toda la clase|complet[oa]s?)\b/);
   if (about === "anexo") {
     return everyone && !has(/\b(no|nadie|ningun[oa]|falt\w*|sin)\b/) && has(/\b(entreg|traj|hizo|hicieron|cumpl|termin)/);
   }
+  // «Todos los que vinieron llegaron a tiempo» habla de una parte del grupo.
+  if (has(/\b(los|las|todos|todas|el|al) que\b|\bno falt(o|aron) tod/)) return false;
   // «No faltó nadie» y «sin faltas» también son todos; «nadie vino» o «faltaron todos», lo contrario.
-  const noAbsences = has(/\b(no falt(o|aron)|no hubo faltas?|sin faltas?|(nadie|ningun[oa]) falto)\b/);
-  const rest = said.replace(/\b(no falt(o|aron)( (nadie|ningun[oa]))?|no hubo faltas?|sin faltas?|(nadie|ningun[oa]) falto)\b/g, " ");
+  const noAbsences = has(/\b(no falt(o|aron)|no hubo faltas?|(sin|cero) faltas?|(nadie|ningun[oa]) falto)\b/);
+  const rest = said.replace(/\b(no falt(o|aron)( (nadie|ningun[oa]))?|no hubo faltas?|(sin|cero) faltas?|(nadie|ningun[oa]) falto)\b/g, " ");
   if (/\b(no|nadie|ningun[oa]|falt\w*|sin|anexo|tarea|entreg\w*|traj\w*)\b/.test(rest)) return false;
   return everyone || noAbsences;
 }
 
-/** Alumnos de «todo en sí, menos…». `null` si pudo nombrar a alguien más y no se reconoce: no se califica. */
-function exceptions(text: string, masked: MaskedMessage, product: string, state: GroupState): GivenMention[] | null {
+const FULL_MARKS_WORDS = new Set(
+  (
+    "lista cotejo rubrica escala valorativa califica calificar calificame evalua evaluar pon ponle ponles marca marcales registra " +
+    "de del la el los en con para a al y ya hoy todo todos todas grupo salon proyecto por favor luna hola oye mi"
+  ).split(" "),
+);
+
+/**
+ * Alumnos de «todo en sí, menos…». `null` si la frase dice algo más («para las niñas», «Kevin pendiente»):
+ * calificaría a todo el grupo sin que lo pidiera.
+ */
+function exceptions(text: string, state: GroupState): GivenMention[] | null {
   const said = normalizeText(text);
   const all = /\btodo en si\b/.exec(said);
   if (!all) return [];
-  const from = /\b(menos|excepto|salvo|exceptuando|quitando|excepcion de)(?=l?\b)/.exec(said.slice(all.index));
-  const productMarks = new Set(product.match(/A\d+/g) ?? []);
-  const inProduct = Object.entries(masked.marks).filter(([ref]) => productMarks.has(ref)).map(([, m]) => m.start);
-  /** ¿Queda aquí alguien nombrado, un número o una negación sin atender? */
-  const loose = (part: string, offset: number, negation: RegExp) => {
-    const marks = Object.values(maskStudents(part, state.students).marks);
-    return marks.some((m) => !inProduct.includes(m.start + offset)) || negation.test(normalizeText(part));
-  };
-  const denies = /\b(no|tampoco|pero|sin|sol[oa]|solamente|menos|excep\w*|salvo|quitando|falt\w*)\b/;
-  if (loose(text.slice(0, all.index), 0, denies)) return null;
+  // Un nombre sólo se acepta fuera de la excepción si es parte del título («Reyes Magos»).
+  const titles = new Set(
+    state.instruments.flatMap((i) => normalizeText(`${i.title} ${i.project ?? ""}`).match(/[\p{L}\p{N}]+/gu) ?? []),
+  );
+  const understood = (part: string) =>
+    (part.match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => FULL_MARKS_WORDS.has(w) || titles.has(w));
   const after = all.index + all[0].length;
-  if (!from) return loose(text.slice(after), after, new RegExp(`${denies.source}|\\d`)) ? null : [];
+  const from = /\b(menos|excepto|salvo|exceptuando|quitando|excepcion de)(?=l?\b)/.exec(said.slice(after));
+  const between = from ? said.slice(after, after + from.index) : said.slice(after);
+  if (/[¿?]/.test(text) || !understood(said.slice(0, all.index)) || !understood(between)) return null;
+  if (!from) return [];
 
-  const start = all.index + from.index + from[0].length;
-  if (loose(text.slice(after, all.index + from.index), after, /\b(no|tampoco|sin|sol[oa])\b|\d/)) return null;
+  const start = after + from.index + from[0].length;
   const reason = /,?\s+(?:que|porque|pues)\s|;|\.(?=\s|$)/.exec(text.slice(start));
   const tail = reason ? text.slice(start, start + reason.index) : text.slice(start);
-  // El motivo no se interpreta: si podría sumar a alguien más, mejor preguntar de nuevo.
-  if (reason && loose(text.slice(start + reason.index), start + reason.index, /\b(y|e|ni|tampoco|menos|tambien)\b|\d/)) return null;
+  if (reason) {
+    // El motivo no se interpreta: si podría sumar a alguien más, mejor preguntar de nuevo.
+    const why = text.slice(start + reason.index);
+    if (Object.keys(maskStudents(why, state.students).marks).length) return null;
+    if (/\b(y|e|ni|tampoco|menos|tambien)\b|\d/.test(normalizeText(why))) return null;
+  }
 
   const named = maskStudents(tail, state.students);
   const found: GivenMention[] = Object.values(named.marks).map((m) => ({ ...m, start: -1, end: -1 }));
