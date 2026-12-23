@@ -39,16 +39,17 @@ import { AccountView } from "./AccountView";
 import { DocumentsView } from "./DocumentsView";
 import { BillingView } from "./BillingView";
 import {
-  BarroSidebar,
   BarroTopBar,
+  BarroViewBar,
   resolveMenuMode,
   type MenuMode,
-} from "./BarroSidebar";
+} from "./BarroNav";
 import {
   BarroOnboardingWizard,
   shouldShowBarroOnboarding,
   shouldShowSchoolsLoadError,
 } from "./BarroOnboardingWizard";
+import { SchoolView, SchoolWithoutGroup } from "./SchoolView";
 import { SchoolsGroupsDialog } from "./SchoolsGroupsDialog";
 import {
   GroupRepoManager,
@@ -427,7 +428,7 @@ function Editor({
 export function AcentaApp({
   controller,
   onLogout,
-  defaultMenu = "lista",
+  defaultMenu = "barra",
 }: {
   controller: AcentaController | null;
   onLogout?: () => void;
@@ -446,7 +447,7 @@ export function AcentaApp({
 function Workspace({
   controller,
   onLogout,
-  defaultMenu = "lista",
+  defaultMenu = "barra",
 }: {
   controller: AcentaController;
   onLogout?: () => void;
@@ -454,7 +455,6 @@ function Workspace({
 }) {
   const menuMode = resolveMenuMode(defaultMenu);
   const isBarroShell = menuMode !== "original";
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const s = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const schoolState = useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
   const analytic = useSyncExternalStore(controller.analytic.subscribe, controller.analytic.snapshot);
@@ -645,14 +645,14 @@ function Workspace({
     schoolsCount: schoolState.schools.length,
     hasGroupRepo: Boolean(groupRepo),
   });
-  const isOnboardingHostView = s.view === "home" || isGroupView;
+  const isOnboardingHostView = s.view === "home" || s.view === "escuela" || isGroupView;
   const hasChatActivity =
     controller.chat.isArchive() ||
     (controller.chat.current().document?.turns.length ?? 0) > 0;
   const onboardingVisibleHere =
     showOnboarding &&
     isOnboardingHostView &&
-    (onboardingActive || isGroupView || !hasChatActivity);
+    (onboardingActive || s.view !== "home" || !hasChatActivity);
   const hideChatForOnboardingOrError =
     s.view === "home" && (onboardingActive || showSchoolsLoadError);
   const onboardingWithComposer =
@@ -741,21 +741,13 @@ function Workspace({
     else requestLogout();
   };
   return (
-    <div className={`workspace ${isBarroShell ? `barro-shell barro-menu-${menuMode} ${mobileMenuOpen ? "barro-mobile-open" : ""}` : expanded ? "expanded" : ""} ${conversational ? "conversational-workspace" : ""}`}
+    <div className={`workspace ${isBarroShell ? `barro-shell` : expanded ? "expanded" : ""} ${conversational ? "conversational-workspace" : ""}`}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.defaultPrevented || !panelView || document.querySelector("dialog[open]")) return;
         event.preventDefault(); event.stopPropagation(); closePanel();
       }}>
-      {isBarroShell && mobileMenuOpen && (
-        <div
-          className="barro-mobile-scrim"
-          aria-hidden="true"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
       {isBarroShell ? (
-        <BarroSidebar
-          mode={menuMode}
+        <BarroTopBar
           view={s.view}
           panelOpen={!!panelView}
           activeSchool={activeSchool}
@@ -764,15 +756,10 @@ function Workspace({
           teacherEmail={controller.api.session.email}
           isDemo={IS_DEMO}
           onNavigate={(target) => controller.navigate(target)}
-          onSwitchSchool={(schoolId) => {
-            controller.schools.switchSchool(schoolId);
-          }}
-          onAddSchool={() => {
-            setSchoolModal("school");
-          }}
+          onAddSchool={() => setSchoolModal("school")}
           onOpenSupport={openSupport}
           onRequestLogout={handleLogoutClick}
-          onCloseMobile={() => setMobileMenuOpen(false)}
+          slotRef={setTopbarSlot}
         />
       ) : (
       <aside className="sidebar" aria-label="Navegación principal">
@@ -1005,7 +992,7 @@ function Workspace({
         className={
           conversational
             ? "conversation-main"
-            : s.view === "annexes" || s.view === "documents" || s.view === "printer" || s.view === "billing" || s.view === "account" || s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo"
+            : s.view === "annexes" || s.view === "documents" || s.view === "printer" || s.view === "billing" || s.view === "account" || s.view === "escuela" || s.view === "bitacora" || s.view === "alumnos" || s.view === "evaluar" || s.view === "entrega" || s.view === "ciclo"
               ? "studio-main"
               : s.view === "example"
                 ? "home-main"
@@ -1017,14 +1004,8 @@ function Workspace({
             Datos de ejemplo · no se guardan
           </div>
         )}
-        {isBarroShell && (
-          <BarroTopBar
-            view={s.view}
-            conversational={conversational && !hideChatForOnboardingOrError}
-            onOpenMobileMenu={() => setMobileMenuOpen((v) => !v)}
-            slotRef={setTopbarSlot}
-            viewSlotRef={setViewSlot}
-          />
+        {isBarroShell && !conversational && s.view !== "escuela" && (
+          <BarroViewBar view={s.view} onNavigate={(target) => controller.navigate(target)} slotRef={setViewSlot} />
         )}
         {!isBarroShell && !conversational && s.view !== "planning" && s.view !== "analytic" && s.view !== "annexes" && s.view !== "documents" && s.view !== "printer" && s.view !== "billing" && s.view !== "account" && <AccountLinks />}
         {(isBarroShell ? s.view !== "example" : conversational) && (
@@ -1043,6 +1024,7 @@ function Workspace({
               groupMemory={groupMemory.current}
               onboardingVisible={onboardingWithComposer}
               topbarSlot={isBarroShell && conversational && !hideChatForOnboardingOrError ? topbarSlot : null}
+              onAddSchool={isBarroShell ? () => setSchoolModal("school") : undefined}
               onContext={() => openPanel("chat-context")}
               onPlan={() => { setCategory("Planear"); openPanel("tools"); }}
               panel={panelView && <WorkspacePanel view={panelView} onClose={closePanel}>
@@ -1133,8 +1115,18 @@ function Workspace({
             </section>
           </div>
         )}
-        {conversational ? null : groupView ? (
-          showOnboarding || showSchoolsLoadError ? null : groupRepo ? (
+        {s.view === "escuela" && (showOnboarding || showSchoolsLoadError) && (
+          <SchoolWithoutGroup controller={controller} onNavigate={(target) => controller.navigate(target)} />
+        )}
+        {conversational ? null : groupView || s.view === "escuela" ? (
+          showOnboarding || showSchoolsLoadError ? null : groupRepo ? (!groupView ? (
+            <SchoolView
+              controller={controller}
+              repo={groupRepo}
+              onNavigate={(target) => controller.navigate(target)}
+              onAddSchool={() => setSchoolModal("school")}
+            />
+          ) : (
             <GroupWorkspaceView
               view={groupView}
               repo={groupRepo}
@@ -1142,17 +1134,17 @@ function Workspace({
               navigate={(v) => controller.navigate(v)}
               topbarSlot={isBarroShell ? viewSlot : undefined}
             />
-          ) : IS_DEMO ? (
+          )) : IS_DEMO ? (
             <div className="barro-view-host">
               <section className="barro-section-card">
-                <h1>Mi grupo</h1>
+                <h1>Escuela</h1>
                 <p role="status">Cargando datos de ejemplo…</p>
               </section>
             </div>
           ) : (
             <div className="barro-view-host">
               <section className="barro-section-card">
-                <h1>Mi grupo</h1>
+                <h1>Escuela</h1>
                 <p role="status">Cargando tu grupo…</p>
               </section>
             </div>

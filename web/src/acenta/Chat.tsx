@@ -6,7 +6,8 @@ import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
-import { HomeSuggestions, LunaAvatar, TodayCards, buildTodayCards, greetingFor, homeDateLine } from "./ChatHome";
+import { LunaAvatar, NextSteps, buildTodayCards, greetingFor } from "./ChatHome";
+import { SchoolSwitcher } from "./SchoolSwitcher";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
 import { DocumentFieldDebouncer } from "./luna/document-persistence";
@@ -247,6 +248,7 @@ export function Chat({
   groupRepo,
   groupMemory,
   topbarSlot = null,
+  onAddSchool,
 }: {
   controller: AcentaController;
   onPlan: () => void;
@@ -258,6 +260,8 @@ export function Chat({
   groupMemory?: Map<string, unknown>;
   /** Barra superior del shell Barro: el encabezado del chat se proyecta ahí en lugar de abrir otra barra. */
   topbarSlot?: HTMLElement | null;
+  /** Con él, el compositor muestra el selector de escuela y grupo; el menú original trae el suyo. */
+  onAddSchool?: () => void;
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
@@ -782,7 +786,7 @@ export function Chat({
     ? "Pide una planeación, actividad o material…"
     : groupRepo
       ? isHome
-        ? "Escribe o dicta, por ejemplo «faltaron Mateo y Ximena» o «califica el periódico mural»"
+        ? "Pide una planeación o pasa lista: «hoy faltaron Mateo y Ximena»"
         : "Responde a Luna…"
       : `Pide una planeación, actividad o material para ${activeSchool.grade}…`;
   const contextChipLabel = groupRepo
@@ -822,8 +826,6 @@ export function Chat({
           </>
         ) : hasMessages ? (
           <h1 id="chat-title" className="chat-bar-title">Luna</h1>
-        ) : groupRepo && groupState ? (
-          <p className="chat-bar-date">{homeDateLine(groupState)}</p>
         ) : (
           <span className="chat-topbar-spacer" aria-hidden="true" />
         )}
@@ -835,7 +837,7 @@ export function Chat({
           </button>
         ) : (
           <>
-            {hasMessages && (hasGroup || Boolean(groupRepo)) && (
+            {!onAddSchool && hasMessages && (hasGroup || Boolean(groupRepo)) && (
               <span className="chat-context-chip">
                 <i aria-hidden="true" />
                 {contextChipLabel}
@@ -916,7 +918,7 @@ export function Chat({
     aria-labelledby="chat-title"
   >
     <div className="chat-history-area">
-      {topbarSlot
+      {topbarSlot && !archive
         ? createPortal(<div className={`chat-bar${isHome ? " is-home" : ""}`}>{topbar}</div>, topbarSlot)
         : <header className="chat-topbar">{topbar}</header>}
 
@@ -924,16 +926,15 @@ export function Chat({
         <div className="chat-greeting-block">
           {groupRepo ? (
             <>
-              <LunaAvatar size="lg" />
               <h1 id="chat-title" className="chat-greeting-title">
                 {greetingFor(new Date().getHours())}
                 <br />
-                ¿Qué pasó hoy en {activeGroupLabel}?
+                ¿Qué preparamos hoy?
               </h1>
             </>
           ) : (
             <>
-              {hasGroup && (
+              {hasGroup && !onAddSchool && (
                 <p className="chat-greeting-context">
                   {activeSchool.shortName} · {activeSchool.grade}
                 </p>
@@ -1391,11 +1392,14 @@ export function Chat({
             >
               <UiIcon name="plus" size={17} />
             </button>
-            {isHome && groupRepo && (
-              <span className="chat-context-chip">
-                <i aria-hidden="true" />
-                {contextChipLabel}
-              </span>
+            {onAddSchool && !archive && (
+              <SchoolSwitcher
+                schools={controller.schools.snapshot().schools}
+                active={activeSchool}
+                onSwitch={(id) => controller.schools.switchSchool(id)}
+                onAdd={onAddSchool}
+                direction={isHome ? "down" : "up"}
+              />
             )}
           </div>
           <div className="chat-composer-right">
@@ -1412,12 +1416,6 @@ export function Chat({
           </div>
         </form>
       </div>
-      {isHome && groupRepo && (
-        <HomeSuggestions
-          onSend={runLocalPrompt}
-          onUpload={IS_DEMO ? () => fileInputRef.current?.click() : undefined}
-        />
-      )}
       {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>
@@ -1425,7 +1423,7 @@ export function Chat({
       {!groupRepo && !useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
       {isHome && groupRepo && groupState && (
         <>
-          <TodayCards cards={buildTodayCards(groupState)} onNavigate={goToday} />
+          <NextSteps cards={buildTodayCards(groupState)} onNavigate={goToday} />
           {IS_DEMO && <p className="chat-home-note">Luna en modo de ejemplo: entiende frases cortas y no usa IA.</p>}
         </>
       )}

@@ -13,7 +13,7 @@ Comportamiento del chat: [0016](0016-mi-grupo-chat-luna.md).
    - La primera visita abre en oscuro.
    - «Apariencia», en el menú de cuenta, cambia a claro o a «según el sistema».
    - La preferencia no contiene datos del grupo y puede guardarse en el navegador.
-3. **Menú lateral de lista corta.** Se descartaron el riel de iconos y el menú anterior; los dos siguen visibles con `?menu=riel` y `?menu=original`.
+3. **Menú lateral de lista corta.** Sustituido por la [spec 0020](0020-inicio-y-escuela.md): barra superior con Inicio y Escuela. Decisión original: se descartaron el riel de iconos y el menú anterior; los dos siguen visibles con `?menu=riel` y `?menu=original`.
    - Lleva seis entradas sin títulos de sección: Luna, Bitácora, Alumnos, Evaluar, Entrega del mes y Documentos.
    - El cambio de grupo es una cápsula arriba. La cuenta va abajo.
    - Planeación vive dentro de Documentos.

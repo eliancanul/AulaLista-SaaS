@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSection } from "./barro-nav";
 
 type AuthSession = {
   principal_id: string;
@@ -57,13 +58,6 @@ async function loginWithEmailOtp(page: Page, email: string): Promise<AuthSession
   return (await verified.json()) as AuthSession;
 }
 
-async function navTo(page: Page, section: "Luna" | "Bitácora" | "Alumnos") {
-  await page
-    .getByRole("navigation", { name: "Secciones" })
-    .getByRole("button", { name: section, exact: true })
-    .click();
-}
-
 async function openCicloEscolar(page: Page) {
   await page.getByRole("button", { name: "Menú de cuenta", exact: true }).click();
   await page.getByRole("menuitem", { name: "Ciclo escolar", exact: true }).click();
@@ -71,7 +65,7 @@ async function openCicloEscolar(page: Page) {
 }
 
 async function switchSchool(page: Page, labelFragment: string) {
-  await page.locator(".barro-group-pill").click();
+  await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
   const listbox = page.getByRole("listbox", { name: "Escuelas y grupos" });
   await expect(listbox).toBeVisible();
   await listbox.getByRole("option", { name: new RegExp(labelFragment) }).click();
@@ -125,7 +119,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   }).toEqual({ secure: true, httpOnly: true, sameSite: "Lax", path: "/" });
 
   const accountBtn = page.getByRole("button", { name: "Menú de cuenta", exact: true });
-  await expect(accountBtn).toContainText("Docente Recorrido");
+  await expect(accountBtn).toHaveAttribute("title", "Docente Recorrido");
   await expect(accountBtn).toContainText("DR");
   await expect(page.getByText("Docente Ejemplo")).toHaveCount(0);
   await expect(page.getByText(/Datos de ejemplo/i)).toHaveCount(0);
@@ -252,19 +246,19 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   // ------------------------------------------------------------------ (c) Full reload from PostgreSQL
   await page.reload();
   await expect(accountBtn).toBeVisible();
-  await expect(accountBtn).toContainText("Docente Recorrido");
+  await expect(accountBtn).toHaveAttribute("title", "Docente Recorrido");
   await expect(page.getByText("Docente Ejemplo")).toHaveCount(0);
   await expect(page.getByText(/Datos de ejemplo/i)).toHaveCount(0);
 
   // Check both schools exist in the switcher popover.
-  await page.locator(".barro-group-pill").click();
+  await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
   const switcher = page.getByRole("listbox", { name: "Escuelas y grupos" });
   await expect(switcher.getByRole("option", { name: /4\.º A · Primaria Reforma/ })).toBeVisible();
   await expect(switcher.getByRole("option", { name: /5\.º B · Primaria Juárez/ })).toBeVisible();
   await switcher.getByRole("option", { name: /4\.º A · Primaria Reforma/ }).click();
 
   // Verify School 1 roster survived cleaned (no CURP/phone, no School 2 students).
-  await navTo(page, "Alumnos");
+  await openSection(page, "Alumnos");
   const studentsRegion = page.getByRole("region", { name: "Alumnos" });
   await expect(studentsRegion).toBeVisible();
   await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(3);
@@ -319,7 +313,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   ).toHaveValue(expectedP3Start);
 
   // ------------------------------------------------------------------ (d) Bitácora + Luna over HttpGroupRepository + reload
-  await navTo(page, "Bitácora");
+  await openSection(page, "Bitácora");
   const bitacoraRegion = page.getByRole("region", { name: "Bitácora" });
   await expect(bitacoraRegion).toBeVisible();
 
@@ -339,7 +333,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   ).toHaveAttribute("aria-pressed", "true");
 
   // Run Luna attendance command + Ficha de grupo manual field (ficha.set)
-  await navTo(page, "Luna");
+  await openSection(page, "Inicio");
   const composer = page.getByLabel("Mensaje para Luna", { exact: true });
   await expect(composer).toBeVisible();
 
@@ -375,7 +369,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   // Reload and confirm Bitácora attendance + Luna attendance + Luna ficha.set all survive!
   await page.reload();
   await expect(accountBtn).toBeVisible();
-  await navTo(page, "Bitácora");
+  await openSection(page, "Bitácora");
   await expect(
     bitacoraRegion
       .getByRole("group", { name: "Asistencia de Alarcón Méndez, Sofía" })
@@ -387,7 +381,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       .getByRole("button", { name: "Retardo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 
-  await navTo(page, "Luna");
+  await openSection(page, "Inicio");
   await composer.fill("Arma la ficha de grupo");
   await composer.press("Enter");
   await expect(
@@ -395,7 +389,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   ).toHaveValue("2");
 
   // ------------------------------------------------------------------ (e) Offline mode («Pendiente de enviar») + beforeunload + recovery
-  await navTo(page, "Bitácora");
+  await openSection(page, "Bitácora");
   await expect(bitacoraRegion).toBeVisible();
 
   await page.route("**/scopes/*/groups/*/operations", async (route) => {
@@ -442,7 +436,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   // Reload to verify the queued offline mutation reached PostgreSQL.
   await page.reload();
   await expect(accountBtn).toBeVisible();
-  await navTo(page, "Bitácora");
+  await openSection(page, "Bitácora");
   await expect(
     bitacoraRegion
       .getByRole("group", { name: "Asistencia de Cárdenas Soto, Valentina" })
@@ -450,7 +444,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   ).toHaveAttribute("aria-pressed", "true");
 
   // ------------------------------------------------------------------ (f) Exact confirmation delete + privacy + clean console
-  await navTo(page, "Alumnos");
+  await openSection(page, "Alumnos");
   await expect(studentsRegion).toBeVisible();
 
   // Save a synthetic USAER/BAP note on Valentina before deleting her so we verify
@@ -508,7 +502,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   // Reload to confirm permanent deletion in PostgreSQL.
   await page.reload();
   await expect(accountBtn).toBeVisible();
-  await navTo(page, "Alumnos");
+  await openSection(page, "Alumnos");
   await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(2);
   await expect(studentsRegion).not.toContainText("Cárdenas Soto, Valentina");
   await expect(studentsRegion).toContainText("Alarcón Méndez, Sofía");

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 async function mountBarro(page: Page, query = "") {
   const identity = {
@@ -47,12 +48,11 @@ test("Barro starts in dark mode without polluting localStorage and switches appe
   expect(initial.canvasBg).toBe("#141312");
   expect(initial.scrollWidth).toBeLessThanOrEqual(initial.innerWidth);
 
-  // Verify the 6 fixed entries and absence of conversation list / ⌘K
+  // Dos destinos fijos y nada más: ni menú lateral, ni lista de conversaciones, ni ⌘K
   const nav = page.getByRole("navigation", { name: "Secciones" });
   await expect(nav).toBeVisible();
-  for (const label of ["Luna", "Bitácora", "Alumnos", "Evaluar", "Entrega del mes", "Documentos"]) {
-    await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
-  }
+  await expect(nav.getByRole("button")).toHaveText(["Inicio", "Escuela"]);
+  await expect(page.locator("aside")).toHaveCount(0);
   await expect(page.getByText("⌘K")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Nueva conversación" })).toHaveCount(0);
 
@@ -87,31 +87,30 @@ test("chat and composer stay mounted while switching between Barro views", async
   await composer.fill("Borrador que debe seguir vivo al cambiar de vista");
 
   const nav = page.getByRole("navigation", { name: "Secciones" });
-  await nav.getByRole("button", { name: "Bitácora", exact: true }).click();
-  await expect(page.locator(".barro-topbar-title")).toHaveText("Bitácora");
+  await openSection(page, "Bitácora");
+  await expect(page.getByRole("region", { name: "Bitácora" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Escuela", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Volver a Escuela" }).click();
+  await expect(page.getByRole("region", { name: "Escuela", exact: true })).toBeVisible();
   // Composer remains mounted in DOM (hidden) with exact value intact
   await expect(composer).toHaveValue("Borrador que debe seguir vivo al cambiar de vista");
 
-  await nav.getByRole("button", { name: "Alumnos", exact: true }).click();
-  await expect(page.locator(".barro-topbar-title")).toHaveText("Alumnos");
+  await openSection(page, "Alumnos");
+  await expect(page.getByRole("region", { name: "Alumnos" })).toBeVisible();
 
-  await nav.getByRole("button", { name: "Documentos", exact: true }).click();
-  await expect(page.locator(".barro-topbar-title")).toHaveText("Documentos");
+  await openSection(page, "Documentos");
+  await expect(page.locator(".barro-viewbar-title")).toHaveText("Documentos");
 
-  await nav.getByRole("button", { name: "Luna", exact: true }).click();
+  await openSection(page, "Inicio");
   await expect(composer).toBeVisible();
   await expect(composer).toHaveValue("Borrador que debe seguir vivo al cambiar de vista");
 });
 
-test("supports ?menu=riel, ?menu=original, mobile 390x844 and reduced-motion preference", async ({ page }) => {
+test("supports ?menu=original, mobile 390x844 and reduced-motion preference", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await mountBarro(page, "?menu=riel");
-  await expect(page.locator(".workspace.barro-menu-riel")).toBeVisible();
-  const railWidth = await page.locator(".barro-sidebar").evaluate((el) => el.getBoundingClientRect().width);
-  expect(railWidth).toBeLessThanOrEqual(96);
 
-  // Mobile 390x844 drawer + zero horizontal overflow
+  // Mobile 390x844: los dos destinos caben sin desborde horizontal
   await page.setViewportSize({ width: 390, height: 844 });
   await mountBarro(page);
   const mobileOverflow = await page.evaluate(() => ({
@@ -119,7 +118,6 @@ test("supports ?menu=riel, ?menu=original, mobile 390x844 and reduced-motion pre
     innerWidth: window.innerWidth,
   }));
   expect(mobileOverflow.scrollWidth).toBeLessThanOrEqual(mobileOverflow.innerWidth);
-  await page.getByRole("button", { name: "Abrir menú" }).click();
   await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
 
   // ?menu=original restores legacy sidebar
@@ -128,3 +126,39 @@ test("supports ?menu=riel, ?menu=original, mobile 390x844 and reduced-motion pre
   await expect(page.locator(".workspace.barro-shell")).toHaveCount(0);
   await expect(page.locator(".sidebar")).toBeVisible();
 });
+
+for (const width of [1440, 390]) {
+  test(`el selector del compositor y el de Escuela cambian el mismo grupo (${width})`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mountBarro(page);
+    const chip = page.getByRole("button", { name: /^Cambiar grupo activo/ });
+    await expect(chip).toHaveAccessibleName("Cambiar grupo activo: 4.º A · Benito Juárez");
+    await page.screenshot({ path: testInfo.outputPath(`inicio-${width}.png`) });
+
+    // Escape cierra y devuelve el foco; elegir cambia el grupo sin salir de Inicio.
+    await chip.click();
+    const list = page.getByRole("listbox", { name: "Escuelas y grupos" });
+    await expect(list.getByRole("option")).toHaveCount(2);
+    await expect(list).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+    await page.screenshot({ path: testInfo.outputPath(`selector-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(chip).toBeFocused();
+    await chip.click();
+    await list.getByRole("option", { name: /3\.º B · Miguel Hidalgo/ }).click();
+    await expect(chip).toHaveAccessibleName("Cambiar grupo activo: 3.º B · Miguel Hidalgo");
+    await expect(page.locator("#chat-message")).toBeVisible();
+
+    await openSection(page, "Escuela");
+    const school = page.getByRole("region", { name: "Escuela", exact: true });
+    await expect(school.getByRole("button", { name: /^Cambiar grupo activo/ })).toHaveAccessibleName(
+      "Cambiar grupo activo: 3.º B · Miguel Hidalgo",
+    );
+    await expect(school.getByRole("heading", { name: /^Entrega de / })).toBeVisible();
+    await expect(school.locator(".sc-rows").first().locator("li")).toHaveCount(5);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`escuela-${width}.png`), fullPage: true });
+  });
+}

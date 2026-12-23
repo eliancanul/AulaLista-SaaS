@@ -15,7 +15,7 @@ import { AcentaApp } from "../src/acenta/App";
 import { AuthApi, AuthController, parseSession } from "../src/acenta/auth";
 import { Chat } from "../src/acenta/Chat";
 import { AcentaController } from "../src/acenta/controller";
-import { BarroSidebar, resolveTeacherDisplay } from "../src/acenta/BarroSidebar";
+import { BarroTopBar, resolveTeacherDisplay } from "../src/acenta/BarroNav";
 import {
   BarroOnboardingWizard,
   buildDefaultCycleDraft,
@@ -127,7 +127,7 @@ describe("QA #2b · Sin aviso residual de recovery en visita fría limpia", () =
   });
 });
 
-describe("QA #6 · BarroSidebar usa cuenta autenticada real y nunca Docente Ejemplo", () => {
+describe("QA #6 · BarroTopBar usa cuenta autenticada real y nunca Docente Ejemplo", () => {
   it("deriva nombre e iniciales reales desde el correo de sesión", () => {
     expect(resolveTeacherDisplay({ email: "docente.sintetico@example.test" })).toEqual({
       name: "Docente Sintetico",
@@ -154,7 +154,7 @@ describe("QA #6 · BarroSidebar usa cuenta autenticada real y nunca Docente Ejem
     });
   });
 
-  it("parseSession acepta email opcional y BarroSidebar nunca renderiza Docente Ejemplo", () => {
+  it("parseSession acepta email opcional y BarroTopBar nunca renderiza Docente Ejemplo", () => {
     const parsed = parseSession({
       principal_id: session.actorId,
       scope_id: session.scopeId,
@@ -164,8 +164,7 @@ describe("QA #6 · BarroSidebar usa cuenta autenticada real y nunca Docente Ejem
     expect(parsed.email).toBe("laura.mendez@sep.gob.mx");
 
     const html = renderToStaticMarkup(
-      createElement(BarroSidebar, {
-        mode: "lista",
+      createElement(BarroTopBar, {
         view: "home",
         panelOpen: false,
         activeSchool: {
@@ -185,11 +184,9 @@ describe("QA #6 · BarroSidebar usa cuenta autenticada real y nunca Docente Ejem
         teacherEmail: parsed.email,
         isDemo: false,
         onNavigate: () => {},
-        onSwitchSchool: () => {},
         onAddSchool: () => {},
         onOpenSupport: () => {},
         onRequestLogout: () => {},
-        onCloseMobile: () => {},
       }),
     );
     expect(html).toContain("Laura Mendez");

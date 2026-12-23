@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 async function mountApp(page: Page) {
   const identity = {
@@ -41,10 +42,8 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   await page.setViewportSize({ width: 1440, height: 900 });
   const groupApiCalls = await mountApp(page);
 
-  const nav = page.getByRole("navigation", { name: "Secciones" });
-
   // 1. Bitácora: 3-state attendance, Anexos, Participación hiding absents, Conducta
-  await nav.getByRole("button", { name: "Bitácora", exact: true }).click();
+  await openSection(page, "Bitácora");
   await expect(page.getByRole("region", { name: "Bitácora" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Asistencia", level: 1 })).toBeVisible();
 
@@ -79,7 +78,7 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   await expect(page.getByText(/a mejorar/i).first()).toBeVisible();
 
   // 2. Alumnos + Ficha de zona
-  await nav.getByRole("button", { name: "Alumnos", exact: true }).click();
+  await openSection(page, "Alumnos");
   await expect(page.getByRole("region", { name: "Alumnos" })).toBeVisible();
   await page.getByRole("button", { name: /Editar ficha de Acosta Ruiz, Mateo/i }).click();
   const fichaDialog = page.getByRole("dialog");
@@ -89,7 +88,7 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   await expect(fichaDialog).toBeHidden();
 
   // 3. Evaluar: 4-level rubric + keyboard 1-4 + explicit non-conversion note
-  await nav.getByRole("button", { name: "Evaluar", exact: true }).click();
+  await openSection(page, "Evaluar");
   await expect(page.getByRole("region", { name: "Evaluar" })).toBeVisible();
   await expect(page.getByText(/no se convierten automáticamente a calificación 5–10/i)).toBeVisible();
   await page.getByRole("button", { name: /Calificar/i }).first().click();
@@ -98,7 +97,7 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   await expect(page.getByText(/Guardado/i).first()).toBeVisible();
 
   // 4. Entrega del mes: Letter document without any Acenta/AulaLista branding
-  await nav.getByRole("button", { name: "Entrega del mes", exact: true }).click();
+  await openSection(page, "Entrega del mes");
   await expect(page.getByRole("region", { name: "Entrega del mes" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Entrega de/i, level: 1 })).toBeVisible();
   const deliveryText = await page.locator(".en-preview").textContent();
@@ -126,12 +125,8 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
 
   // Mobile 390×844 zero horizontal overflow across views
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const label of ["Bitácora", "Alumnos", "Evaluar", "Entrega del mes"]) {
-    await page.getByRole("button", { name: "Abrir menú" }).click();
-    await page
-      .getByRole("navigation", { name: "Secciones" })
-      .getByRole("button", { name: label, exact: true })
-      .click();
+  for (const label of ["Bitácora", "Alumnos", "Evaluar", "Entrega del mes"] as const) {
+    await openSection(page, label);
     await expect(page.getByRole("region", { name: label })).toBeVisible();
     const mobileMetrics = await page.evaluate(() => {
       const sw = document.documentElement.scrollWidth;

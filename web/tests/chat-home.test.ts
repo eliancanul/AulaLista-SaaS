@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { buildTodayCards, greetingFor, homeDateLine } from "../src/acenta/ChatHome";
+import { buildTodayCards, greetingFor } from "../src/acenta/ChatHome";
 import type { GroupState } from "../src/acenta/grupo";
 import { buildGroupState } from "../src/acenta/grupo/demo";
 
@@ -10,11 +10,7 @@ it("saluda según la hora local", () => {
   expect(greetingFor(19)).toBe("Buenas noches.");
 });
 
-it("muestra fecha larga y trimestre del día de hoy del grupo", () => {
-  expect(homeDateLine(buildGroupState())).toBe("Jueves 3 de diciembre · 2.º trimestre");
-});
-
-it("deriva las tarjetas de «Para hoy» solo de datos del grupo", () => {
+it("deriva las tarjetas de «Lo que sigue» solo de datos del grupo", () => {
   const state = buildGroupState();
   const cards = buildTodayCards(state);
   expect(cards.map((c) => c.id)).toEqual(["attendance", "annexes", "delivery"]);

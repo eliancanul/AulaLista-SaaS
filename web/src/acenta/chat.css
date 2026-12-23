@@ -162,16 +162,6 @@
   color: var(--ink);
 }
 
-.chat-bar-date {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 450;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .chat-archive-title {
   font-family: var(--serif);
   font-size: clamp(22px, 2.4vw, 28px);
@@ -877,170 +867,70 @@
 }
 
 /* Sugerencias bajo el composer del inicio */
-.chat-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: -2px;
-}
-
-.chat-suggestion {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--mat-bar);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  box-shadow: var(--sh-card);
-  color: var(--ink-2);
-  font-size: 14.5px;
-  font-weight: 450;
-  white-space: nowrap;
-  transition:
-    background-color 140ms var(--ac-ease-out),
-    color 140ms var(--ac-ease-out),
-    transform 110ms var(--ac-ease-out);
-}
-
-.chat-suggestion:hover:not(:disabled) {
-  background: var(--select);
-  color: var(--ink);
-}
-
-.chat-suggestion:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.chat-suggestion .ui-icon {
-  color: var(--ink-3);
-}
-
-/* «Para hoy · según tu cronograma» */
-.chat-today {
+/* «Lo que sigue» */
+.chat-next {
   width: 100%;
   max-width: 740px;
-  margin-top: 26px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  margin-top: 30px;
 }
 
-.chat-today-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0 0 0 6px;
+.chat-next h2 {
+  margin: 0 0 10px 6px;
   font-family: var(--sans);
   font-size: 15px;
   font-weight: 600;
   color: var(--ink);
 }
 
-.chat-today-head small {
-  font-size: 13.5px;
-  font-weight: 450;
-  color: var(--ink-3);
-}
-
-.chat-today-grid {
+.chat-next ul {
   list-style: none;
   margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px;
-}
-
-.chat-today-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-  padding: 18px 20px 16px;
+  padding: 4px 22px;
   border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--sh-card);
 }
 
-.chat-today-card h3 {
-  margin: 6px 0 0;
+.chat-next li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+}
+
+.chat-next li + li {
+  border-top: 1px solid var(--stroke);
+}
+
+.chat-next h3 {
+  margin: 0;
   font-family: var(--sans);
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 
-.chat-today-card p {
-  margin: 0;
+.chat-next p {
+  margin: 2px 0 0;
   font-size: 14px;
   line-height: 1.45;
   color: var(--ink-3);
 }
 
-.chat-today-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 11px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 550;
-  background: var(--hover);
-  color: var(--ink-2);
-}
-
-.chat-today-badge i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.chat-today-badge.is-wait {
-  background: var(--ochre-bg);
-  color: var(--ochre-ink);
-}
-
-.chat-today-badge.is-ok {
-  background: var(--sage-bg);
-  color: var(--sage-ink);
-}
-
-.chat-today-progress {
-  align-self: stretch;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--hover);
-  overflow: hidden;
-}
-
-.chat-today-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--sage);
-}
-
-.chat-today-link {
-  margin-top: auto;
-  padding: 2px 0 0;
+.chat-next-link {
+  flex: none;
+  padding: 6px 0;
   border: 0;
   background: transparent;
   box-shadow: none;
   color: var(--clay-ink);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
 }
 
-.chat-today-link:hover:not(:disabled) {
+.chat-next-link:hover:not(:disabled) {
   background: transparent;
   color: var(--clay-hover);
   text-decoration: underline;
@@ -1341,20 +1231,6 @@
 
   .chat-composer.is-home .chat-composer-input {
     min-height: 76px;
-  }
-
-  .chat-bar-date {
-    font-size: 12.5px;
-  }
-
-  .chat-suggestion {
-    height: 38px;
-    padding: 0 14px;
-    font-size: 14px;
-  }
-
-  .chat-today-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .chat-assistant {

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 async function mountLuna(page: Page) {
   const identity = {
@@ -38,7 +39,7 @@ async function setTheme(page: Page, theme: "dark" | "light") {
     root.style.colorScheme = t;
   }, theme);
   // Color transitions would otherwise be captured halfway through.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 }
 
 
@@ -110,9 +111,7 @@ for (const vp of viewports) {
         await page.screenshot({ path: testInfo.outputPath(`${name}-${vp.width}-${theme}.png`) });
       };
 
-      const nav = page.getByRole("navigation", { name: "Secciones" });
-      if (mobile) await page.getByRole("button", { name: "Abrir menú" }).click();
-      await nav.getByRole("button", { name: "Documentos", exact: true }).click();
+      await openSection(page, "Documentos");
 
       // ---------------------------------------------------------------- Documentos
       await expect(page.getByRole("heading", { name: "Documentos", level: 1 })).toBeVisible();

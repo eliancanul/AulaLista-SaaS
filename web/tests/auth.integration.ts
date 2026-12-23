@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSection } from "./barro-nav";
 import { createHash } from "node:crypto";
 import { sourceSamples, waterSource, type SourceReceipt, type PlanningDocument, type DraftDocument } from "../src/acenta/contracts";
 import { openChatMenuItem } from "./chat-menu";
@@ -34,7 +35,7 @@ async function clickLogout(page: Page) {
 async function openResources(page: Page) {
   const direct = page.getByRole("button", { name: "Mis recursos", exact: true }).first();
   if (!(await direct.isVisible().catch(() => false))) {
-    await page.getByRole("button", { name: "Documentos", exact: true }).click();
+    await openSection(page, "Documentos");
   }
   await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
 }

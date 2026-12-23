@@ -83,7 +83,7 @@ async function setTheme(page: Page, theme: "dark" | "light") {
     root.style.colorScheme = t;
   }, theme);
   // Color transitions would otherwise be captured halfway through.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 }
 
 const viewports = [
@@ -108,12 +108,11 @@ for (const vp of viewports) {
         expect(sw).toBeLessThanOrEqual(cw);
       };
 
-      if (vp.width < 800) await page.getByRole("button", { name: "Abrir menú" }).click();
       await page.getByRole("button", { name: "Menú de cuenta" }).click();
       await page.getByRole("menu", { name: "Menú de cuenta" }).getByRole("menuitem", { name: "Impresora", exact: true }).click();
 
       await expect(page.getByRole("heading", { name: "Impresora", level: 1 })).toBeVisible();
-      await expect(page.locator(".barro-topbar-title")).toHaveText("Impresora");
+      await expect(page.locator(".barro-viewbar-title")).toHaveText("Impresora");
       await expect(page.getByLabel("Correo de tu impresora")).toHaveValue(settings.printer_email);
       await expect(page.getByText("Epson conectada")).toBeVisible();
       await expect(page.locator(".ps-row")).toHaveCount(jobs.length);

@@ -31,7 +31,7 @@
 :is(.gp-root, .barro-topbar) .en-scope .en-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 :is(.gp-root, .barro-topbar) .en-scope .en-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @container en (min-width: 900px) {
-  :is(.gp-root, .barro-topbar) .en-scope .en-grid { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 24px; height: calc(100dvh - 90px); min-height: 520px; }
+  :is(.gp-root, .barro-topbar) .en-scope .en-grid { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 24px; height: calc(100dvh - 142px); min-height: 520px; }
   :is(.gp-root, .barro-topbar) .en-scope .en-side { min-height: 0; }
   :is(.gp-root, .barro-topbar) .en-scope .en-list { overflow: auto; min-height: 0; flex: 0 1 auto; }
   :is(.gp-root, .barro-topbar) .en-scope .en-print { margin-top: auto; }

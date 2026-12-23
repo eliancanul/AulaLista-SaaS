@@ -628,4 +628,9 @@ export function monthlyDelivery(data: GroupData, month: MonthKey) {
     pendingAnnexMarks,
   };
 }
+/** Mes que se entrega ahora: el anterior al actual, o el actual si el ciclo apenas empieza. */
+export function defaultDeliveryMonth(state: { schoolYear: SchoolYear; today: ISODate }): MonthKey {
+  return monthsIn({ start: state.schoolYear.start, end: state.today }).at(-2) ?? monthOf(state.today);
+}
+
 export type MonthlyDelivery = ReturnType<typeof monthlyDelivery>;

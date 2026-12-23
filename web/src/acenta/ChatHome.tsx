@@ -1,15 +1,10 @@
-import type { ReactNode } from "react";
-import { LogoMark, UiIcon } from "./ui";
+import { LogoMark } from "./ui";
 import {
   annexDayTally,
-  formatLong,
+  defaultDeliveryMonth,
   isClassDay,
   monthName,
-  monthOf,
   monthlyDelivery,
-  monthsIn,
-  periodName,
-  periodOf,
   type GroupState,
 } from "./grupo";
 
@@ -30,13 +25,6 @@ export function greetingFor(hour: number): string {
   return "Buenas noches.";
 }
 
-/** «Jueves 3 de diciembre · 2.º trimestre» (sin el trimestre si la fecha cae fuera de los periodos). */
-export function homeDateLine(state: GroupState): string {
-  const period = periodOf(state.today, state.schoolYear);
-  const date = formatLong(state.today);
-  return period ? `${date} · ${periodName(period.n)}` : date;
-}
-
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function joinList(items: string[]): string {
@@ -45,7 +33,7 @@ function joinList(items: string[]): string {
 }
 
 /**
- * Tarjetas de «Para hoy» derivadas solo de lo que ya guarda el grupo.
+ * Pasos de «Lo que sigue» derivadas solo de lo que ya guarda el grupo.
  * Una tarjeta sin dato real se omite en vez de inventar cifras.
  */
 export function buildTodayCards(state: GroupState): TodayCard[] {
@@ -102,9 +90,7 @@ export function buildTodayCards(state: GroupState): TodayCard[] {
     }
   }
 
-  // Mismo mes que abre «Entrega del mes» por defecto.
-  const months = monthsIn({ start: state.schoolYear.start, end: state.today });
-  const month = months.at(-2) ?? monthOf(state.today);
+  const month = defaultDeliveryMonth(state);
   const delivery = monthlyDelivery(state, month);
   const statuses = Object.values(delivery.status);
   const ready = statuses.filter((s) => s === "complete").length;
@@ -129,72 +115,27 @@ export function LunaAvatar({ size = "sm" }: { size?: "sm" | "lg" }) {
   );
 }
 
-export const HOME_SUGGESTIONS = [
-  { id: "faltas", label: "¿Quién lleva más faltas?" },
-  { id: "rubrica", label: "Califica el periódico mural" },
-  { id: "ficha", label: "Arma la ficha de grupo" },
-] as const;
-
-export function HomeSuggestions({
-  onSend,
-  onUpload,
-}: {
-  onSend: (prompt: string) => void;
-  onUpload?: () => void;
-}) {
-  return (
-    <div className="chat-suggestions" role="group" aria-label="Sugerencias para empezar">
-      {HOME_SUGGESTIONS.map((s) => (
-        <button key={s.id} type="button" className="chat-suggestion" onClick={() => onSend(s.label)}>
-          {s.label}
-        </button>
-      ))}
-      {onUpload && (
-        <button type="button" className="chat-suggestion" onClick={onUpload}>
-          <UiIcon name="upload" size={15} />
-          <span>Sube tu planeación</span>
-        </button>
-      )}
-    </div>
-  );
-}
-
-export function TodayCards({
+/** Lo pendiente de hoy y la entrega en curso; lo ya terminado no se lista. */
+export function NextSteps({
   cards,
   onNavigate,
 }: {
   cards: TodayCard[];
   onNavigate: (target: TodayTarget) => void;
-}): ReactNode {
-  if (!cards.length) return null;
+}) {
+  const pending = cards.filter((card) => card.badge.tone !== "ok");
+  if (!pending.length) return null;
   return (
-    <section className="chat-today" aria-labelledby="chat-today-title">
-      <h2 id="chat-today-title" className="chat-today-head">
-        <span>Para hoy</span>
-        <small>según tu cronograma</small>
-      </h2>
-      <ul className="chat-today-grid">
-        {cards.map((card) => (
-          <li key={card.id} className="chat-today-card">
-            <span className={`chat-today-badge is-${card.badge.tone}`}>
-              {card.badge.tone !== "mute" && <i aria-hidden="true" />}
-              {card.badge.label}
-            </span>
-            <h3>{card.title}</h3>
-            {card.progress && (
-              <div
-                className="chat-today-progress"
-                role="progressbar"
-                aria-label={card.title}
-                aria-valuemin={0}
-                aria-valuemax={card.progress.max}
-                aria-valuenow={card.progress.value}
-              >
-                <span style={{ width: `${(card.progress.value / card.progress.max) * 100}%` }} />
-              </div>
-            )}
-            {card.text && <p>{card.text}</p>}
-            <button type="button" className="chat-today-link" onClick={() => onNavigate(card.action.target)}>
+    <section className="chat-next" aria-labelledby="chat-next-title">
+      <h2 id="chat-next-title">Lo que sigue</h2>
+      <ul>
+        {pending.map((card) => (
+          <li key={card.id}>
+            <div>
+              <h3>{card.title}</h3>
+              {card.text && <p>{card.text}</p>}
+            </div>
+            <button type="button" className="chat-next-link" onClick={() => onNavigate(card.action.target)}>
               {card.action.label}
             </button>
           </li>
