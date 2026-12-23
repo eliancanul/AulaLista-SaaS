@@ -46,6 +46,9 @@ from aulalista_api.document_security import (
 from aulalista_api.document_worker import run_isolated_extraction
 from aulalista_api.materials import MaterialError, authorize
 
+# `ocr_engine` de los PDF que escribe Luna; los subidos llevan el lector que los extrajo.
+LUNA_DOCUMENT_ENGINE = "luna"
+
 
 class TeacherDocument(Base):
     __tablename__ = "teacher_document"
@@ -315,7 +318,7 @@ def add_generated_pdf(
         status="ready",
         extracted_text=markdown,
         page_count=page_count,
-        ocr_engine="luna",
+        ocr_engine=LUNA_DOCUMENT_ENGINE,
         created_at=now,
         updated_at=now,
     )
@@ -389,10 +392,10 @@ class DocumentService:
         )
         now = datetime.now(UTC)
         with Session(self.engine) as session:
-            authorize(session, actor, scope_id)
+            actor_id = authorize(session, actor, scope_id)
             doc = TeacherDocument(
                 scope_id=scope_id,
-                actor_id=actor,
+                actor_id=actor_id,
                 filename=validated.filename,
                 detected_mime=validated.detected_mime,
                 size_bytes=validated.size_bytes,

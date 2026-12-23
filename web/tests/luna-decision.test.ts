@@ -229,6 +229,60 @@ describe("ejecutar la decisión", () => {
     expect(repo.snapshot()).toEqual(before);
   });
 
+  describe("«todo en sí» sin decir de qué", () => {
+    const asked = "Todo en sí menos Regina, gracias";
+    // El modelo real la leyó como asistencia y le quitó la falta a Regina.
+    const asAttendance = attendance({ estado: "presente" });
+    const withChecklists = (count: number) => {
+      const state = buildGroupState();
+      const [first] = state.instruments.filter((i) => i.kind === "checklist");
+      state.instruments = [
+        ...state.instruments.filter((i) => i.kind !== "checklist"),
+        ...Array.from({ length: count }, (_, n) => ({ ...first!, id: `cotejo-${n}`, title: `Lista ${n}` })),
+      ];
+      const repo = new MemoryGroupRepository(state);
+      const run = (decision: GroupDecision) =>
+        runDecision(decision, asked, maskStudents(asked, state.students), repo, DEFAULT_PRINTER_PREFS)!;
+      return { repo, run };
+    };
+
+    it.each<GroupDecision>([
+      asAttendance,
+      { kind: "calificar", tipo: "cotejo", producto: "" },
+      { kind: "calificar", tipo: "rubrica", producto: "" },
+    ])("con una sola lista la llena y no toca la asistencia", (decision) => {
+      const { repo, run } = withChecklists(1);
+      const { attendance: before, students } = structuredClone(repo.snapshot());
+      expect(run(decision).turn.payload).toMatchObject({ instrumentId: "cotejo-0", defaultedYes: true });
+      const regina = students.find((s) => s.name.includes("Regina"))!.id;
+      const score = (id: string) =>
+        repo.snapshot().grades.find((g) => g.instrumentId === "cotejo-0" && g.studentId === id)?.score;
+      expect(score(regina)).toBe(0);
+      expect(score(students.find((s) => s.name.includes("Valeria"))!.id)).toBe(1);
+      expect(repo.snapshot().attendance).toEqual(before);
+    });
+
+    it.each([
+      [0, /Todavía no tienes una lista de cotejo/],
+      [2, /¿En cuál lista de cotejo\? Tienes «Lista 0», «Lista 1»/],
+    ])("con %i listas pregunta o avisa, sin guardar", (count, message) => {
+      const { repo, run } = withChecklists(count);
+      const before = structuredClone(repo.snapshot());
+      expect(run(asAttendance).turn.assistantText).toMatch(message);
+      expect(repo.snapshot()).toEqual(before);
+    });
+  });
+
+  it.each<[string, GroupDecision]>([
+    ["Todos trajeron el anexo 1 menos Regina", annex({ alumnos_son: "entregaron" })],
+    ["Hoy vinieron todos menos Regina", attendance({ estado: "presente" })],
+  ])("«%s» decidido al revés no se guarda", (text, decision) => {
+    const { repo, run } = setup();
+    const before = structuredClone(repo.snapshot());
+    expect(run(text, decision)!.turn.assistantText).toContain("no guardé nada");
+    expect(repo.snapshot()).toEqual(before);
+  });
+
   it("«Sofía y Ana Sofía» son dos alumnas", () => {
     const { repo, run } = setup();
     const { turn } = run("Faltaron Sofía y Ana Sofía", attendance({ alumnos: ["A1", "A2"] }))!;

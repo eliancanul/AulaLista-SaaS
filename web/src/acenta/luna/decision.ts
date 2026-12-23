@@ -214,6 +214,27 @@ export function runDecision(
     };
   };
 
+  // «Todo en sí» sólo existe en una lista de cotejo; tomado como asistencia borraría una falta.
+  const allYes = /\btodo en si\b/.test(normalizeText(text));
+  if (allYes && decision.kind === "asistencia") {
+    return runDecision({ kind: "calificar", tipo: "cotejo", producto: "" }, text, masked, repo, printer);
+  }
+
+  // «Todos… menos X» separa a X del resto; una decisión que lo iguala al resto está al revés.
+  const allBut = /\btod[oa]s?\b.*\b(menos|excepto|salvo)\b/.test(normalizeText(text));
+  const backwards =
+    (decision.kind === "asistencia" && decision.estado === "presente" && !decision.todos) ||
+    (decision.kind === "anexo" && decision.alumnos_son === "entregaron");
+  if (allBut && backwards && "alumnos" in decision && decision.alumnos.length) {
+    return notice(
+      "No me quedó claro quién sí y quién no, así que no guardé nada.",
+      decision.kind === "anexo"
+        ? `Dime sólo quién no lo entregó, por ejemplo «el anexo ${decision.numero} no lo trajo #5».`
+        : "Dime sólo quién faltó, por ejemplo «hoy faltó #5».",
+      "bitacora",
+    );
+  }
+
   switch (decision.kind) {
     case "asistencia": {
       const day = captureDay(decision.fecha, state);
@@ -275,7 +296,22 @@ export function runDecision(
     }
     case "calificar": {
       const query = unmask(decision.producto);
-      const preferred = ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo];
+      const checklists = state.instruments.filter((i) => i.kind === "checklist");
+      if (allYes && !query && checklists.length !== 1) {
+        return checklists.length
+          ? notice(
+              `¿En cuál lista de cotejo? Tienes ${checklists.map((i) => `«${i.title}»`).join(", ")}. No califiqué a nadie.`,
+              "Repite la orden con su nombre, por ejemplo «lista de cotejo de lectura: todo en sí».",
+              "evaluar",
+            )
+          : notice(
+              "Todavía no tienes una lista de cotejo, así que no guardé nada.",
+              "Créala en Evaluar y después dime «todo en sí».",
+              "evaluar",
+            );
+      }
+      const named = ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo];
+      const preferred = allYes && !query ? "checklist" : named;
       const instrument = orderedInstrument(state.instruments, query, preferred);
       const students = instrument ? exceptions(text, state, instrument) : [];
       if (!students) {
