@@ -479,7 +479,15 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     ["Bruno y el # 8 llegaron tarde", "Bruno y #8 llegaron tarde"],
     ["El anexo 14 no lo hicieron Bruno y # 8", "El anexo 14 no lo hicieron Bruno y #8"],
     ["Faltó # 8", "Faltó #8"],
-    ["Bruno faltó, va al 4 de primaria", "Faltó Bruno"],
+    ["Faltaron Bruno y el 8 de este grupo", "Faltaron Bruno y #8"],
+    ["Faltaron el 8 y el 11 de este grupo", "Faltaron #8 y #11"],
+    ["Bruno y el 8 de primaria llegaron tarde", "Bruno y #8 llegaron tarde"],
+    ["Bruno y el 8 de la tarde no vinieron", "Bruno y #8 no vinieron"],
+    ["El anexo 14 no lo hicieron Bruno y el 8 de este grupo", "El anexo 14 no lo hicieron Bruno y #8"],
+    ["Faltó el 8 de este grupo", "Faltó #8"],
+    ["A Bruno y al 8 se les olvidó el anexo 14", "El anexo 14 no lo hicieron Bruno y #8"],
+    ["Ponle retardo al 8", "#8 llegó tarde"],
+    ["Faltaron Bruno y el número 8 de la lista", "Faltaron Bruno y #8"],
     ["Bruno llegó tarde, a la 1 de la tarde", "Bruno llegó tarde"],
     ["Bruno faltó, regresa el 8 de enero", "Faltó Bruno"],
     ["Bruno faltó, regresa el 8 de este mes", "Faltó Bruno"],
@@ -488,9 +496,28 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     expect(ids.length).toBeGreaterThan(0);
     expect([...absent(text).ids].sort()).toEqual([...ids].sort());
   });
-  it.each(["Faltó Bruno, lo pasaron al 4 B", "Bruno llegó tarde al 2 bloque", "Bruno faltó al 2 bloque", "Bruno no hizo el anexo 14, pasa al 15"])("«%s» no anota al del número", (text) => {
-    const { turn } = absent(text);
-    expect(turn.payload.kind).toBe("limits");
+  it.each([
+    "Faltó Bruno, lo pasaron al 4 B",
+    "Bruno faltó, va al 4 de primaria",
+    "Bruno llegó tarde al 2 bloque",
+    "Bruno faltó al 2 bloque",
+    "Bruno faltó hoy al 2 bloque",
+    "Bruno llegó tarde hoy al 2 bloque",
+    "Bruno y Regina faltaron al 2 bloque",
+    "Bruno y Regina no vinieron al 2 bloque",
+    "Faltaron al 2 bloque Bruno y Regina",
+    "Bruno no hizo el anexo 14, pasa al 15",
+    "Quítale el retardo al 8",
+    "No le pongas retardo al 8",
+    "¿Le puse retardo al 8?",
+    "Faltó la pregunta número 5",
+    "Faltó el número 5 de la revista",
+    "Faltó imprimir el número 5",
+    "Me faltó el número 5",
+    "Bruno faltó, su casa es la número 5",
+    "Faltó Bruno; al 8 le dolía la panza",
+  ])("«%s» no anota al del número: se pregunta", (text) => {
+    expect(absent(text).turn.payload.kind).toBe("limits");
   });
   it("un número que no se ubica se pregunta; «el 3 de julio» es la fecha", () => {
     expect(["limits", "attendance"]).toContain(absent("Faltaron Bruno y núm.8").turn.payload.kind);

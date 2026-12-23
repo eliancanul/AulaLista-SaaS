@@ -377,8 +377,20 @@ const otherDay = (text: string): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "Eso es de otro día, así que no guardé nada en el de hoy.", "Anótalo en la Bitácora en su fecha, o dime sólo lo de hoy.", SHOW_LIST, "bitacora"),
 });
 
-/** «El 3 de julio», «la 1 de la tarde», «el 4 de primaria»: el número no es de la lista. */
-const NOT_A_LIST = "este|la (?:tarde|manana|noche)|primaria|secundaria|preescolar|kinder|prepa";
+/** «Al 8» sólo es de la lista en «al 8 se le olvidó…» o «ponle retardo al 8»; «al 2 bloque», «al 4 B» o «quítale el retardo al 8» se preguntan. */
+const TO_SOMEONE = new RegExp(
+  `(?<=^|[,;.:]\\s*|\\b(?:y|e|ni|hoy)\\s+)al\\s+(\\d{1,2})(?:(?:\\s*,\\s*|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON})*\\s+(?:no\\s+)?(?:se\\s+)?les?\\s+(?:falt|olvid|hizo|paso|recib)` +
+    `|(?<=^(?:hoy\\s+)?(?:pon|marca|anota|apunta|registra)(?:les?|me)?\\s+(?:una?\\s+)?(?:falta|retardo)\\s+(?:(?:a\\s+)?${PEOPLE}\\s+(?:y\\s+)?)?)al\\s+(\\d{1,2})(?=\\s*(?:[,;.]|y\\b|$))`,
+  "g",
+);
+/** «El número 5»: de la lista. «La pregunta número 5», «el número 5 de la revista», «su casa es la número 5»: no se sabe. */
+const NUMBERED =
+  /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\bme\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b|este\b))/g;
+/** Un número con «al» o «número» del que no consta que sea de alguien. */
+function strayNumber(said: string): boolean {
+  const mentions = (rule: RegExp) => [...said.matchAll(rule)].length;
+  return mentions(/\bal\s+\d{1,2}\b/g) > mentions(TO_SOMEONE) || mentions(/\bnumero\s+\d{1,2}\b/g) > mentions(NUMBERED) + mentions(/\banexo\s+numero\s+\d{1,2}\b/g);
+}
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -392,11 +404,8 @@ export function runLocalCommand(
   // Los números de lista («#5») no llevan marca, pero se cuidan igual que los nombres.
   const refs = [
     ...Object.keys(masked.marks),
-    ...[...said.matchAll(new RegExp(`(?<!anexo\\s*)#\\s*(\\d{1,2})\\b|\\b(?:el|la|al|numero)\\s+(\\d{1,2})\\b(?!\\s+de\\s+(?:${MONTH}|${NOT_A_LIST})\\b|:\\d)`, "g"))].map((m) => `#${m[1] ?? m[2]}`),
+    ...[...said.matchAll(new RegExp(`(?<!anexo\\s*)#\\s*(\\d{1,2})\\b|(?<!\\ba\\s+(?=la\\s+\\d+\\s+de\\s+la\\s+(?:tarde|manana|noche)\\b))\\b(?:el|la|al|numero)\\s+(\\d{1,2})\\b(?!\\s+de\\s+(?:${MONTH}|este\\s+(?:mes|ano))\\b|:\\d)`, "g"))].map((m) => `#${m[1] ?? m[2]}`),
   ];
-  // «Va al 4 B», «llegó tarde al 2 bloque»: «al 8» sólo es de la lista si se dice algo de él, como «al 8 se le olvidó».
-  const elsewhere = (claim: Claim) =>
-    [...said.matchAll(/(\b(?:falto|tarde|llego|vino|asistio|entro)\s+)?\bal\s+(\d{1,2})\b/g)].some((m) => refs.includes(`#${m[2]}`) && (m[1] || !saysOf(said, claim, [`#${m[2]}`])));
   const claims = (["falta", "retardo"] as const).some((claim) => refs.length > 0 && saysOf(said, claim, refs));
   if (ALL_YES.test(said) && (!claims || ABOUT_WORK.test(said))) {
     const result = runDecision(fullMarks(text), text, masked, repo, printer, offline);
@@ -442,7 +451,7 @@ export function runLocalCommand(
   const given = refs.flatMap((ref) => (ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref]) ?? []);
   // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
   // Lo mismo con un número que no se ubica: «Bruno y el 8…» no puede quedar sólo en Bruno.
-  if (claim && (elsewhere(claim) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
+  if (claim && ((refs.length && strayNumber(said)) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
   return runLunaCommand(text, repo, printer, {
     offline,
     given,
