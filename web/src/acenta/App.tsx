@@ -1123,14 +1123,15 @@ function Workspace({
           <SchoolWithoutGroup controller={controller} onNavigate={(target) => controller.navigate(target)} />
         )}
         {conversational ? null : groupView || s.view === "escuela" ? (
-          showOnboarding || showSchoolsLoadError ? null : groupRepo ? (!groupView ? (
+          showOnboarding || showSchoolsLoadError ? null : managedRepo && !groupView ? (
+            // Sólo lee: recibe el repositorio sin filtrar para no desmontarse ni perder el foco del selector.
             <SchoolView
               controller={controller}
-              repo={groupRepo}
+              repo={managedRepo}
               onNavigate={(target) => controller.navigate(target)}
               onAddSchool={() => setSchoolModal("school")}
             />
-          ) : (
+          ) : groupRepo && groupView ? (
             <GroupWorkspaceView
               view={groupView}
               repo={groupRepo}
@@ -1138,7 +1139,7 @@ function Workspace({
               navigate={(v) => controller.navigate(v)}
               topbarSlot={isBarroShell ? viewSlot : undefined}
             />
-          )) : IS_DEMO ? (
+          ) : IS_DEMO ? (
             <div className="barro-view-host">
               <section className="barro-section-card">
                 <h1>Escuela</h1>

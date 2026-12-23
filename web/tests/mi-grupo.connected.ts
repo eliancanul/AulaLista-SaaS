@@ -278,6 +278,14 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
     await expect(studentsRegion).not.toContainText(forbidden);
   }
 
+  // Elegir otro grupo desde Escuela deja el foco en el selector.
+  await openSection(page, "Escuela");
+  const schoolChip = page.getByRole("main").getByRole("button", { name: /^Cambiar grupo activo/ });
+  await schoolChip.click();
+  await page.getByRole("option", { name: /Primaria Juárez/ }).click();
+  await expect(schoolChip).toHaveAccessibleName(/Primaria Juárez/);
+  await expect(schoolChip).toBeFocused();
+
   // Verify School 2 roster survived cleaned and isolated from School 1.
   await switchSchool(page, "Primaria Juárez");
   await openSection(page, "Alumnos");

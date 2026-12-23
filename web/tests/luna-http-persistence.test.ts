@@ -386,7 +386,8 @@ describe("Luna sobre HttpGroupRepository (#190)", () => {
     let turns = appendTurn([], runLunaCommand("Hoy faltaron Mateo y Ximena", repo, DEFAULT_PRINTER_PREFS, offline));
     turns = appendTurn(turns, runLunaCommand("Ximena sí vino", repo, DEFAULT_PRINTER_PREFS, offline));
     expect(turns.map((t) => t.status)).toEqual(["pending", "pending"]);
-    replayPendingTurns(turns, repo, DEFAULT_PRINTER_PREFS);
+    const sent = replayPendingTurns(turns, repo, DEFAULT_PRINTER_PREFS).turns;
+    expect(sent.map((t) => t.status)).toEqual(["replaced", "corrected"]);
     await repo.flush();
     const marks = repo.snapshot().attendance.filter((a) => a.date === "2026-12-03" && a.status === "absent");
     expect(marks).toHaveLength(1);
