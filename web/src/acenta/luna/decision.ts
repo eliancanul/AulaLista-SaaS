@@ -22,6 +22,7 @@ import {
   type LunaExecutionResult,
   type LunaOrder,
 } from "./lunaEngine";
+import { readGroupPhrase, type Fact } from "./groupPhrase";
 import type { FichaMomentId, PrinterPrefs } from "./types";
 
 export type GroupDecision =
@@ -185,16 +186,11 @@ const DONE: Record<Claim, string> = {
 
 /** El grupo entero o una parte de él, sin nombres. */
 const GROUP =
-  /\b(tod(o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|much[oa]s|nin[oa]s|mas que|(grupo|salon|clase|asistencia) (enter[oa]|complet[oa]))\b/;
+  /\b(tod(o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|companer[oa]s|unic[oa]s?|ni|mitad|mayoria|l[oa]s otr[oa]s|much[oa]s|nin[oa]s|mas que|(grupo|salon|clase|asistencia) (enter[oa]|complet[oa]))\b/;
 
 /** A quién le pasó lo que se acaba de decir: en «faltó A, B sí vino» sólo a A. */
 const OBJECT = PEOPLE.replace(/\)\*$/, `(?!\\s+(?:si|no|tambien|tampoco|se|con|tuvo|tiene|debe|olvid\\w+|falt\\w+|entro|${CAME.slice(3, -1)}|${GAVE.slice(3, -1)})\\b))*`);
 
-/** «También Regina», «Regina tampoco»: a alguien más le pasó lo mismo; del grupo o de otra persona. */
-const SAME_AS_GROUP = new RegExp(
-  `\\b(?:tambien|incluid[oa]s?|incluso|hasta|ni(?:\\s+siquiera)?|tampoco)\\s+(?:a\\s+)?(${PEOPLE})|(${SUBJECT})\\s+(?:tambien|tampoco|incluid[oa]s?)\\b`,
-  "g",
-);
 const idsIn = (part: string) => part.match(/a\d+|\d+/g) ?? [];
 const idOf = (ref: string) => ref.replace("#", "").toLowerCase();
 
@@ -270,55 +266,24 @@ function saysOf(said: string, claim: Claim, refs: string[]): boolean {
   return refs.every((ref) => named.has(idOf(ref)));
 }
 
-/** Del grupo entero: «si» vinieron o cumplieron, «no», o `null` si no se sabe. */
-function saysOfGroup(said: string): "si" | "no" | null {
-  // «No faltó nadie» es que vinieron todos.
-  const plain = said
-    .replace(/\bno falt(o|aron) (nadie|ningun[oa]?|tod\w+)\b|\b(nadie|ningun[oa]) falto\b/g, (m) => (/tod/.test(m) ? "todos quizas" : "todos vinieron"))
-    .replace(/\b(?:nadie|ningun[oa]) llego tarde\b|\bno llego (?:nadie )?tarde(?: nadie)?\b/g, "todos vinieron")
-    .replace(/\bno falt(?:o|aron) mas que\b/g, "todos vinieron menos")
-    .replace(/\bnadie mas\b(?! que)/g, " ");
-  const denies = (part: string) =>
-    /\b(no|nadie|ningun[oa]?|tampoco|sin|falt\w*|olvid\w*|deb\w+|tarde|retardo|ausent\w*|enferm\w*|mal[oa]s|gripa|quizas)\b/.test(part);
-  const affirms = (part: string) => new RegExp(`\\b(?:estan|estuvieron|tengo a|${CAME}|${GAVE}|presentes?|si|complet[oa]s?)\\b`).test(part);
-  const clause = plain
-    .split(new RegExp(`\\b(?:${EXCEPT}|pero|aunque|solo|solamente|nomas|unicamente|y)\\b|[,;.:\\n]`))
-    .find((part) => GROUP.test(part) && (denies(part) || affirms(part)));
-  // «Todos, menos X, faltaron»: el verbo quedó lejos, así que manda la frase entera.
-  const about = clause ?? plain;
-  return denies(about) ? "no" : affirms(about) ? "si" : null;
-}
-
-/** «Regina no vino, los demás tampoco», «faltó Regina y todos los demás». */
-function restDenied(said: string): boolean {
-  if (new RegExp(`${PERSON}\\s+y\\s+(?:tod[oa]s(?:\\s+l[oa]s\\s+demas)?|l[oa]s\\s+demas|el\\s+resto)\\s*(?:[,;.]|$)`).test(said)) return true;
-  // «Regina faltó, los demás no»: los demás no faltaron. Tras «no vino» sería lo contrario.
-  const othersFine = /(?<!\bno )(?<!\bno se les? )\b(?:falto|faltaron|debe|deben|olvido|olvidaron|llego tarde|llegaron tarde)\b/.test(said) && !/\bno (?:vin|asist|llego (?!tarde)|traj|entreg|hizo|hic|cumpl)/.test(said);
-  // «Nadie vino, ni Regina»: anotar sólo su falta dejaría a los demás como presentes.
-  if (new RegExp(`\\b(?:nadie|ningun[oa])\\s+(?:mas\\s+)?(?:${CAME}(?!${LATE})|${GAVE})\\b|\\bno\\s+(?:${CAME}|${GAVE})(?:\\s+el anexo \\d+)?\\s+(?:nadie|ningun[oa])\\b`).test(said)) return true;
-  return said
-    .split(/\b(?:pero|aunque|y)\b|[,;.:\n]/)
-    .filter((part) => !(othersFine && /^\s*(?:(?:tod[oa]s )?l[oa]s demas|el resto) no\s*$/.test(part.replace(/^\s*a\s+/, ""))))
-    .map((part) => part.replace(/\bno (?:falt\w+|(?:llego|llegaron) tarde|(?:se les? )?olvid\w+)/g, ""))
-    .some(
-      (part) =>
-        /\b(tod[oa]s|demas|resto)\b/.test(part) &&
-        /\b(no|tampoco|falt\w*|olvid\w*|tarde|retardo)\b/.test(part) &&
-        // «No vinieron todos» sólo dice que alguien faltó.
-        !/\bno tod[oa]s\b/.test(part) &&
-        !/\bno (?:\w+ )?(?:\w+(?:aron|ieron) )(?:el anexo \d+ )?tod/.test(part) &&
-        !new RegExp(PERSON).test(part.replace(/anexo\s*#?\d+/g, "")),
-    );
-}
-
 /**
- * Si el mensaje habla del grupo y de alguien, lo que se guarda de esa persona tiene que estar dicho:
- * de ella, o por contraste con un grupo del que se dijo claramente lo contrario. Lo demás se pregunta.
+ * Si el mensaje habla del grupo y de alguien, la frase se tiene que entender completa
+ * y decir de esa persona justo lo que se guarda. Lo demás se pregunta.
  */
 function isStated(masked: string, claim: Claim, refs: string[]): boolean {
-  const said = spellOutSame(
-    normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " "),
-  );
+  const plain = normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " ");
+  // «Faltaron 5 niños», «anexo 5»: ese número no es de nadie, y al buscarlo no se encontrará.
+  const mentioned = new Set(idsIn(plain.replace(/\banexo\s*#?\d+|\b\d+ (?:nin|alumn)[oa]s\b/g, " ")));
+  if (!refs.every((ref) => mentioned.has(idOf(ref)))) return true;
+  const read = readGroupPhrase(plain);
+  if (read) {
+    const fact: Fact = claim === "si" ? (/\banexo\s*#?\d/.test(plain) ? "entrego" : "vino") : ({ falta: "falto", retardo: "tarde", no_entregaron: "debe" } as const)[claim];
+    if (!refs.every((ref) => read.people.get(idOf(ref)) === fact)) return false;
+    // Guardar que alguien faltó deja al resto como presente: si al resto le pasó lo mismo, se pregunta.
+    return claim === "si" || read.rest === null || read.rest === "vino" || read.rest === "entrego";
+  }
+  if (GROUP.test(plain)) return false;
+  const said = spellOutSame(plain);
   // En un anexo, «sólo faltó Regina» es que no lo entregó.
   const direct = (["falta", "retardo", "si", "no_entregaron"] as const).filter((c) => !(claim === "no_entregaron" && c === "falta"));
   // De alguien se dijo otra cosa: la decisión lo leyó al revés.
@@ -328,42 +293,15 @@ function isStated(masked: string, claim: Claim, refs: string[]): boolean {
       !saysOf(said, claim, [ref]) &&
       direct.some((other) => !(claim === "retardo" && other === "si" && lateIsLoose(said, [ref])) && saysOf(said, other, [ref])),
   );
-  if (opposed || /\bno es (?:cierto|verdad)\b/.test(said)) return false;
+  if (opposed || /\bno es (?:cierto|verdad|que)\b|\b(?:crei|pense) que\b/.test(said)) return false;
   if (claim === "si" && lateIsLoose(said, refs)) return false;
   // «Regina no faltó, Bruno sí»: ese «sí» es que Bruno faltó.
   const yes = (ref: string) => new RegExp(`\\bno (?:falto|faltaron|llego tarde)[^,;.]*[,;.]?\\s*(?:y |pero )?(?:\\[|#)?${idOf(ref)}\\]?\\s+si\\s*(?:[,;.:]|$)`).test(said);
   if (claim === "si" && refs.some(yes)) return false;
   // «Faltaron Regina y Bruno, Mateo no».
   const someoneDid = new RegExp(`(?<!\\bno )\\b(?:falto|faltaron|llego${LATE}|llegaron${LATE})\\b`).test(said);
-  if ((claim === "falta" || claim === "retardo") && someoneDid && refs.some((ref) => saidNo(said, ref)) && saysOfGroup(said) !== "si") return false;
-  if (!GROUP.test(said)) return true;
-  // Guardar que alguien faltó deja al resto como presente: si al resto le pasó lo mismo, se pregunta.
-  if (claim !== "si" && restDenied(said)) return false;
-  if (saysOf(said, claim, refs)) return true;
-  // «Vinieron todos, Regina también pero tarde»: si sólo se nombra a una persona, ese «tarde» es suyo.
-  const named = new Set(idsIn(said.replace(/\banexo\s*#?\d+|\b\d+ (?:minuto|hora)s?/g, "")));
-  if (claim === "retardo" && named.size === 1 && lateIsLoose(said, refs)) return true;
-  // El contraste sólo vale para quien no tiene nada dicho directamente.
-  if (refs.some((ref) => saysOf(said, claim, [ref]))) return false;
-  const same = new Set([...said.matchAll(SAME_AS_GROUP)].flatMap((m) => idsIn(m[1] ?? m[2]!)));
-  if (refs.some((ref) => same.has(idOf(ref)))) {
-    // Sólo «vinieron todos, Regina también», sin que nadie haya faltado: si no, puede ser «también faltó».
-    const plain = said.replace(NOBODY_OUT, " todos vinieron ");
-    const anyoneOut = new RegExp(`\\b(?:no|falt\\w*|olvid\\w*|deb\\w+|tarde|retardo|enferm\\w*|${EXCEPT}|pero|solo|nomas)\\b`).test(plain);
-    const negative = /\b(?:ni|tampoco)\b/.test(said) && !NOBODY_OUT.test(said);
-    if (claim === "si") return !anyoneOut && !negative && saysOfGroup(said) === "si" && refs.every((ref) => same.has(idOf(ref)));
-    // «No llegaron ni Regina ni Bruno, los demás sí»: es contraste con el grupo.
-    if (!negative || /\b(?:tambien|incluid[oa]s?|incluso|hasta)\b/.test(said)) return false;
-  }
-  if (NOBODY_OUT.test(said)) {
-    // «Nadie llegó tarde, felicité a Regina» no la exceptúa; «sólo Regina», sí.
-    const but = new RegExp(`\\b(?:${EXCEPT}|solo|solamente|nomas|unicamente)\\s+(?:a\\s+)?(${PEOPLE})(?=\\s*(?:[,;.:]|y\\b|que\\b|porque\\b|falto|llego|$))`, "g");
-    const excepted = new Set([...said.matchAll(but)].flatMap((m) => idsIn(m[1]!)));
-    if (!refs.some((ref) => excepted.has(idOf(ref)))) return claim === "si" && !/\b(?:enferm|mal[oa]|malit|ausent|no)/.test(said.replace(NOBODY_OUT, ""));
-  }
-  if (claim === "falta" && /\b(tarde|retardo)\b/.test(said) && !/\bfalt|\bno (vin|asist)/.test(said)) return false;
-  if (claim === "retardo" && !/\b(tarde|retardo|tiempo|puntual\w*|temprano)\b/.test(said)) return false;
-  return saysOfGroup(said) === (claim === "si" ? "no" : "si");
+  if ((claim === "falta" || claim === "retardo") && someoneDid && refs.some((ref) => saidNo(said, ref))) return false;
+  return true;
 }
 
 const fullMarks = (text: string): GroupDecision => {
@@ -422,7 +360,7 @@ export function runLocalCommand(
     claim &&
     refs.some((ref) => spared(ref) || (!saysOf(said, claim, [ref]) && saysOf(said, claim === "si" ? "falta" : "si", [ref])));
   // «Regina sí vino, los demás no»: corregirían sólo a Regina y callarían lo del resto.
-  const restOut = claim === "si" && GROUP.test(said) && (restDenied(said) || saysOfGroup(said) === "no");
+  const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
   return runLunaCommand(text, repo, printer, { offline });
 }

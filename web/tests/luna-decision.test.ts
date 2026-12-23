@@ -346,8 +346,8 @@ describe("ejecutar la decisión", () => {
     ["Todos vinieron menos el 5", attendance({ alumnos: ["#5"] }), "absent"],
     ["No faltó nadie, pero Regina llegó tarde", late, "late"],
     ["Todos faltaron, sólo vino Regina", came, "present"],
-    ["Regina sí vino, al menos para el examen de todos", came, "present"],
-    ["Todos preguntan, por lo menos Regina ya llegó", came, "present"],
+    ["Vinieron todos, al menos Regina sí vino", came, "present"],
+    ["Los demás faltaron, por lo menos Regina ya llegó", came, "present"],
   ])("«%s» bien decidida sí se guarda", (text, decision, expected) => {
     const { repo, id, status, run } = setup();
     repo.setAttendanceStatus(id("Regina"), TODAY, expected === "present" ? "absent" : "present");

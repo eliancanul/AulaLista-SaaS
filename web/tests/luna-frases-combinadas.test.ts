@@ -71,6 +71,34 @@ phrases.push(
   { text: "No es cierto que faltó Regina, vinieron todos", regina: "presente", rest: "presente" },
 );
 
+
+// Grupo sin verbo («los demás ya») y negaciones con cualquier verbo, conocido o no.
+for (const others of ["los demás ya", "el resto ya", "los demás bien", "los demás a tiempo", "los demás aquí"]) {
+  for (const said of ["no ha venido", "no pudo venir", "no se presentó", "no está", "no apareció por aquí", "no"]) {
+    phrases.push({ text: `Regina ${said}, ${others}`, regina: "falta", rest: "presente" });
+  }
+  for (const said of ["no llegó tarde, faltó", "no llegó tarde, no vino", "no llegó tarde, de plano faltó"]) {
+    phrases.push({ text: `Regina ${said}, ${others}`, regina: "falta", rest: "presente" });
+  }
+}
+// Un «tarde» que no es de la llegada, o que es de otra persona.
+for (const group of ["Vinieron todos", "Todos a tiempo", "Nadie faltó", "Nadie llegó tarde", "Asistencia completa"]) {
+  for (const said of ["Regina salió tarde", "Regina se fue tarde", "Regina entregó tarde la tarea", "Regina terminó tarde el dibujo", "la mamá de Regina llegó tarde", "a Regina le faltó el uniforme", "Regina no tuvo retardo", "ni Regina faltó"]) {
+    phrases.push({ text: `${group}, ${said}`, regina: "presente", rest: "presente" });
+  }
+}
+phrases.push(
+  ...["los demás sí", "los demás a tiempo"].map((others): Phrase => ({ text: `Regina no vino, Bruno sí pero tarde, ${others}`, regina: "falta", bruno: "retardo", rest: "presente" })),
+  { text: "Nadie llegó tarde, sólo Bruno, Regina no", regina: "presente", bruno: "retardo", rest: "presente" },
+  { text: "Todos menos Regina vinieron, Bruno también", regina: "falta", bruno: "presente", rest: "presente" },
+  { text: "Regina no vino, Bruno y los demás sí", regina: "falta", bruno: "presente", rest: "presente" },
+  ...["Regina faltó, los demás también", "No vino Regina ni los demás", "Regina no vino, los otros tampoco", "Regina no vino, sus compañeros tampoco", "No vino ni Regina", "Ni Regina vino", "Faltó la mitad del grupo, Regina también"]
+    .map((text): Phrase => ({ text, regina: "falta", rest: "falta" })),
+  ...["Ni siquiera Regina faltó", "Creí que Regina faltó pero sí vino"].map((text): Phrase => ({ text, regina: "presente", rest: "presente" })),
+);
+/** Con palabras que no se conocen, preguntar también con la decisión correcta es lo esperado. */
+const UNKNOWN = /apareció por|de plano|Regina ya|, los demás aquí|avis/;
+
 const STATUS: Record<State, AttendanceStatus> = { falta: "absent", retardo: "late", presente: "present" };
 const base = buildGroupState();
 const idOf = (name: string) => base.students.find((s) => s.name.includes(name))!.id;
@@ -103,7 +131,7 @@ describe("ninguna frase armada se guarda al revés", () => {
     }
   });
 
-  it.each(phrases.filter((p) => p.rest === "presente" && !p.bruno && p.regina !== "presente"))("«$text» sí se guarda con la decisión correcta", ({ text, regina }) => {
+  it.each(phrases.filter((p) => p.rest === "presente" && !UNKNOWN.test(p.text) && !p.bruno && p.regina !== "presente"))("«$text» sí se guarda con la decisión correcta", ({ text, regina }) => {
     const repo = new MemoryGroupRepository(structuredClone(base));
     runDecision({ kind: "asistencia", estado: regina, todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);
     expect(attendanceStatusOf(repo.snapshot().attendance, idOf("Regina"), TODAY)).toBe(STATUS[regina]);
