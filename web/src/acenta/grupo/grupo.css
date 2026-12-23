@@ -453,3 +453,7 @@
     color: var(--coral);
   }
 }
+
+.gp-not-loaded { display: grid; justify-items: start; gap: 8px; margin: 0; padding: 18px 0; color: var(--ink-3); font-size: 15px; }
+.gp-not-loaded p { margin: 0; }
+.gp-not-loaded button { padding: 0; border: 0; background: none; box-shadow: none; color: var(--clay-ink); font-weight: 600; }

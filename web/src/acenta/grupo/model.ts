@@ -618,7 +618,7 @@ export function monthlyDelivery(data: GroupData, month: MonthKey) {
     weeks,
     behavior,
     status: {
-      attendance: !daysTaken
+      attendance: !daysTaken && !data.attendance.some((r) => inRange(r.date, range))
         ? ("empty" as const)
         : daysTaken < attendance.classDays
           ? ("partial" as const)

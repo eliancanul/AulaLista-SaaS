@@ -28,6 +28,7 @@ import {
 } from "./luna";
 import { LunaMarkdown, isExportableReply } from "./luna/markdown";
 import { TurnDocumentCard, TurnPdfLink } from "./luna/TurnDocument";
+import { canReplay, replayPendingTurns } from "./luna/retry";
 import "./chat.css";
 import "./luna/luna.css";
 
@@ -428,46 +429,43 @@ export function Chat({
     };
   }, [overflowOpen, plusOpen, splitPane]);
 
+  const groupLoaded = groupSaveState?.loaded !== false;
+  const replayPending = (onlyId?: string) => {
+    if (!canReplay(groupRepo, navigator.onLine)) return;
+    const result = replayPendingTurns(lunaTurnsRef.current, groupRepo, printerPrefs, onlyId);
+    if (result.printer !== printerPrefs) setPrinterPrefs(result.printer);
+    if (result.turns.every((turn, i) => turn === lunaTurnsRef.current[i])) return;
+    lunaTurnsRef.current = result.turns;
+    setLunaTurns(result.turns);
+    if (result.announcements.length) {
+      setLunaAnnouncement(`Guardado al recuperar conexión: ${result.announcements.join(" ")}`);
+    }
+  };
+
   const retryPendingTurn = (turnId: string) => {
-    if (!groupRepo) return;
+    if (navigator.onLine) {
+      if (!groupLoaded && groupSaveState?.phase === "error") void groupRepo?.load?.();
+      replayPending(turnId);
+      return;
+    }
     setLunaTurns((prev) =>
-      prev.map((t) => {
-        if (t.id !== turnId || t.status !== "pending") return t;
-        if (t.payload.kind === "import" && t.payload.scenario === "unreadable") return t;
-        if (!navigator.onLine) {
-          return { ...t, retryCount: (t.retryCount ?? 1) + 1 };
-        }
-        // Re-execute stored user text against groupRepo now that connection is back
-        if (t.userText) {
-          const res = runLunaCommand(t.userText, groupRepo, printerPrefs, { offline: false });
-          if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
-          setLunaAnnouncement(`Guardado tras reconectar: ${res.turn.assistantText}`);
-          return { ...res.turn, id: t.id };
-        }
-        return { ...t, status: "saved" };
-      }),
+      prev.map((t) => (t.id === turnId && t.status === "pending" ? { ...t, retryCount: (t.retryCount ?? 1) + 1 } : t)),
     );
   };
 
-  // Automatic retry when browser returns online (in-memory queue, zero localStorage)
+  // Lo pendiente se envía solo al volver la red o al terminar de cargar su grupo (cola en memoria).
   useEffect(() => {
     if (!groupRepo) return;
+    replayPending();
     const onOnline = () => {
-      setLunaTurns((prev) =>
-        prev.map((t) => {
-          if (t.status !== "pending" || !t.userText) return t;
-          if (t.payload.kind === "import" && t.payload.scenario === "unreadable") return t;
-          const res = runLunaCommand(t.userText, groupRepo, printerPrefs, { offline: false });
-          if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
-          setLunaAnnouncement(`Guardado al recuperar conexión: ${res.turn.assistantText}`);
-          return { ...res.turn, id: t.id };
-        }),
-      );
+      // Sin la primera carga no hay contra qué aplicar: al terminar, este efecto corre de nuevo.
+      if (groupLoaded) replayPending();
+      else void groupRepo.load?.();
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupRepo, lunaGroupId, printerPrefs]);
+  }, [groupRepo, lunaGroupId, groupLoaded, printerPrefs]);
 
   const busy = activeStatus === "sending" || activeStatus === "loading";
   const canClearContext = useAgentChat
@@ -493,6 +491,7 @@ export function Chat({
     ? !busy
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
+  const [waitingGroup, setWaitingGroup] = useState(false);
   const [emptyGroupNotice, setEmptyGroupNotice] = useState<string | null>(null);
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
@@ -531,6 +530,17 @@ export function Chat({
     setLunaAnnouncement(res.turn.assistantText);
   };
 
+  /** Falso, con aviso visible, mientras el grupo no haya cargado: sin sus datos la orden se perdería. */
+  const groupReady = () => {
+    if (groupLoaded) {
+      setWaitingGroup(false);
+      return true;
+    }
+    if (groupSaveState?.phase === "error") void groupRepo?.load?.();
+    setWaitingGroup(true);
+    return false;
+  };
+
   const runLocalPrompt = (promptText: string) => {
     if (!groupRepo) return;
     if (IS_DEMO && groupState) {
@@ -549,6 +559,7 @@ export function Chat({
   const triggerQuickTool = (action: QuickToolAction) => {
     if (!groupRepo) return;
     setPlusOpen(false);
+    if (!groupReady()) return;
     const res = runQuickTool(action, groupRepo, printerPrefs);
     appendLunaResult(res);
   };
@@ -576,6 +587,7 @@ export function Chat({
     }
     setEmptyGroupNotice(null);
     if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
+      if (!groupReady()) return;
       runLocalPrompt(trimmed);
       setDraftValue("");
       return;
@@ -1079,13 +1091,22 @@ export function Chat({
                 <span className="sr-only">Luna</span>
               </h2>
               <p>{lt.assistantText}</p>
-              <LunaCard
-                turn={lt}
-                state={groupState}
-                repo={groupRepo}
-                activeSplitTurnId={splitPane?.turnId ?? null}
-                handlers={lunaHandlers}
-              />
+              {groupLoaded ? (
+                <LunaCard
+                  turn={lt}
+                  state={groupState}
+                  repo={groupRepo}
+                  activeSplitTurnId={splitPane?.turnId ?? null}
+                  handlers={lunaHandlers}
+                />
+              ) : (
+                // Sin la lista del grupo la tarjeta no tiene a quién nombrar.
+                <p className="chat-note">
+                  {lt.status === "pending"
+                    ? "Pendiente de enviar: se guarda solo al volver la conexión."
+                    : "El detalle aparece cuando carguen los datos del grupo."}
+                </p>
+              )}
             </article>
           </li>
         ))}
@@ -1103,6 +1124,11 @@ export function Chat({
       </div>
       {(useAgentChat ? agentThread.error : thread.error) && (
         <p role="alert" className="chat-error">{useAgentChat ? agentThread.error : thread.error}</p>
+      )}
+      {waitingGroup && !groupLoaded && (
+        <p role="status" className="chat-status">
+          Todavía no cargan los datos de este grupo. Tu mensaje sigue aquí; envíalo en un momento.
+        </p>
       )}
       {groupRepo && groupSaveState && (
         groupSaveState.phase === "pending" ||
@@ -1473,6 +1499,7 @@ export function Chat({
         </div>
         <div className="luna-side-pane-body">
           <GroupWorkspaceView
+            key={lunaGroupId}
             view={splitPane.view}
             repo={groupRepo}
             memory={groupMemory ?? new Map()}
