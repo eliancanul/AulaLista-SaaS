@@ -153,9 +153,23 @@ def _strict_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """Ensure every object node has required + additionalProperties=false for OpenAI strict JSON schema."""
     node = json.loads(json.dumps(schema))
 
+    def free_form(prop: Any) -> bool:
+        # Strict mode rejects open dicts (`dict[str, Any]`). Those fields are
+        # server-owned with defaults, so the model never needs to emit them.
+        if not isinstance(prop, dict):
+            return False
+        if prop.get("type") == "object" and "properties" not in prop:
+            return True
+        return any(free_form(option) for option in prop.get("anyOf", []))
+
     def visit(obj: Any) -> None:
         if isinstance(obj, dict):
             if obj.get("type") == "object" and "properties" in obj:
+                obj["properties"] = {
+                    key: value
+                    for key, value in obj["properties"].items()
+                    if not free_form(value)
+                }
                 obj["additionalProperties"] = False
                 obj["required"] = list(obj["properties"].keys())
             for val in obj.values():
