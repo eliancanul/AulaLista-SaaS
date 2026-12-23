@@ -16,6 +16,7 @@ from aulalista_api.openai_agent_chat import (
 from aulalista_api.worksheet_icons import ICONS
 from aulalista_api.worksheet_rules import (
     SheetError,
+    asks_several_sheets,
     build_sheet,
     merge_pdfs,
     sheets_outline,
@@ -108,6 +109,11 @@ def document_fields(built: dict) -> dict:
         ("Agrega un anexo de fracciones", True),
         ("necesito una ficha de actividades", True),
         ("Hazme dos hojas", True),
+        ("¿Me puedes hacer una hoja de sumas?", True),
+        ("¿Me haces una hoja de sílabas?", True),
+        ("Quisiera una hoja de vocales", True),
+        ("Pásame una hoja de restas", True),
+        ("Hazme una hojita de sumas", True),
         ("Haz un aviso para las familias", False),
         ("¿Cómo explico las fracciones?", False),
         ("Hazme una hoja de asistencia", False),
@@ -191,6 +197,18 @@ def test_early_grades_get_no_fractions(grade):
     assert "10 palabras o menos" in built["instructions"]
 
 
+def problem(text="Hay 7 peras y como 2.", answer="5", unit="peras") -> dict:
+    return {"tipo": "problema", "texto": text, "respuesta": answer, "unidad": unit}
+
+
+def match(cat: str, drawing="sol", word="sol") -> dict:
+    pairs = [("gato", cat), (drawing, word), ("puerta", "puerta")]
+    return {
+        "tipo": "relacionar",
+        "pares": [{"dibujo": d, "palabra": p} for d, p in pairs],
+    }
+
+
 HALF = {"tipo": "leer_fraccion", "figuras": [{"partes": 2, "rayadas": 1}]}
 WRITE = {
     "tipo": "escribir",
@@ -209,6 +227,15 @@ WRITE = {
         (BAD, "dragon"),
         (TOO_LONG, "No cabe en una página"),
         (sheet(""), "título"),
+        (sheet("Mi casa", {**WRITE, "consigna": "Escribe.", "dibujos": []}), "dibujo"),
+        (sheet("Partes", problem("Hay 1/2 y 1/4. ¿Cuánto?", "3/4")), "en 3"),
+        (sheet("Largo", problem("uno dos tres " * 4)), "10 palabras o menos"),
+        (sheet("Restas", problem(answer="5 peras")), "sólo la cantidad"),
+        (sheet("Restas", problem(unit="5 peras")), "sólo la cantidad"),
+        (sheet("Une", match("perro")), "no es el nombre"),
+        (sheet("Une", match("gatto")), "no es el nombre"),
+        (sheet("Une", match("gato", "salida", "salida")), "se confunden"),
+        (sheet("Une", match("gato", "arbol", "arbol")), "no es el nombre"),
         ("hoja", "forma"),
     ],
 )
@@ -284,6 +311,46 @@ def test_when_nothing_can_be_delivered_the_message_never_claims_a_sheet():
     assert got.text.startswith("No me salió la hoja")
 
 
+@pytest.mark.parametrize(
+    "second, titles",
+    [
+        (reply([sheet()], content=""), ["Cuenta hasta 10"]),
+        (reply([BAD], content=""), []),
+        ({"mensaje": "Listo.", "documento": None}, []),
+    ],
+)
+def test_the_retry_never_loses_the_material(second, titles):
+    first = reply([BAD], content="# Plan\n\nContar.", message="Preparé el plan.")
+    got = ask(Model(first, second))
+    assert got.document.markdown.startswith("# Plan")
+    assert [s.title for s in got.sheets] == titles
+    assert ("no salió" in got.text) is (not titles)
+    if titles:
+        assert got.text == "Preparé el plan."
+
+
+def test_the_retry_never_loses_a_good_sheet():
+    first = reply([sheet("Buena"), BAD])
+    got = ask(Model(first, reply([sheet("Dragones")])), "Hazme dos hojas")
+    assert [s.title for s in got.sheets] == ["Buena", "Dragones"]
+    assert "no salió" not in got.text
+
+
+def test_an_unexpected_drawing_failure_does_not_break_the_turn(monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("trazo roto")
+
+    monkeypatch.setattr("aulalista_api.worksheet_rules.render_worksheet", broken)
+    got = ask(Model(reply([sheet()], content="# Plan"), 500))
+    assert got.document and "no salió" in got.text
+
+
+@pytest.mark.parametrize("broken", ["hoja", {"titulo": "x"}, 3])
+def test_sheets_that_are_not_a_list_never_claim_a_sheet(broken):
+    with pytest.raises(AgentChatProviderError, match="chat_invalid_response"):
+        ask(Model(reply(broken)))
+
+
 def test_a_retry_that_drops_the_sheet_still_says_so():
     got = ask(Model(reply([BAD]), reply([], content="# Contar\n\n1. Cuenta.")))
     assert got.document and "no salió" in got.text
@@ -334,7 +401,8 @@ def test_half_empty_sheets_are_joined_on_one_page():
     """Tres hojas de un ejercicio gastan papel: si caben, salen en una."""
     loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE), sheet("Contamos", COUNT)]
     text = "Dame ejercicios de fracciones"
-    result = ask(Model(reply(loose, title="Fracciones")), text, "3.º A")
+    said = reply(loose, title="Fracciones", message="Te dejo tres hojas.")
+    result = ask(Model(said), text, "3.º A")
     (joined,) = result.sheets
     assert joined.title == "Fracciones"
     assert [e.tipo for e in joined.worksheet.ejercicios] == [
@@ -343,13 +411,34 @@ def test_half_empty_sheets_are_joined_on_one_page():
         "contar",
     ]
     assert "7/8" in PdfReader(BytesIO(joined.answers_pdf)).pages[0].extract_text()
-    assert "no salió" not in result.text
+    assert result.text.startswith("Preparé «Fracciones»")
+    assert "tres hojas" not in result.text and "no salió" not in result.text
 
 
-def test_sheets_stay_apart_when_asked_cited_or_too_long():
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hazme dos hojas de fracciones",
+        "Hazme una hoja de sumas y otra de restas",
+        "Quiero una hoja para contar y una hoja para comparar",
+        "Hazme dos fichas para contar",
+        "Dame 2 fichas de trabajo",
+    ],
+)
+def test_sheets_asked_apart_stay_apart(text):
     loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE)]
-    apart = ask(Model(reply(loose)), "Hazme dos hojas de fracciones", "3.º A")
-    assert [s.title for s in apart.sheets] == ["Leemos", "Ubicamos"]
+    first = ask(Model(reply(loose)), text, "3.º A")
+    assert [s.title for s in first.sheets] == ["Leemos", "Ubicamos"]
+    history = [
+        {"role": "user", "content": text},
+        {"role": "assistant", "content": "Listo."},
+        {"role": "user", "content": "Hazlas más fáciles"},
+    ]
+    assert asks_several_sheets(history)
+
+
+def test_sheets_stay_apart_when_cited_or_too_long():
+    loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE)]
     cited = reply(loose, content="## Sesión 1\n\nUsa la hoja «Leemos».")
     planned = ask(Model(cited), "Dame ejercicios de fracciones", "3.º A")
     assert [s.title for s in planned.sheets] == ["Leemos", "Ubicamos"]

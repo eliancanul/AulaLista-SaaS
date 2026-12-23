@@ -670,6 +670,10 @@ def _delivered_message(title: str) -> str:
     return f"Preparé «{title}». Revísalo antes de usarlo con tu grupo."
 
 
+def _is_list_of_sheets(value: Any) -> bool:
+    return isinstance(value, list) and len(value) > 0
+
+
 def _parse_reply(
     raw: str, grade: int | None = None, sheets: bool = False
 ) -> tuple[str, ProductDocument | None]:
@@ -690,7 +694,7 @@ def _parse_reply(
             pdas = [str(key) for key in produced.get("pda") or []]
             if markdown:
                 document = ProductDocument(title or "Material de Luna", markdown)
-            elif not (sheets and produced.get("hojas")):
+            elif not (sheets and _is_list_of_sheets(produced.get("hojas"))):
                 raise ValueError("documento vacío")
             elif not message or len(message) > 1200:
                 message = _delivered_message(title or "Hoja de trabajo")
@@ -757,6 +761,18 @@ def _read_attempt(raw: str, grade: int | None, sheet_grade: int | None) -> _Atte
     return _Attempt(
         text, document, title or "Hoja de trabajo", tuple(built), tuple(failures)
     )
+
+
+def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
+    """El reintento sólo suma: nunca borra el material ni las hojas que ya salieron."""
+    renewed = {sheet.title for sheet in second.sheets}
+    kept = [sheet for sheet in first.sheets if sheet.title not in renewed]
+    sheets = (*kept, *second.sheets)
+    if len(sheets) > first.asked:
+        sheets = second.sheets
+    if first.document is None or second.document is not None:
+        return replace(second, sheets=sheets)
+    return replace(first, sheets=sheets, failures=second.failures)
 
 
 def _retry_request(failures: tuple[str, ...]) -> str:
@@ -950,8 +966,7 @@ class OpenAIAgentChatProvider:
                     again, (REQUEST_TIMEOUT[0], seconds)
                 )
                 second = _read_attempt(_extract_response_text(body), grade, sheet_grade)
-                if len(second.sheets) >= len(first.sheets):
-                    chosen = second
+                chosen = _merge_attempts(first, second)
             except AgentChatProviderError as error:
                 # Se entrega lo del primer intento; lo cobrado de éste también cuenta.
                 second_usage = second_usage or error.reply
@@ -962,6 +977,9 @@ class OpenAIAgentChatProvider:
         if chosen.document is None and not asks_several_sheets(messages):
             # Con material, las sesiones citan cada hoja por su título: no se unen.
             sheets = join_sheets(sheets, chosen.title)
+            if len(sheets) < len(chosen.sheets):
+                # El mensaje de la IA podía anunciar más hojas de las que se entregan.
+                chosen = replace(chosen, text=_delivered_message(chosen.title))
         return replace(
             reply,
             text=_final_text(chosen, lost),

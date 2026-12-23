@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from functools import lru_cache
 from io import BytesIO
 from typing import Any
@@ -39,11 +40,22 @@ HISTORY_MARK = "[Hojas entregadas]"
 
 _WANTS_RE = re.compile(
     r"\b(ejercicios?|ejercitar|anexos?"
-    r"|(hojas?|fichas?) (de (trabajo|ejercicios?|actividades|practica|tareas?)|para)"
-    r"|(haz|hazme|dame|arma|armame|prepara|preparame|quiero|necesito|crea|disena|genera)"
-    r" (una?s? |otra |la |las |\d |dos |tres )?(hojas?|fichas?)"
+    r"|(hoj(it)?as?|fich(it)?as?) "
+    r"(de (trabajo|ejercicios?|actividades|practica|tareas?)|para)"
+    r"|(haz|hazme|haces|hacer|hacerme|dame|das|darme|arma|armame|armas|prepara|preparame"
+    r"|preparas|preparar|pasame|ponme|quiero|quisiera|necesito|ocupo|crea|creame|disena"
+    r"|genera|generame)"
+    r" (una?s? |otra |la |las |\d |dos |tres )?(hoj(it)?as?|fich(it)?as?)"
     r"(?! de (asistencia|calculo|vida|registro|calificaciones|firmas)))\b"
 )
+
+
+_SHEET_RE = re.compile(r"\b(?:hoj(?:it)?a|fich(?:it)?a|anexo)\b")
+_SEVERAL_RE = re.compile(
+    r"\b(hoj(it)?as|fich(it)?as|anexos|otr[ao]s?|ambas|vari[ao]s|cada un[ao]"
+    r"|por separado|separad[ao]s)\b"
+)
+_FRACTION_RE = re.compile(r"\d\s*/\s*\d|[½¼¾⅛⅜⅝⅞]")
 
 
 def _fold(text: str) -> str:
@@ -260,6 +272,14 @@ def _check_grade(worksheet: Worksheet, grade: int) -> None:
     for exercise in worksheet.ejercicios:
         if exercise.tipo in _FRACTION_TYPES:
             raise SheetError("Las fracciones empiezan en 3.º.")
+        if exercise.tipo == "escribir" and not exercise.dibujos:
+            raise SheetError(
+                f"En {grade}.º cada ejercicio de escribir lleva un dibujo."
+            )
+        if exercise.tipo == "problema" and _FRACTION_RE.search(
+            f"{exercise.texto} {exercise.respuesta}"
+        ):
+            raise SheetError("Las fracciones empiezan en 3.º.")
     written = [getattr(e, "consigna", "") for e in worksheet.ejercicios]
     written += [getattr(e, "texto", "") for e in worksheet.ejercicios]
     for text in written:
@@ -267,6 +287,30 @@ def _check_grade(worksheet: Worksheet, grade: int) -> None:
             raise SheetError(
                 f"En {grade}.º las consignas tienen {MAX_EARLY_WORDS} palabras o menos: «{text}»."
             )
+
+
+def _check_words(worksheet: Worksheet) -> None:
+    """Lo que la IA escribe a mano y el esquema no puede revisar."""
+    names = {_fold(icon.nombre) for icon in ICONS.values()}
+    for exercise in worksheet.ejercicios:
+        if exercise.tipo == "relacionar":
+            for pair in exercise.pares:
+                own, word = _fold(ICONS[pair.dibujo].nombre), _fold(pair.palabra)
+                right = pair.palabra.strip().lower() == ICONS[pair.dibujo].nombre
+                # Otra palabra (en inglés, en maya) sí puede ir; una casi igual es un error.
+                close = SequenceMatcher(None, own, word).ratio() > 0.6
+                if not right and (word in names or close):
+                    raise SheetError(
+                        f"«{pair.palabra}» no es el nombre del dibujo «{pair.dibujo}»."
+                    )
+            if {"puerta", "salida"} <= {pair.dibujo for pair in exercise.pares}:
+                raise SheetError("«puerta» y «salida» se confunden: deja sólo una.")
+        elif exercise.tipo == "problema":
+            unit = _fold(exercise.unidad).strip()
+            if any(ch.isdigit() for ch in unit) or unit in _fold(exercise.respuesta):
+                raise SheetError(
+                    "«respuesta» es sólo la cantidad y «unidad», sólo la unidad."
+                )
 
 
 def build_sheet(raw: Any, grade: int) -> ProductSheet:
@@ -288,6 +332,7 @@ def build_sheet(raw: Any, grade: int) -> ProductSheet:
             )
         ) from None
     _check_grade(worksheet, grade)
+    _check_words(worksheet)
     try:
         pdf = render_worksheet(worksheet, title=title)
         answers = render_answer_sheet(worksheet, title=title)
@@ -321,9 +366,15 @@ def join_sheets(sheets: Sequence[ProductSheet], topic: str) -> tuple[ProductShee
 
 
 def asks_several_sheets(messages: Sequence[dict[str, str]]) -> bool:
-    """«Hazme dos hojas»: si las pidió por separado, no se unen."""
-    said = [m["content"] for m in messages if m["role"] == "user"]
-    return bool(said) and re.search(r"\bhojas\b", said[-1].lower()) is not None
+    """«Una hoja de sumas y otra de restas»: si las pidió por separado, no se unen.
+
+    Mira los mismos mensajes que `wants_worksheet`, para que una corrección las respete.
+    """
+    said = [m["content"] for m in messages if m["role"] == "user"][-3:]
+    return any(
+        _SEVERAL_RE.search(_fold(text)) or len(_SHEET_RE.findall(_fold(text))) > 1
+        for text in said
+    )
 
 
 _LAYOUT = {

@@ -623,6 +623,19 @@ def test_catalog_is_complete_and_stays_in_its_box():
         trace_path(path, icon.trazo)
         numbers = [n for call in path.calls for n in call[1:]]
         assert numbers and all(-2 <= n <= 102 for n in numbers), name
+        # Un dibujo reducido a un punto cabe en su caja, pero no se ve.
+        spans = [
+            max(axis) - min(axis)
+            for axis in zip(
+                *[
+                    call[i : i + 2]
+                    for call in path.calls
+                    for i in range(1, len(call) - 1, 2)
+                ],
+                strict=True,
+            )
+        ]
+        assert max(spans) >= 60 and min(spans) >= 25, (name, spans)
         assert icon.genero in "fm"
 
 
