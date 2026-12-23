@@ -73,6 +73,7 @@
 .dc-bar-inline .dc-search { flex: 1; width: auto; min-width: 150px; }
 
 .dc-scope .dc-btn {
+  text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none;
   height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--mat-bar); box-shadow: var(--sh-glass);
   font: 500 13.5px var(--sans); color: var(--ink); white-space: nowrap;

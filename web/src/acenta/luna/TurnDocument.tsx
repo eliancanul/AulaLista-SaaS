@@ -8,11 +8,11 @@ export function TurnDocumentCard({ api, document }: { api: AcentaApi; document: 
   const title = document.filename.replace(/\.pdf$/i, "");
   const url = documentFileUrl(api, document.id);
   return (
-    <section className={`luna-doc${document.revoked ? " is-revoked" : ""}`} aria-label={`Documento: ${title}`}>
-      <span className="luna-doc-icon" aria-hidden="true">
+    <section className={`turn-doc${document.revoked ? " is-revoked" : ""}`} aria-label={`Documento: ${title}`}>
+      <span className="turn-doc-icon" aria-hidden="true">
         <UiIcon name="document" size={20} />
       </span>
-      <div className="luna-doc-copy">
+      <div className="turn-doc-copy">
         <strong>{title}</strong>
         <span>
           {document.revoked
@@ -21,7 +21,7 @@ export function TurnDocumentCard({ api, document }: { api: AcentaApi; document: 
         </span>
       </div>
       {!document.revoked && (
-        <div className="luna-doc-actions">
+        <div className="turn-doc-actions">
           <a className="luna-export-btn" href={url} target="_blank" rel="noopener noreferrer">
             Abrir
           </a>
