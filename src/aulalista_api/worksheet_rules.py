@@ -1,0 +1,326 @@
+"""Cómo llena Luna las hojas de trabajo con dibujos (spec 0026, «Luna llena las hojas»).
+
+Cuándo se ofrecen, qué se le dice a la IA, el esquema estricto que puede devolver y la
+validación por grado. La verdad sobre los datos es `Worksheet`; el dibujo, `pdf_worksheet`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import lru_cache
+from io import BytesIO
+from typing import Any
+
+from pydantic import ValidationError
+from pypdf import PdfWriter
+
+from aulalista_api.pdf_worksheet import (
+    WorksheetError,
+    render_answer_sheet,
+    render_worksheet,
+)
+from aulalista_api.planning_rules import primary_grade, wants_planning
+from aulalista_api.worksheet import Worksheet
+from aulalista_api.worksheet_icons import ICONS
+
+MAX_SHEETS = 3
+MAX_TITLE_CHARS = 80
+MAX_EARLY_WORDS = 10
+# Fracciones (y las jarras, que son cuartos de litro) empiezan en 3.º.
+_FRACTION_TYPES = ("leer_fraccion", "colorear_fraccion", "recta_fraccion", "jarras")
+
+# Marca del texto de origen de un PDF de hojas; sólo cuenta en documentos hechos por Luna.
+SOURCE_MARK = "[hojas-v1]\n"
+HISTORY_MARK = "[Hojas entregadas]"
+
+_WANTS_RE = re.compile(
+    r"\b(ejercicios?|ejercitar|anexos?"
+    r"|(hojas?|fichas?) (de (trabajo|ejercicios?|actividades|practica|tareas?)|para)"
+    r"|(haz|hazme|dame|arma|armame|prepara|preparame|quiero|necesito|crea|disena|genera)"
+    r" (una?s? |otra |la |las |\d |dos |tres )?(hojas?|fichas?)"
+    r"(?! de (asistencia|calculo|vida|registro|calificaciones|firmas)))\b"
+)
+
+
+def _fold(text: str) -> str:
+    folded = unicodedata.normalize("NFKD", text.lower())
+    return "".join(ch for ch in folded if not unicodedata.combining(ch))
+
+
+def wants_worksheet(messages: Sequence[dict[str, str]]) -> bool:
+    """Pide ejercicios o una hoja, o está corrigiendo una que se entregó hace poco."""
+    asked = [m["content"] for m in messages if m["role"] == "user"][-3:]
+    given = [m["content"] for m in messages if m["role"] == "assistant"][-2:]
+    return any(_WANTS_RE.search(_fold(text)) for text in asked) or any(
+        HISTORY_MARK in text for text in given
+    )
+
+
+def worksheet_grade(
+    grade_label: str, school: str, messages: Sequence[dict[str, str]]
+) -> int | None:
+    """Grado para el que se ofrecen hojas en este turno; None si no se ofrecen."""
+    if not (wants_worksheet(messages) or wants_planning(messages)):
+        return None
+    return primary_grade(grade_label, school)
+
+
+# --- Esquema estricto
+
+
+def _strict(node: Any) -> Any:
+    """Pasa el esquema de Pydantic a lo que admite el modo estricto de OpenAI."""
+    if isinstance(node, list):
+        return [_strict(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        if key in ("title", "default", "discriminator"):
+            continue
+        if key == "properties":
+            out[key] = {name: _property(name, prop) for name, prop in value.items()}
+        elif key == "const":
+            out["enum"] = [value]
+        else:
+            out["anyOf" if key == "oneOf" else key] = _strict(value)
+    if "properties" in out:
+        out["additionalProperties"] = False
+        out["required"] = list(out["properties"])
+    return out
+
+
+def _property(name: str, schema: dict[str, Any]) -> dict[str, Any]:
+    """Los dibujos salen de la lista cerrada, declarada una sola vez."""
+    drawing = {"$ref": "#/$defs/dibujo"}
+    if name == "dibujo":
+        return drawing
+    out = _strict(schema)
+    if name == "dibujos":
+        out["items"] = drawing
+    return out
+
+
+@lru_cache(maxsize=6)
+def _schema_text(grade: int) -> str:
+    raw = Worksheet.model_json_schema()
+    definitions = raw.pop("$defs")
+    exercises = raw["properties"]["ejercicios"]
+    options = exercises["items"]["oneOf"]
+    if grade < 3:
+        mapping = exercises["items"]["discriminator"]["mapping"]
+        banned = {mapping[kind] for kind in _FRACTION_TYPES}
+        options = [option for option in options if option["$ref"] not in banned]
+        exercises["items"]["oneOf"] = options
+    sheet = _strict(raw)
+    sheet["properties"] = {
+        "titulo": {"type": "string", "maxLength": MAX_TITLE_CHARS},
+        **sheet["properties"],
+    }
+    sheet["required"] = list(sheet["properties"])
+    defs = _reachable(sheet, definitions)
+    defs["dibujo"] = {"type": "string", "enum": sorted(ICONS)}
+    return json.dumps(
+        {
+            "hojas": {"type": "array", "items": sheet, "maxItems": MAX_SHEETS},
+            "$defs": defs,
+        }
+    )
+
+
+def _reachable(root: Any, definitions: dict[str, Any]) -> dict[str, Any]:
+    """Sólo las definiciones que se usan, ya en forma estricta."""
+    found: dict[str, Any] = {}
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, list):
+            pending.extend(node)
+        elif isinstance(node, dict):
+            ref = node.get("$ref", "").removeprefix("#/$defs/")
+            if ref and ref != "dibujo" and ref not in found:
+                found[ref] = _strict(definitions[ref])
+                pending.append(found[ref])
+            pending.extend(node.values())
+    return found
+
+
+def sheets_schema(grade: int) -> tuple[dict[str, Any], dict[str, Any]]:
+    """El campo «hojas» y los `$defs`, que van en la raíz del esquema de la respuesta."""
+    schema = json.loads(_schema_text(grade))
+    return schema["hojas"], schema["$defs"]
+
+
+# --- Instrucciones
+
+_TYPES = {
+    "contar": "contar: 2 a 5 filas de un dibujo y cuántos (1 a 10); escribe cuántos hay.",
+    "comparar": "comparar: dos dibujos distintos con cantidades distintas; encierra dónde hay más.",
+    "completar_a": "completar_a: hay menos que la meta (hasta 10); dibuja los que faltan.",
+    "silabas": (
+        "silabas: 3 a 6 dibujos distintos; las sílabas, juntas, forman exactamente el "
+        "nombre del dibujo, con sus acentos; «falta» es la posición (desde 0) de la que se "
+        "completa."
+    ),
+    "relacionar": "relacionar: 3 a 5 pares dibujo y palabra, sin repetir; une con una línea.",
+    "escribir": "escribir: consigna, hasta 3 dibujos, 1 a 4 renglones; «recuadro» para dibujar.",
+    "votos": (
+        "votos: 3 o 4 dibujos distintos con 1 a 8 votos y una sola ganadora; el sistema "
+        "pone las preguntas."
+    ),
+    "leer_fraccion": "leer_fraccion: figuras de 2, 4 u 8 partes con algunas rayadas.",
+    "colorear_fraccion": "colorear_fraccion: fracciones de medios, cuartos u octavos.",
+    "recta_fraccion": "recta_fraccion: 2 a 4 fracciones distintas entre 0 y 1.",
+    "jarras": "jarras: 2 o 3 jarras de 2 litros, con sus cuartos de litro (1 a 8).",
+    "problema": (
+        "problema: el texto, la respuesta (sólo la cantidad) y su unidad; es la única "
+        "respuesta que das tú, revísala."
+    ),
+}
+
+
+def worksheet_instructions(grade: int) -> str:
+    """Reglas que se suman a las de Luna cuando se ofrecen hojas."""
+    kinds = [
+        line
+        for kind, line in _TYPES.items()
+        if grade >= 3 or kind not in _FRACTION_TYPES
+    ]
+    early = (
+        f" En {grade}.º: letra grande, consignas, reglas y problemas de "
+        f"{MAX_EARLY_WORDS} palabras o menos, y un dibujo en cada reactivo."
+        if grade < 3
+        else ""
+    )
+    drawings = ", ".join(f"{key} ({ICONS[key].nombre})" for key in sorted(ICONS))
+    return "\n".join(
+        [
+            "HOJAS DE TRABAJO CON DIBUJOS",
+            "Además del material puedes llenar «documento.hojas»: el sistema las dibuja, "
+            "calcula las respuestas y hace la hoja de respuestas aparte. Nunca escribas las "
+            "respuestas ni la hoja en «contenido» o «mensaje».",
+            f"De 0 a {MAX_SHEETS} hojas, cada una con un título corto y distinto y de 1 a 4 "
+            "ejercicios, de fácil a difícil; debe caber en una página carta, así que mejor "
+            "pocos ejercicios. Una sola regla de lectura por hoja («regla», o null); las "
+            "hojas con votos o jarras ya traen la suya, pon null y no las juntes. Preguntas "
+            f"cortas.{early}",
+            f"Las hojas van ligadas a lo que se pide o se planea, en {grade}.º. Usa un tipo "
+            "sólo si de verdad enseña el tema; si ninguno sirve, «hojas» va vacío y el "
+            "ejercicio va en «contenido». Si sólo pidió la hoja, «contenido» va vacío y "
+            "«titulo» es el tema. En una planeación, las sesiones citan cada hoja por su "
+            "título. Si corrige («hazla más fácil»), devuelve las hojas completas nuevas a "
+            "partir de los datos de [Hojas entregadas]. Nunca pongas nombres ni datos de "
+            "alumnos.",
+            "Tipos:",
+            *(f"- {line}" for line in kinds),
+            f"Dibujos (no hay otros): {drawings}.",
+        ]
+    )
+
+
+# --- Validación y dibujo
+
+
+class SheetError(Exception):
+    """Motivo, en palabras, por el que una hoja no se puede entregar."""
+
+
+@dataclass(frozen=True)
+class ProductSheet:
+    title: str
+    worksheet: Worksheet
+    pdf: bytes
+    answers_pdf: bytes
+
+
+def _words(text: str) -> int:
+    return sum(any(ch.isalnum() for ch in word) for word in text.split())
+
+
+def _check_grade(worksheet: Worksheet, grade: int) -> None:
+    if grade >= 3:
+        return
+    for exercise in worksheet.ejercicios:
+        if exercise.tipo in _FRACTION_TYPES:
+            raise SheetError("Las fracciones empiezan en 3.º.")
+    written = [worksheet.regla or ""]
+    written += [getattr(e, "consigna", "") for e in worksheet.ejercicios]
+    written += [getattr(e, "texto", "") for e in worksheet.ejercicios]
+    for text in written:
+        if _words(text) > MAX_EARLY_WORDS:
+            raise SheetError(
+                f"En {grade}.º las consignas tienen {MAX_EARLY_WORDS} palabras o menos: «{text}»."
+            )
+
+
+def build_sheet(raw: Any, grade: int) -> ProductSheet:
+    """Valida una hoja de la IA y la dibuja; si algo no cuadra o no cabe, `SheetError`."""
+    if not isinstance(raw, dict):
+        raise SheetError("La hoja no tiene la forma pedida.")
+    data = dict(raw)
+    title = " ".join(str(data.pop("titulo", "")).split())
+    if not title or len(title) > MAX_TITLE_CHARS or not title.isprintable():
+        raise SheetError("El título está vacío o es demasiado largo.")
+    try:
+        worksheet = Worksheet.model_validate(data)
+    except ValidationError as error:
+        raise SheetError(
+            "; ".join(
+                f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}"
+                for e in error.errors()[:3]
+            )
+        ) from None
+    _check_grade(worksheet, grade)
+    try:
+        pdf = render_worksheet(worksheet, title=title)
+        answers = render_answer_sheet(worksheet, title=title)
+    except WorksheetError as error:
+        raise SheetError(_LAYOUT.get(error.code, error.code)) from None
+    return ProductSheet(title, worksheet, pdf, answers)
+
+
+_LAYOUT = {
+    "worksheet_exceeds_one_page": "No cabe en una página: pon menos ejercicios o filas.",
+    "worksheet_text_too_long": "Un texto es demasiado largo para su renglón: acórtalo.",
+    "worksheet_answers_exceed_one_page": "Las respuestas no caben en una página.",
+}
+
+
+def merge_pdfs(pages: Sequence[bytes]) -> bytes:
+    writer = PdfWriter()
+    for page in pages:
+        writer.append(BytesIO(page))
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+# --- Texto de origen
+
+
+def sheets_source(sheets: Sequence[ProductSheet]) -> str:
+    """Los datos de las hojas, para que la IA las pueda corregir."""
+    data = [
+        {"titulo": s.title, **s.worksheet.model_dump(mode="json", exclude_none=True)}
+        for s in sheets
+    ]
+    return SOURCE_MARK + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def sheets_outline(source: str) -> str:
+    """Lo que ve la docente en Documentos en lugar de los datos."""
+    try:
+        sheets = json.loads(source.removeprefix(SOURCE_MARK))
+        lines = []
+        for sheet in sheets:
+            count = len(sheet["ejercicios"])
+            lines.append(
+                f"{sheet['titulo']}: {count} {'ejercicio' if count == 1 else 'ejercicios'}."
+            )
+    except (ValueError, KeyError, TypeError):
+        return ""
+    return "Hojas de trabajo con dibujos. Ábrelas como PDF.\n" + "\n".join(lines)

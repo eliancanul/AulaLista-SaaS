@@ -780,7 +780,7 @@ def _teacher_chat(client, sender, email, subjects):
     group = _group(client, base, headers, subjects)["id"]
     url = f"{base}/agent-chat/channels/orchestrator:{group}"
 
-    def ask(text):
+    def ask(text, operation=None):
         channel = client.get(url).json()["channel"]
         return client.post(
             f"{url}/turns",
@@ -790,7 +790,7 @@ def _teacher_chat(client, sender, email, subjects):
                 "agent_kind": "orchestrator",
                 "group_id": group,
             },
-            headers={**headers, "Idempotency-Key": str(uuid4())},
+            headers={**headers, "Idempotency-Key": operation or str(uuid4())},
         )
 
     ask.headers = headers
