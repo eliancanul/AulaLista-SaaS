@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
@@ -27,17 +28,23 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from aulalista_api.annexes import Annex
 from aulalista_api.database import Base
+from aulalista_api.documents import (
+    TeacherDocument,
+    add_generated_pdf,
+)
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.openai_agent_chat import (
     AgentChatProvider,
     AgentChatProviderError,
     AgentPromptContext,
+    ProductDocument,
     SubjectDigest,
     build_compact_digest,
     classify_message_subject,
     detect_delegated_subject,
     load_agent_chat_provider_from_env,
 )
+from aulalista_api.pdf_markdown import render_markdown_pdf
 from aulalista_api.school_groups import (
     ClassGroup,
     GroupSubject,
@@ -51,6 +58,7 @@ from aulalista_api.school_groups import (
 CHANNEL_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._-]{1,179}$")
 MAX_ACTIVE_TURNS_IN_PROMPT = 18
 MAX_TURNS_RETURNED = 60
+MAX_DOCUMENTS_IN_PROMPT = 2
 
 
 class AgentChatChannel(Base):
@@ -191,6 +199,13 @@ def parse_channel_key(
     raise MaterialError(422, "invalid_channel_key")
 
 
+def _with_title(document: ProductDocument) -> str:
+    """El PDF toma su encabezado del primer título; si falta, se usa el del modelo."""
+    if document.markdown.lstrip().startswith("#"):
+        return document.markdown
+    return f"# {document.title}\n\n{document.markdown}"
+
+
 def _check_request_target(
     request, agent_kind: str, group_id: UUID, subject_id: UUID | None
 ) -> None:
@@ -239,8 +254,79 @@ def _channel_summary(channel: AgentChatChannel) -> dict:
     }
 
 
-def _turn_payload(turn: AgentChatTurn) -> dict:
+def _document_ids(turn: AgentChatTurn) -> tuple[UUID, ...]:
+    """Ids posibles del documento de un turno; se derivan de su operación, sin tabla extra.
+
+    Un turno enrutado comparte documento con su copia en el canal de la materia.
+    """
+    ids = [uuid5(turn.operation_id, "documento")]
+    if turn.delegated_subject_id:
+        ids.append(
+            uuid5(
+                _mirror_operation(turn.operation_id, turn.delegated_subject_id),
+                "documento",
+            )
+        )
+    return tuple(ids)
+
+
+def _mirror_operation(operation_id: UUID, subject_id: str) -> UUID:
+    return uuid5(operation_id, f"mirror:{subject_id}")
+
+
+def _turn_documents(
+    session: Session, scope_id: UUID, turns: Sequence[AgentChatTurn]
+) -> dict[UUID, TeacherDocument]:
+    """Documento de cada turno, por id de turno."""
+    by_document = {
+        document_id: turn.id for turn in turns for document_id in _document_ids(turn)
+    }
+    if not by_document:
+        return {}
+    rows = session.scalars(
+        select(TeacherDocument).where(
+            TeacherDocument.scope_id == scope_id,
+            TeacherDocument.id.in_(by_document),
+        )
+    )
+    return {by_document[row.id]: row for row in rows}
+
+
+def _history_messages(
+    session: Session, scope_id: UUID, turns: Sequence[AgentChatTurn]
+) -> list[dict[str, str]]:
+    """Turnos previos para el modelo; los últimos materiales van completos para corregirlos.
+
+    El contenido sale de Documentos: si el docente lo eliminó, tampoco llega al modelo.
+    """
+    documents = _turn_documents(session, scope_id, turns)
+    with_text = [
+        t.id for t in turns if t.id in documents and documents[t.id].extracted_text
+    ][-MAX_DOCUMENTS_IN_PROMPT:]
+    messages: list[dict[str, str]] = []
+    for turn in turns:
+        if not turn.assistant_text:
+            continue
+        content = turn.assistant_text
+        if turn.id in with_text:
+            content += f"\n\n[Documento entregado]\n{documents[turn.id].extracted_text}"
+        messages.append({"role": "user", "content": turn.user_text})
+        messages.append({"role": "assistant", "content": content})
+    return messages
+
+
+def _turn_payload(turn: AgentChatTurn, document: TeacherDocument | None = None) -> dict:
     return {
+        "document": (
+            {
+                "id": str(document.id),
+                "filename": document.filename,
+                "page_count": document.page_count,
+                "revoked": document.status == "revoked",
+            }
+            if document is not None
+            else None
+        ),
         "operation_id": str(turn.operation_id),
         "number": turn.number,
         "context_revision": turn.context_revision,
@@ -448,9 +534,10 @@ class AgentChatService:
                 .order_by(AgentChatTurn.number.asc())
                 .limit(MAX_TURNS_RETURNED)
             ).all()
+            documents = _turn_documents(session, scope_id, turns)
             return {
                 "channel": _channel_summary(channel),
-                "turns": [_turn_payload(t) for t in turns],
+                "turns": [_turn_payload(t, documents.get(t.id)) for t in turns],
                 "subject_digests": subject_digests_data,
                 "orchestrator_brief": orchestrator_brief,
             }
@@ -580,7 +667,10 @@ class AgentChatService:
                 channel = session.get(AgentChatChannel, existing.channel_id)
                 return {
                     "channel": _channel_summary(channel),
-                    "turn": _turn_payload(existing),
+                    "turn": _turn_payload(
+                        existing,
+                        _turn_documents(session, scope_id, [existing]).get(existing.id),
+                    ),
                 }
 
             if not provider.is_configured:
@@ -642,17 +732,9 @@ class AgentChatService:
                             .limit(MAX_ACTIVE_TURNS_IN_PROMPT)
                         ).all()
                         prior_turns.reverse()
-                        for prior in prior_turns:
-                            if prior.assistant_text:
-                                messages.append(
-                                    {"role": "user", "content": prior.user_text}
-                                )
-                                messages.append(
-                                    {
-                                        "role": "assistant",
-                                        "content": prior.assistant_text,
-                                    }
-                                )
+                        messages.extend(
+                            _history_messages(session, scope_id, prior_turns)
+                        )
                     messages.append({"role": "user", "content": request.text})
 
                     curricular_summary = resolve_curricular_context_text(
@@ -693,17 +775,22 @@ class AgentChatService:
                         .limit(MAX_ACTIVE_TURNS_IN_PROMPT)
                     ).all()
                     prior_turns.reverse()
-                    for prior in prior_turns:
-                        if prior.assistant_text:
-                            messages.append(
-                                {"role": "user", "content": prior.user_text}
-                            )
-                            messages.append(
-                                {
-                                    "role": "assistant",
-                                    "content": prior.assistant_text,
-                                }
-                            )
+                    # «Agrégale una rúbrica» no nombra materia: el último material
+                    # entregado acompaña al turno aunque fuera de una asignatura.
+                    last_turn = session.scalar(
+                        select(AgentChatTurn).where(
+                            AgentChatTurn.channel_id == channel.id,
+                            AgentChatTurn.number > channel.through_turn,
+                            AgentChatTurn.number == channel.version,
+                            AgentChatTurn.state == "succeeded",
+                            AgentChatTurn.delegated_subject_id.is_not(None),
+                        )
+                    )
+                    if last_turn is not None and _turn_documents(
+                        session, scope_id, [last_turn]
+                    ):
+                        prior_turns.append(last_turn)
+                    messages.extend(_history_messages(session, scope_id, prior_turns))
                     messages.append({"role": "user", "content": request.text})
 
                     curricular_summary = resolve_curricular_context_text(
@@ -736,12 +823,7 @@ class AgentChatService:
                     .limit(MAX_ACTIVE_TURNS_IN_PROMPT)
                 ).all()
                 prior_turns.reverse()
-                for prior in prior_turns:
-                    if prior.assistant_text:
-                        messages.append({"role": "user", "content": prior.user_text})
-                        messages.append(
-                            {"role": "assistant", "content": prior.assistant_text}
-                        )
+                messages.extend(_history_messages(session, scope_id, prior_turns))
                 messages.append({"role": "user", "content": request.text})
 
                 curricular_summary = resolve_curricular_context_text(
@@ -804,6 +886,26 @@ class AgentChatService:
             raise MaterialError(502, "chat_transport_error") from None
 
         finished = datetime.now(UTC)
+        pdf_bytes: bytes | None = None
+        if reply.document is not None:
+            # Fuera de la transacción: componer el PDF tarda y no necesita la base.
+            try:
+                pdf_bytes = render_markdown_pdf(
+                    _with_title(reply.document),
+                    context_line=" · ".join(
+                        part
+                        for part in (
+                            prompt_context.school_name,
+                            prompt_context.grade,
+                            prompt_context.subject_name,
+                        )
+                        if part
+                    ),
+                    created_at=finished,
+                )
+            except Exception:
+                self._mark_failed(turn_id, "document_render_error")
+                raise MaterialError(502, "document_render_error") from None
         topic, digest = build_compact_digest(request.text, reply.text)
         delegated_subject_id = (
             routed_subject[0]
@@ -847,7 +949,7 @@ class AgentChatService:
                 sub_channel.summary_topic = topic
                 sub_channel.digest = digest
                 sub_channel.updated_at = finished
-                mirror_op_id = uuid5(operation_id, f"mirror:{routed_sub_id}")
+                mirror_op_id = _mirror_operation(operation_id, routed_sub_id)
                 mirror_exists = session.scalar(
                     select(AgentChatTurn.id).where(
                         AgentChatTurn.scope_id == scope_id,
@@ -880,10 +982,28 @@ class AgentChatService:
                 channel.summary_topic = topic
                 channel.digest = digest
                 channel.updated_at = finished
+            document = None
+            if reply.document is not None and pdf_bytes is not None:
+                # Mismo commit que el turno: no hay respuesta sin su PDF ni PDF huérfano.
+                document = add_generated_pdf(
+                    session,
+                    document_id=uuid5(
+                        _mirror_operation(operation_id, routed_subject[0])
+                        if routed_subject is not None
+                        else operation_id,
+                        "documento",
+                    ),
+                    scope_id=scope_id,
+                    actor_id=principal_id,
+                    title=reply.document.title,
+                    markdown=reply.document.markdown,
+                    pdf=pdf_bytes,
+                    now=finished,
+                )
             session.flush()
             return {
                 "channel": _channel_summary(channel),
-                "turn": _turn_payload(turn),
+                "turn": _turn_payload(turn, document),
             }
 
     def _mark_failed(self, turn_id: UUID, error_code: str) -> None:

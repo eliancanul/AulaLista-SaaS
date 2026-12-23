@@ -6,13 +6,16 @@ import base64
 import binascii
 import json
 import os
+import re
 from datetime import UTC, datetime
+from io import BytesIO
 from typing import Any, Literal, Protocol
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
+from pypdf import PdfReader
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -275,6 +278,50 @@ def document_payload(
     return out
 
 
+def add_generated_pdf(
+    session: Session,
+    *,
+    document_id: UUID,
+    scope_id: UUID,
+    actor_id: UUID,
+    title: str,
+    markdown: str,
+    pdf: bytes,
+    now: datetime,
+) -> TeacherDocument:
+    """Guarda un PDF hecho por Luna dentro de la transacción de quien llama.
+
+    `extracted_text` conserva el Markdown de origen, no una lectura del PDF.
+    """
+    plain_title = re.sub(r"[^A-Za-z0-9áéíóúÁÉÍÓÚñÑüÜ-]+", " ", title).strip()[:100]
+    validated = sniff_and_validate_document(
+        filename=f"{plain_title or 'Material de Luna'}.pdf", raw=pdf
+    )
+    row = TeacherDocument(
+        id=document_id,
+        scope_id=scope_id,
+        actor_id=actor_id,
+        filename=validated.filename,
+        detected_mime=validated.detected_mime,
+        size_bytes=validated.size_bytes,
+        sha256=validated.sha256,
+        status="ready",
+        extracted_text=markdown,
+        page_count=len(PdfReader(BytesIO(pdf)).pages),
+        ocr_engine="luna",
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(row)
+    session.flush()
+    session.add(
+        DocumentBlob(
+            document_id=document_id, scope_id=scope_id, content=pdf, created_at=now
+        )
+    )
+    return row
+
+
 def reconcile_revoked_documents(session: Session) -> int:
     """Enforce revocation tombstones after any backup restore so purged docs never revive."""
     tombstones = session.scalars(select(DocumentRevocationTombstone)).all()
@@ -398,6 +445,23 @@ class DocumentService:
             if row.status == "revoked":
                 raise MaterialError(410, "document_revoked")
             return document_payload(row, include_text=True)
+
+    def read_file(
+        self, actor: UUID, scope_id: UUID, doc_id: UUID
+    ) -> tuple[str, str, bytes]:
+        """Nombre, tipo y bytes del original; mismos 404/410 que `read`."""
+        doc = self.read(actor, scope_id, doc_id)
+        with Session(self.engine) as session:
+            authorize(session, actor, scope_id)
+            content = session.scalar(
+                select(DocumentBlob.content).where(
+                    DocumentBlob.document_id == doc_id,
+                    DocumentBlob.scope_id == scope_id,
+                )
+            )
+        if content is None:
+            raise MaterialError(410, "document_revoked")
+        return doc["filename"], doc["detected_mime"], content
 
     def revoke_and_purge(
         self, actor: UUID, scope_id: UUID, doc_id: UUID
