@@ -455,8 +455,11 @@ function exceptions(text: string, state: GroupState, instrument: Instrument): Gi
 
   const start = after + from.index + from[0].length;
   const reason = /,?\s+(?:que|porque|pues)\s|;|\.(?=\s|$)/.exec(text.slice(start));
+  // «…, Luna» le habla a la asistente sólo si nadie del grupo se llama así.
+  const lunaIsStudent = state.students.some((s) => studentTokens(s).givenParts.includes("luna"));
+  const courtesy = "[\\s,.¡]+(?:(?:muchas\\s+)?gracias|por favor|porfa(?:vor)?)(?:[\\s,]+luna)?";
   const tail = (reason ? text.slice(start, start + reason.index) : text.slice(start)).replace(
-    /(?:[\s,.]+(?:(?:muchas\s+)?gracias|por favor)(?:[\s,]+luna)?|\s*,\s*luna)+[\s.!]*$/i,
+    new RegExp(`(?:${courtesy}${lunaIsStudent ? "" : "|\\s*,\\s*luna"})+[^\\p{L}\\p{N}]*$`, "iu"),
     "",
   );
   if (reason) {
@@ -467,7 +470,15 @@ function exceptions(text: string, state: GroupState, instrument: Instrument): Gi
   }
 
   const named = maskStudents(tail, state.students);
-  const found: GivenMention[] = Object.values(named.marks).map((m) => ({ ...m, start: -1, end: -1 }));
+  // «menos el equipo 2»: habla de un equipo, no de la alumna 2.
+  if (/\bequipos?\s+(de\s+)?(\[|#|\d)/i.test(named.text)) return null;
+  const found: GivenMention[] = Object.values(named.marks).map((m) => {
+    // Esta tarjeta no deja cambiar de alumna: «Luna» es quien se llama así antes que quien se apellida así.
+    const byGivenName = m.candidates.filter((id) =>
+      studentTokens(state.students.find((s) => s.id === id)!).givenParts.includes(normalizeText(m.raw)),
+    );
+    return { raw: m.raw, start: -1, end: -1, candidates: byGivenName.length ? byGivenName : m.candidates };
+  });
   const rest = normalizeText(named.text.replace(/\[A\d+\]/g, " "))
     .replace(new RegExp(`${NUMBER_MARK}(?=\\s*\\d)`, "g"), " ")
     .replace(/\b\d{1,2}\b/g, (n) => {

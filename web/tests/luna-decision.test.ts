@@ -181,7 +181,7 @@ describe("ejecutar la decisión", () => {
   it.each([
     "todo en sí menos #5", "todo en sí, menos el 5", "todo en sí excepto Regina, que no terminó",
     "todo en sí a excepción de Regina", "todo en sí con excepción del 5", "todo en sí menos el n.º 5",
-    "todo en sí menos Regina, gracias", "todo en sí menos Regina, por favor", "todo en sí menos #5 por favor, Luna",
+    "todo en sí menos Regina, gracias", "todo en sí menos Regina, ¡gracias! 🙏", "todo en sí menos Regina, por favor", "todo en sí menos #5 por favor, Luna",
     "todo en sí menos Regina y Mateo, muchas gracias Luna", "todo en sí menos Regina en el huerto",
   ])(
     "«%s» deja al número 5 en No",
@@ -214,6 +214,8 @@ describe("ejecutar la decisión", () => {
     "Huerto: todo en sí menos Regina y Kevin",
     "Huerto: todo en sí menos Regina y Kevin, gracias",
     "Huerto: a Luna todo en sí",
+    "Huerto: todo en sí menos el equipo 2",
+    "Huerto: todo en sí menos el equipo de Regina",
     "Ponle a Kevin todo en sí en el huerto",
     "Huerto: todo en sí para las niñas",
     "Huerto: el equipo rojo todo en sí",
@@ -341,6 +343,29 @@ describe("ejecutar la decisión", () => {
       expect(run(text, decision)!.turn.payload.kind).toBe("limits");
       expect(repo.snapshot().grades).toEqual(before);
       expect(run("Cuento de Regina: todo en sí", decision)!.turn.payload).toMatchObject({ defaultedYes: true });
+    },
+  );
+
+  it.each(["menos Regina, Mateo, Luna", "menos Mateo, Luna.", "menos Mateo, Luna, gracias", "menos Mateo y Luna, porfa 🙏", "menos Mateo, Luna, gracias Luna"])(
+    "una alumna Luna también queda en «No»: %s",
+    (order) => {
+      const state = buildGroupState();
+      const luna = state.students.find((s) => s.name.startsWith("Torres"))!;
+      luna.name = "Torres Gómez, Luna";
+      const repo = new MemoryGroupRepository(state);
+      const text = `Huerto: todo en sí ${order}`;
+      const { turn } = runDecision(
+        { kind: "calificar", tipo: "cotejo", producto: "huerto" },
+        text,
+        maskStudents(text, repo.snapshot().students),
+        repo,
+        DEFAULT_PRINTER_PREFS,
+      )!;
+      const { instrumentId, activeContentId } = turn.payload as { instrumentId: string; activeContentId: string };
+      const grade = repo
+        .snapshot()
+        .grades.find((g) => g.instrumentId === instrumentId && g.studentId === luna.id && g.contentId === activeContentId);
+      expect(grade!.score).toBe(0);
     },
   );
 
