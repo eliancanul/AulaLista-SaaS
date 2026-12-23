@@ -10,7 +10,7 @@ import json
 import os
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Protocol
 
@@ -32,6 +32,8 @@ MAX_DOCUMENT_CHARS = MAX_MARKDOWN_CHARS - 200
 class AgentChatProviderError(Exception):
     def __init__(self, code: str, status: int = 502):
         super().__init__(code)
+        # Consumo de una respuesta que el modelo cobró pero no se puede entregar.
+        self.reply: AgentChatReply | None = None
         self.code = code
         self.status = status
 
@@ -751,9 +753,8 @@ class OpenAIAgentChatProvider:
             body = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeError):
             raise AgentChatProviderError("chat_invalid_json", status=502) from None
-        if not isinstance(body, dict) or body.get("status") != "completed":
+        if not isinstance(body, dict):
             raise AgentChatProviderError("chat_incomplete", status=502)
-        text, document = _parse_reply(_extract_response_text(body))
         usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
         raw_in = usage.get("input_tokens")
         raw_out = usage.get("output_tokens")
@@ -765,14 +766,21 @@ class OpenAIAgentChatProvider:
             if isinstance(returned_model, str) and returned_model.strip()
             else self._model
         )
-        return AgentChatReply(
-            text=text,
+        reply = AgentChatReply(
+            text="",
             model=model_label,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             estimated_cost_usd=_estimate_cost(input_tokens, output_tokens),
-            document=document,
         )
+        try:
+            if body.get("status") != "completed":
+                raise AgentChatProviderError("chat_incomplete", status=502)
+            text, document = _parse_reply(_extract_response_text(body))
+        except AgentChatProviderError as error:
+            error.reply = reply
+            raise
+        return replace(reply, text=text, document=document)
 
 
 class UnconfiguredAgentChatProvider:

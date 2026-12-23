@@ -310,7 +310,8 @@ def _with_group_materials(
 
     «Agrégale una rúbrica» no nombra materia y «más fácil la de fracciones» puede
     referirse a una versión corregida ahí: el material debe acompañar al turno en ambos
-    casos. Con `subject_id` se omiten los de otras materias.
+    casos. Con `subject_id` van el último de esa materia y el último sin materia
+    identificada (puede ser su corrección); los de otras materias se omiten.
     """
     recent = session.scalars(
         select(AgentChatTurn)
@@ -322,12 +323,19 @@ def _with_group_materials(
         .order_by(AgentChatTurn.number.desc())
         .limit(MAX_TURNS_RETURNED)
     ).all()
-    if subject_id is not None:
-        recent = [t for t in recent if t.delegated_subject_id in (None, subject_id)]
     documents = _turn_documents(session, channel.scope_id, recent)
     materials = [
         t for t in recent if t.id in documents and documents[t.id].extracted_text
-    ][:MAX_DOCUMENTS_IN_PROMPT]
+    ]
+    if subject_id is None:
+        materials = materials[:MAX_DOCUMENTS_IN_PROMPT]
+    else:
+        # Uno de cada uno: varias correcciones sin materia no desplazan al pedido.
+        materials = [
+            turn
+            for owner in (subject_id, None)
+            for turn in [t for t in materials if t.delegated_subject_id == owner][:1]
+        ]
     # La copia en el canal de la materia ya trae el mismo documento.
     known = {document_id for t in turns for document_id in _document_ids(t)}
     added = [t for t in materials if known.isdisjoint(_document_ids(t))]
@@ -909,7 +917,7 @@ class AgentChatService:
         try:
             reply = provider.generate(context=prompt_context, messages=messages)
         except AgentChatProviderError as error:
-            self._mark_failed(turn_id, error.code)
+            self._mark_failed(turn_id, error.code, error.reply)
             raise MaterialError(error.status, error.code) from None
         except Exception:
             self._mark_failed(turn_id, "chat_transport_error")
