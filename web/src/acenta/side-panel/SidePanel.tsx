@@ -141,7 +141,7 @@ export function SidePanel({
           })}
         </div>
         {active?.kind === "pdf" && active.downloadUrl && (
-          <a className="side-panel-tool" href={active.downloadUrl} aria-label={`Descargar ${active.title}`} title="Descargar">
+          <a className="side-panel-tool" href={active.downloadUrl} download aria-label={`Descargar ${active.title}`} title="Descargar">
             <UiIcon name="download" size={17} />
           </a>
         )}
