@@ -15,6 +15,7 @@ it.each([
   ["Tercer grado", 3],
   ["SEXTO B de primaria", 6],
   ["3-A", 3],
+  ["3.º Único", 3],
   ["3° grupo B", 3],
   ["3.º grado, grupo A", 3],
   ["3 A matutino", 3],
@@ -57,6 +58,12 @@ it.each([
   ["Colegio Sol (primaria y secundaria)", "2.º de primaria", 2],
   ["Primaria Jardines del Bosque", "3.º A", 3],
   ["Josefina Secades", "3.º A", 3],
+  ["Preprimaria Sol", "3.º A", null],
+  ["Colegio Sol Preescolar y Primaria", "5.º A", 5],
+  ["Colegio Sol Preescolar y Primaria", "3.º A", null],
+  ["Primaria J. N. Rovirosa", "3.º A", 3],
+  ["Primaria Jardín de Niños Héroes", "3.º A", 3],
+  ["J.N. Rosaura Zapata", "3.º A", null],
 ])("en «%s», «%s» es %s", (school, label, grade) => {
   expect(primaryGrade(label, school)).toBe(grade);
   expect(expandGradeLong(label, school)).toBe(grade ? `${grade}.º de primaria` : label);

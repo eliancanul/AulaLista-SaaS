@@ -145,6 +145,7 @@ def test_corrections_keep_the_rules_for_a_while():
         ("Tercer grado", 3),
         ("SEXTO B de primaria", 6),
         ("3-A", 3),
+        ("3.º Único", 3),
         ("3° grupo B", 3),
         ("3.º grado, grupo A", 3),
         ("3 A matutino", 3),
@@ -181,6 +182,12 @@ def test_only_one_primary_grade_has_a_catalogue(label, grade):
         ("Colegio Sol (primaria y secundaria)", "2.º de primaria", 2),
         ("Primaria Jardines del Bosque", "3.º A", 3),
         ("Josefina Secades", "3.º A", 3),
+        ("Preprimaria Sol", "3.º A", None),
+        ("Colegio Sol Preescolar y Primaria", "5.º A", 5),
+        ("Colegio Sol Preescolar y Primaria", "3.º A", None),
+        ("Primaria J. N. Rovirosa", "3.º A", 3),
+        ("Primaria Jardín de Niños Héroes", "3.º A", 3),
+        ("J.N. Rosaura Zapata", "3.º A", None),
     ],
 )
 def test_the_school_name_tells_another_level(school, label, grade):
@@ -321,6 +328,9 @@ Fin."""
     [
         "**Ejes articuladores:** Inclusión\n**Inicio (10 min):** Miden. PDA 1",
         "5. Ejes articuladores: Inclusión.\n6. Producto: una tabla.",
+        "5. Ejes articuladores\n- Inclusión",
+        "*Ejes articuladores:* Inclusión",
+        "Vinculación con otros campos: Lenguajes",
         "Nota: el PDA 1 se retoma del trimestre pasado.",
         "| Trimestre | Contenido | PDA | Proyecto |\n|---|---|---|---|\n"
         "| 1.º | Capacidad | PDA 1 | La jarra |\n| 2.º | Peso | otro | La clase |",
@@ -329,6 +339,34 @@ Fin."""
 def test_what_follows_the_section_stays_whole(after):
     filled = fill_pdas(f"## Contenidos y PDA\n- inventado\n\n{after}", ["S7.1"], 3)
     assert filled.endswith(after) and "inventado" not in filled
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "Eje articulador | Descripción | PDA",
+        "Eje articulador | PDA",
+        "Campo formativo | Descripción | PDA",
+        "N.º | Descripción | PDA",
+    ],
+)
+def test_tables_of_other_sections_are_theirs(header):
+    row = " | ".join(["x"] * header.count("|") + ["PDA 1"])
+    rule = "---|" * (header.count("|") + 1)
+    axes = f"## Ejes articuladores\n| {header} |\n|{rule}\n| {row} |"
+    filled = fill_pdas(f"## Contenidos y PDA\n\n{axes}", ["S7.1"], 3)
+    assert filled.endswith(axes)
+
+
+@pytest.mark.parametrize(
+    "column", ["PDA de tercer grado", "PDA oficial", "PDAs", "PDA seleccionados", "PDA"]
+)
+def test_written_table_under_the_title_goes_away(column):
+    table = (
+        f"| Campo formativo | Contenido | {column} |\n|---|---|---|\n| S | b | falso |"
+    )
+    filled = fill_pdas(f"## Contenidos y PDAs\n{table}\n## Fin", ["S7.1"], 3)
+    assert "falso" not in filled and filled.count("## ") == 2
 
 
 def test_written_pdas_go_away_whole():

@@ -37,36 +37,50 @@ _PLANNING_RE = re.compile(
 # Sólo primaria y un único grado: «3.º», «3° A», «3ro de primaria», «tercer grado».
 _ORDINALS = ("primer", "segundo", "tercer", "cuarto", "quinto", "sexto")
 _ORDINAL_RE = re.compile(r"([1-6])\s*\.?\s*(?:°|(?:o|ero|ro|er|do|to)(?![a-z0-9]))")
-_GRADE_FILLER = {"grado", "grupo", "de", "primaria", "turno", "matutino", "vespertino"}
+_GRADE_FILLER = {
+    "grado",
+    "grupo",
+    "unico",
+    "de",
+    "primaria",
+    "turno",
+    "matutino",
+    "vespertino",
+}
 _KEY_RE = re.compile(r"(?:\bPDA:? )?\b([LSEH]\d+\.\d+)\b")
 _CITED_RE = re.compile(r"\bPDA \d")
 _HEADING_RE = re.compile(
     r"(#{1,6})\s+(.*)|(?:\d+[.)]\s*)?\*\*(?:\d+[.)]\s*)?([^*]+)\*\*:?\s*$"
 )
-_PDA_RE = re.compile(r"\bpda\b|procesos? de desarrollo")
-_PDA_TITLE_RE = re.compile(r"[\d.) *]*(campos?|contenidos?|pda|procesos?)\b")
+_PDA_RE = re.compile(r"\bpdas?\b|procesos? de desarrollo")
+_PDA_TITLE_RE = re.compile(r"[\d.) *]*(campos?|contenidos?|pdas?|procesos?)\b")
 # «Contenidos, PDA y criterios de evaluación» o «Sesión 1 · PDA 2» llevan otra cosa.
 _OTHER_TITLE_RE = re.compile(
     r"criterio|evalua|instrumento|rubrica|cotejo|sesion|actividad|\bdia\b|clase|semana|pda \d"
 )
 _PDA_COLUMN = (
     r"(?:campos?(?: formativos?)?|contenidos?(?: nacional(?:es)?)?|asignaturas?|materias?"
-    r"|pda|procesos? de desarrollo(?: del? aprendizajes?)?|claves?|n\.?o\.?|no\.|#"
-    r"|descripcion|ejes?(?: articulador(?:es)?)?)"
+    r"|pdas?|procesos? de desarrollo(?: del? aprendizajes?)?|claves?|n\.?o\.?|no\.|#)"
 )
 _PDA_COLUMN_RE = re.compile(
-    rf"{_PDA_COLUMN}(?: (?:y|e|/) {_PDA_COLUMN})*(?: ?\(pda\))?(?: \(?(?:de )?[1-6]\W?.*)?"
+    rf"{_PDA_COLUMN}(?: (?:y|e|/) {_PDA_COLUMN})*(?: ?\(pdas?\))?(?: \(?(?:de )?[1-6]\W?.*)?"
+)
+# Bajo el título de los PDA basta con cómo empieza cada columna; en otro apartado, una
+# tabla de «Eje articulador | Descripción | PDA» es de ese apartado.
+_TITLED_COLUMN_RE = re.compile(
+    rf"(?:{_PDA_COLUMN}|descripcion|ejes?)(?![a-z])(?!.*(?:evalua|sesion|actividad|criterio))"
 )
 # Etiquetas que abren otro contenido («**Producto:** …», «5. Ejes articuladores: …»).
 _PDA_LABEL = r"(?:campo|contenido|pda|proceso|lenguajes|saberes|etica|de lo humano)"
 _LABEL_RE = re.compile(
     rf"[-•>\s]*(?:\* +)?(?:\d+[.)]\s*)?(?:\*\*(?!{_PDA_LABEL})[^*]+(?::\*\*|\*\*\s*:)"
-    r"|(?:nota|observacion|ejes|producto|secuencia|sesion|dia|clase|inicio|desarrollo|cierre"
+    r"|[*_]?(?:nota|observacion|ejes|producto|secuencia|sesion|dia|clase|inicio|desarrollo|cierre"
     r"|recursos|materiales|ajustes|adecuacion|evaluacion|proposito|situacion|metodologia"
-    r"|escenario|pregunta|tarea)\w*\b[^.:|]{0,40}:)"
+    r"|escenario|pregunta|tarea|vinculacion|duracion|libros)\w*\b[^.:|]{0,40}(?::|$))"
 )
+_PRIMARY_RE = re.compile(r"\bprimarias?\b")
 _OTHER_LEVEL_RE = re.compile(
-    r"\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos|infantes)|j\.? ?n|kinder\w*"
+    r"\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos(?! heroes)|infantes)|j\.? ?n|kinder\w*"
     r"|preprimaria|prepa|preparatoria|bachillerato|cbtis|cetis|cobach|conalep|cecyt\w*)\b"
 )
 _SEE_TABLE = "Están en la tabla oficial de contenidos y PDA."
@@ -95,8 +109,6 @@ def primary_grade(label: str, school: str = "") -> int | None:
     «2.º A» en «Secundaria Técnica 12» no es primaria; sólo el nombre de la escuela lo dice.
     `primaryGrade` (web/src/acenta/curriculum-api.ts) sigue la misma regla.
     """
-    if "primaria" not in _fold(label) and _OTHER_LEVEL_RE.search(_fold(school)):
-        return None
     words = _ORDINAL_RE.sub(r"\1 ", _fold(label))
     for number, ordinal in enumerate(_ORDINALS, start=1):
         words = re.sub(rf"\b{ordinal}o?\b", str(number), words)
@@ -106,7 +118,21 @@ def primary_grade(label: str, school: str = "") -> int | None:
         w for w in re.split(r"[\s.,«»\"'-]+", words) if w and w not in _GRADE_FILLER
     ]
     found = re.fullmatch(r"([1-6])(?: [a-z])?", " ".join(left))
-    return int(found[1]) if found else None
+    grade = int(found[1]) if found else None
+    return (
+        None if grade and _is_other_level(grade, _fold(label), _fold(school)) else grade
+    )
+
+
+def _is_other_level(grade: int, label: str, school: str) -> bool:
+    if _PRIMARY_RE.search(label):
+        return False
+    if not _PRIMARY_RE.search(school):
+        return bool(_OTHER_LEVEL_RE.search(school))
+    # «Preescolar y Primaria»: sólo hasta 3.º hay duda. «Primaria J. N. Rovirosa» no la tiene.
+    return grade <= 3 and bool(
+        _OTHER_LEVEL_RE.search(re.sub(r"\bj\.? ?n\b", "", school))
+    )
 
 
 def catalog_grade(
@@ -329,7 +355,10 @@ def _pda_table(lines: Sequence[str], start: int, titled: bool = False) -> int:
     if (
         len(cells) < 2
         or not (titled or _PDA_RE.search(_fold(lines[start])))
-        or not all(_PDA_COLUMN_RE.fullmatch(cell) for cell in cells)
+        or not all(
+            _TITLED_COLUMN_RE.match(cell) if titled else _PDA_COLUMN_RE.fullmatch(cell)
+            for cell in cells
+        )
         or start + 1 == len(lines)
         or not re.fullmatch(r"[\s|:-]*-[\s|:-]*", lines[start + 1])
     ):
