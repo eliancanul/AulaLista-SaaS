@@ -347,16 +347,19 @@ export function Chat({
   const closeSideTab = (id: string) => {
     if (id === WORKSPACE_TAB) return onPanelClose?.();
     setSideTabs((cur) => closeTab(cur, id));
-    input.current?.focus({ preventScroll: true });
+    focusComposer();
   };
   // Con el panel a pantalla completa, el chat no admite foco hasta que se cierra la última pestaña.
-  const panelOpen = tabsShown.tabs.length > 0;
-  const panelWasOpen = useRef(false);
+  // Contexto y herramientas no pasan por aquí: App devuelve el foco a donde se abrieron.
+  const composerWantsFocus = useRef(false);
+  const focusComposer = () => {
+    composerWantsFocus.current = true;
+    input.current?.focus({ preventScroll: true });
+  };
   useEffect(() => {
-    if (panelWasOpen.current && !panelOpen && visible && document.activeElement === document.body)
-      input.current?.focus({ preventScroll: true });
-    panelWasOpen.current = panelOpen;
-  }, [panelOpen, visible]);
+    if (composerWantsFocus.current && document.activeElement === document.body) input.current?.focus({ preventScroll: true });
+    composerWantsFocus.current = false;
+  }, [sideTabs]);
   // Con el menú Barro, contexto y herramientas son una pestaña más; el menú original conserva su columna.
   const tabbedPanel = Boolean(onAddSchool);
   const inlinePanel = tabbedPanel ? null : panel;
@@ -1606,7 +1609,7 @@ export function Chat({
           onCloseAll={() => {
             setSideTabs(NO_TABS);
             onPanelClose?.();
-            input.current?.focus({ preventScroll: true });
+            focusComposer();
           }}
           render={(tab) =>
             tab.kind === "pdf" ? (

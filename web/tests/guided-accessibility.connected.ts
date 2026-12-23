@@ -245,7 +245,8 @@ for (const width of [320, 390, 700, 701, 1440]) {
     await expect(reader.getByRole("button", { name: width <= 700 ? "Mis recursos" : "Editar", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator("main")).toBeFocused();
+    // Hasta 960 px, Mis recursos cubre el chat: el foco va a su pestaña, no a lo que queda detrás.
+    await expect(width <= 960 ? page.getByRole("tab", { name: "Mis recursos", selected: true }) : page.locator("main")).toBeFocused();
     const reopen = page.getByRole("button", { name: "Consultar planeación", exact: true });
     await tabTo(page, reopen);
     await page.keyboard.press("Enter");
@@ -283,7 +284,7 @@ for (const width of [320, 390, 700, 701, 1440]) {
       await expect(desktop.getByRole("button", { name: "Editar", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(page.locator("main")).toBeFocused();
+      await expect(page.getByRole("tab", { name: "Mis recursos", selected: true })).toBeFocused();
     }
     const saved = await page.request.get(`/scopes/${scope}/plannings/${document.receipt.planning_id}`);
     expect(saved.status()).toBe(200);

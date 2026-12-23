@@ -211,7 +211,7 @@ test("versioned context: manual notes and reset retain one chat and its history"
   await page.screenshot({path: info.outputPath("chat-context-synthetic-desktop.png")});
   await page.setViewportSize({width: 360, height: 540});
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await dialog.getByRole("button", {name: "Cerrar panel", exact: true}).click(); await expect(trigger).toBeFocused();
+  await page.getByRole("complementary", {name: "Panel lateral"}).getByRole("button", {name: "Cerrar panel", exact: true}).click(); await expect(trigger).toBeFocused();
   await expect(input).toHaveValue("¿Qué palabra corresponde al contexto actualizado?");
   const third = await send("¿Qué palabra corresponde al contexto actualizado?");
   expect(third.turns).toHaveLength(1); expect(third.turns[0]).toMatchObject({number: 3, context_revision: 1, assistant_text: "Contexto actualizado: brújula"});
