@@ -1128,7 +1128,7 @@ class AgentChatService:
                     "turn": _turn_payload(turn, documents),
                 }
         except MaterialError as error:
-            self._mark_failed(turn_id, error.code, reply)
+            self._mark_failed(turn_id, error.detail, reply)
             raise
         except Exception:
             # Sin esto el turno quedaría «generando» para siempre.
