@@ -51,7 +51,9 @@ def test_model_output_without_server_fields_still_parses():
             "content": {
                 "subtitle": "",
                 "student_header_fields": ["Nombre"],
-                "sections": [{"heading": "Tarjetas", "prompt": "1/2 = 2/4", "bullets": []}],
+                "sections": [
+                    {"heading": "Tarjetas", "prompt": "1/2 = 2/4", "bullets": []}
+                ],
                 "footer_note": "",
                 "tool_kind": "memorama-recortable",
                 "teacher_key": [],
