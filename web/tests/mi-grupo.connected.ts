@@ -412,6 +412,22 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await context.setOffline(false);
   await replayed;
   expect(operationPaths).toHaveLength(1);
+
+  // La red vuelve estando en 5.º B, que también tiene un #1: lo pendiente espera y se guarda sólo en 4.º A.
+  await context.setOffline(true);
+  await composer.fill("#1 sí vino");
+  await composer.press("Enter");
+  await switchSchool(page, "Primaria Juárez");
+  const otherLoaded = page.waitForResponse((r) => /\/groups\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok());
+  await context.setOffline(false);
+  await otherLoaded;
+  const back = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/operations") && r.status() === 201,
+  );
+  await switchSchool(page, "Primaria Reforma");
+  await back;
+  expect(new Set(operationPaths).size).toBe(1);
+  expect(pageErrors).toEqual([]);
   await page.reload();
   await expect(accountBtn).toBeVisible();
   await openSection(page, "Bitácora");

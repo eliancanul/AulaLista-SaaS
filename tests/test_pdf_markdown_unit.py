@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -35,6 +36,36 @@ SAMPLE = r"""# Planeación semanal: Fracciones equivalentes
 
 <b>no es marcado</b> & 3 < 4
 """
+
+
+# La misma tabla la recorre web/tests/luna-markdown.test.ts.
+CASES = json.loads(
+    (Path(__file__).parents[1] / "web/tests/luna-markdown-cases.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+def _summary(markdown: str) -> list[str]:
+    out: list[str] = []
+    for block in parse_blocks(markdown):
+        if block.kind == "list":
+            out += [
+                f"{f'{i.number}.' if i.ordered else '•'} {i.text}" for i in block.items
+            ]
+        else:
+            out.append(block.kind)
+    return out
+
+
+@pytest.mark.parametrize(("source", "expected"), CASES["math"])
+def test_shared_math_cases(source, expected):
+    assert normalize_math(source) == expected
+
+
+@pytest.mark.parametrize(("source", "expected"), CASES["blocks"])
+def test_shared_block_cases(source, expected):
+    assert _summary(source) == expected
 
 
 def _text(pdf: bytes) -> str:
@@ -109,6 +140,16 @@ def test_badly_nested_emphasis_never_breaks_the_pdf():
         '"a *b " * 12000',
         '"[" * 60000',
         '"\\\\(" * 30000',
+        '" " * 50000 + "x"',
+        '"<br" + " " * 50000',
+        '"a<br\\n\\n|<br" + " " * 30000 + "|\\n|---|"',
+        '"\\\\frac{" * 8000',
+        '"\\\\frac{" + "{" * 32000',
+        '"\\\\frac{" + "{}" * 16000',
+        '"\\\\frac{1}{" * 3200',
+        '"|a|\\n|---|\\n|" + "<br>" * 8000 + "|"',
+        '"linea\\n" * 8000',
+        '"- a\\n" + "  b\\n" * 10000',
     ],
 )
 def test_adversarial_text_renders_in_bounded_time(markdown):
@@ -229,3 +270,77 @@ def test_font_licenses_ship_with_the_fonts():
 
     names = {p.name for p in Path(module.FONT_DIR).iterdir()}
     assert {"SourceSans-LICENSE.md", "Instrument-OFL.txt"} <= names
+
+
+def _lines(markdown: str) -> list[str]:
+    text = _text(render_markdown_pdf(markdown))
+    return [line.strip() for line in text.split("\n") if line.strip()]
+
+
+def test_continuation_lines_are_separate_lines_in_the_pdf():
+    lines = _lines("1. Resuelve:\n   a) 1/2 + 1/4 = ___\n   b) 3/4 - 1/2 = ___")
+    assert lines[-3:] == ["1. Resuelve:", "a) 1/2 + 1/4 = ___", "b) 3/4 - 1/2 = ___"]
+
+
+def test_heading_is_painted_whole_and_metadata_is_short():
+    title = "Completa: 1/2 = ___ y 3 * 4 en C#"
+    assert title in _lines(f"# {title}\n\ntexto")
+    long = "Planeación " * 14 + "final"
+    pdf = render_markdown_pdf(f"# {long}\n\ntexto")
+    assert "final" in _text(pdf)
+    assert len(PdfReader(BytesIO(pdf)).metadata.title) <= 120
+
+
+def test_title_after_an_intro_is_not_repeated():
+    text = _text(render_markdown_pdf("Aquí tienes:\n\n# Plan único\n\ncuerpo"))
+    # Encabezado y pie de página; no una tercera vez en el cuerpo.
+    assert text.count("Plan único") == 2
+    text = _text(render_markdown_pdf("Intro\n\n## Sección\n\ncuerpo"))
+    assert text.index("Intro") < text.rindex("Sección")
+
+
+def test_br_in_cells_and_escaped_marks():
+    text = _text(render_markdown_pdf("| A |\n|---|\n| uno<br>dos |\n\n3 \\* 4 \\* 5"))
+    assert "<br>" not in text and "uno\ndos" in text
+    assert "3 * 4 * 5" in text and "\\" not in text
+    assert "a<br>b" in _text(render_markdown_pdf("a<br>b `c\\*`"))
+
+
+def test_long_paragraphs_are_split_without_losing_lines():
+    body = "\n".join(f"renglon {n}" for n in range(250))
+    for markdown in (
+        body,
+        "> " + body.replace("\n", "\n> "),
+        "- a\n  " + body.replace("\n", "\n  "),
+    ):
+        text = _text(render_markdown_pdf(markdown))
+        assert "renglon 0\n" in text and "renglon 249" in text
+
+
+def test_cap_and_paragraph_chunks():
+    from aulalista_api.pdf_markdown import _paragraphs, _styles
+
+    assert len(_paragraphs(["x"] * 250, _styles()["body"])) == 3
+    text = _text(render_markdown_pdf("a " * 16384 + "\n\nFUERA"))
+    assert "FUERA" not in text
+
+
+def test_a_later_title_stays_in_its_place():
+    text = _text(render_markdown_pdf("1. ¿2+2?\n\n# Respuestas\n\n1. 4"))
+    assert "Material de Luna" in text
+    assert text.index("¿2+2?") < text.rindex("Respuestas") < text.index("1. 4")
+    # Una instrucción con «:» no convierte al primer apartado en título del PDF.
+    text = _text(
+        render_markdown_pdf("Lee y responde:\n\n## Parte A\n\nuno\n\n## Parte B\n\ndos")
+    )
+    assert text.index("Lee y responde") < text.rindex("Parte A") < text.index("uno")
+    for intro in ("Claro.", "Aquí va:\ny más:"):
+        text = _text(render_markdown_pdf(f"{intro}\n\n# Plan\n\ncuerpo"))
+        assert "Material de Luna" in text
+
+
+def test_line_breaks_per_cell_are_capped():
+    from aulalista_api.pdf_markdown import inline
+
+    markup = inline("a<br>" * 100, cell=True)
+    assert markup.count("<br/>") == 40 and "&lt;br" not in markup
