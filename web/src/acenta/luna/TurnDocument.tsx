@@ -25,7 +25,7 @@ export function TurnDocumentCard({ api, document }: { api: AcentaApi; document: 
           <a className="luna-export-btn" href={url} target="_blank" rel="noopener noreferrer">
             Abrir
           </a>
-          <a className="luna-export-btn is-quiet" href={`${url}?download=true`}>
+          <a className="luna-export-btn is-quiet" href={`${url}?download=true`} download>
             <UiIcon name="download" size={15} />
             <span>Descargar</span>
           </a>

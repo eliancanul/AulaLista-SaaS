@@ -147,7 +147,7 @@ describe("TurnDocument", () => {
     expect(html).toContain("<strong>Planeación de fracciones</strong>");
     expect(html).toContain("3 páginas · Guardado en Documentos");
     expect(html).toContain('href="/scopes/s1/documents/d1/file"');
-    expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true"');
+    expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true" download=""');
   });
 
   it("un documento eliminado no ofrece abrirlo", () => {

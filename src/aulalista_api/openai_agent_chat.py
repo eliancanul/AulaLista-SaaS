@@ -16,6 +16,8 @@ from typing import Any, Literal, Protocol
 
 import requests
 
+from aulalista_api.pdf_markdown import MAX_MARKDOWN_CHARS
+
 DEFAULT_CHAT_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_SCOPE_BUDGET_USD = Decimal("10")
@@ -23,7 +25,8 @@ MAX_RESPONSE_BYTES = 131_072
 # Una planeación completa ronda 3 000–5 000 tokens; con menos se cortaría.
 MAX_OUTPUT_TOKENS = 8192
 REQUEST_TIMEOUT = (5, 110)
-MAX_DOCUMENT_CHARS = 60_000
+# Margen para el título que se antepone: el PDF nunca recorta lo que se guarda.
+MAX_DOCUMENT_CHARS = MAX_MARKDOWN_CHARS - 200
 
 
 class AgentChatProviderError(Exception):
@@ -591,7 +594,14 @@ def _extract_response_text(body: dict[str, Any]) -> str:
     raise AgentChatProviderError("chat_invalid_response", status=502)
 
 
-_HEADING_LINE_RE = re.compile(r"^#{1,3} +(\S[^\n]*)$", re.MULTILINE)
+# Un material abre con su título, a lo más tras una línea «Aquí tienes:».
+MATERIAL_START_RE = re.compile(r"\A\s*(?:[^\n#]*:[ \t]*\n\s*)?# +(\S[^\n]*)")
+# PostgreSQL no guarda NUL ni sustitutos sueltos.
+_UNSTORABLE_RE = re.compile("[\x00\ud800-\udfff]")
+
+
+def _clean(value: str) -> str:
+    return _UNSTORABLE_RE.sub("", value).strip()
 
 
 def _delivered_message(title: str) -> str:
@@ -601,26 +611,30 @@ def _delivered_message(title: str) -> str:
 def _parse_reply(raw: str) -> tuple[str, ProductDocument | None]:
     """Separa el mensaje del material; sin mensaje ni material válidos es un error."""
     try:
-        value = json.loads(raw.replace("\\u0000", ""))
-        message = value["mensaje"].strip()
+        value = json.loads(raw)
+        message = _clean(value["mensaje"])
         produced = value["documento"]
         document = None
         if produced is not None:
-            title = _collapse_whitespace(produced["titulo"])[:120]
-            markdown = produced["contenido"].strip()[:MAX_DOCUMENT_CHARS]
-            if markdown:
-                document = ProductDocument(title or "Material de Luna", markdown)
+            title = _collapse_whitespace(_clean(produced["titulo"]))[:120]
+            markdown = _clean(produced["contenido"])
+            if not markdown:
+                raise ValueError("documento vacío")
+            document = ProductDocument(title or "Material de Luna", markdown)
     except (AttributeError, KeyError, TypeError, ValueError):
         raise AgentChatProviderError("chat_invalid_response", status=502) from None
     if document is None:
         # El modelo a veces escribe el material en el mensaje: igual se entrega en PDF.
-        heading = _HEADING_LINE_RE.search(message)
+        heading = MATERIAL_START_RE.match(message)
         if heading and len(message) >= 700:
             title = heading.group(1).strip("#*_ ")[:120] or "Material de Luna"
-            document = ProductDocument(title, message[:MAX_DOCUMENT_CHARS])
+            document = ProductDocument(title, message)
             message = _delivered_message(title)
     elif not message or len(message) > 1200:
         message = _delivered_message(document.title)
+    if document is not None and len(document.markdown) > MAX_DOCUMENT_CHARS:
+        # Recortarlo entregaría un material a medias sin decirlo.
+        raise AgentChatProviderError("chat_incomplete", status=502)
     if not message:
         raise AgentChatProviderError("chat_invalid_response", status=502)
     return message[:16000], document
