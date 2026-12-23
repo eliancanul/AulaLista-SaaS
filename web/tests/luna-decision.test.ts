@@ -405,7 +405,7 @@ describe("ejecutar la decisión", () => {
       expect(repo.snapshot()).toEqual(before);
     });
 
-    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde", "porque faltó a entregar la lectura", "que faltó de terminar", "que llegó tarde con el trabajo"])(
+    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde", "porque faltó a entregar la lectura", "que faltó de terminar", "que faltó por hacer la tarea", "que llegó tarde con el trabajo"])(
       "«…menos Regina, %s» habla del trabajo y no toca la asistencia",
       (why) => {
         const { repo, decide, local } = lists("Experimento del agua");
@@ -446,6 +446,8 @@ describe("ejecutar la decisión", () => {
     it.each([
       ["que faltó por estar enferma", "falta", "absent"],
       ["que faltó por ir al dentista", "falta", "absent"],
+      ["que faltó por hacer su examen médico", "falta", "absent"],
+      ["que faltó por hacer un viaje", "falta", "absent"],
       ["que llegó tarde el lunes", "retardo", "late"],
       ["que llegó tarde con su mamá", "retardo", "late"],
     ] as const)("«…menos Regina %s» sí es asistencia", (why, estado, expected) => {

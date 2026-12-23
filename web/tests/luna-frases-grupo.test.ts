@@ -35,6 +35,7 @@ const PHRASES = {
     "Hoy no faltó nadie más que Regina",
     "Nadie faltó, sólo Regina",
     "Regina faltó, los demás no",
+    "Regina no vino, los demás no faltaron",
     "No todos vinieron, faltó Regina",
     "No faltó más que Regina",
   ],
@@ -93,6 +94,7 @@ const PHRASES = {
     "El anexo 1 no lo trajo Regina, todos los demás sí",
     "Del anexo 1 me falta Regina, todos los demás ya",
     "Regina debe el anexo 1, los demás no",
+    "A Regina se le olvidó el anexo 1, a los demás no",
   ],
 };
 type Truth = keyof typeof PHRASES;
@@ -196,8 +198,25 @@ const PAIRS: Pair[] = [
     text: "Regina no trajo el anexo 1, Bruno tampoco, los demás sí",
     ok: [of(annex("no_entregaron"), "A1", "A2")], wrong: [of(annex("entregaron"), "A1", "A2"), of(annex("entregaron"), "A2")],
   },
+  ...["Nadie vino, Regina y Bruno tampoco", "Nadie vino, ni Regina ni Bruno"].map((text) => ({
+    text, ok: [], wrong: [of(here, "A1", "A2"), of(here, "A2"), of(out, "A1", "A2"), of(late, "A1")],
+  })),
+  { text: "Nadie trajo el anexo 1, Regina y Bruno tampoco", ok: [], wrong: [of(annex("entregaron"), "A1", "A2"), of(annex("no_entregaron"), "A1", "A2")] },
+  { text: "Vinieron todos, Regina y Bruno también", ok: [of(here, "A1", "A2")], wrong: [of(out, "A1", "A2"), of(out, "A1"), of(late, "A2")] },
+  { text: "Todos entregaron el anexo 1, Regina y Bruno también", ok: [of(annex("entregaron"), "A1", "A2")], wrong: [of(annex("no_entregaron"), "A1", "A2")] },
+  ...["Regina no vino, tampoco Bruno, los demás sí", "Regina no vino, Bruno tampoco vino, los demás sí", "Faltó Regina y también Bruno, los demás vinieron"].map((text) => ({
+    text, ok: [of(out, "A1", "A2")], wrong: [of(here, "A2"), of(here, "A1", "A2"), of(late, "A2")],
+  })),
+  ...["A Regina se le olvidó el anexo 1, a Bruno también, los demás sí", "Regina no trajo el anexo 1 ni Bruno, los demás sí"].map((text) => ({
+    text, ok: [of(annex("no_entregaron"), "A1", "A2")], wrong: [of(annex("entregaron"), "A2"), of(annex("entregaron"), "A1", "A2")],
+  })),
+  { text: "Vinieron todos menos Regina, Bruno también vino", ok: [of(out, "A1")], wrong: [of(here, "A1"), of(out, "A2")] },
+  { text: "Regina no vino, Bruno y Mateo tampoco, los demás sí", ok: [of(out, "A1", "A2", "A3")], wrong: [of(here, "A2", "A3"), of(here, "A3")] },
   { text: "Todos vinieron, también Regina, menos Bruno", ok: [of(out, "A2")], wrong: [of(here, "A2"), of(out, "A1"), of(out, "A1", "A2")] },
   { text: "Todos vinieron, incluidos Regina y Bruno", ok: [of(here, "A1", "A2")], wrong: [of(out, "A1", "A2"), of(late, "A2")] },
+  { text: "Regina no vino, llegó tarde Bruno, los demás sí vinieron", ok: [of(out, "A1"), of(late, "A2")], wrong: [of(here, "A2"), of(out, "A2"), of(late, "A1", "A2")] },
+  { text: "Regina faltó, Bruno llegó tarde", ok: [of(out, "A1"), of(late, "A2")], wrong: [of(late, "A1"), of(out, "A2"), of(here, "A1", "A2")] },
+  { text: "Nadie vino, Regina llegó tarde", ok: [], wrong: [of(late, "A1"), of(out, "A1")] },
   { text: "Regina también faltó, los demás todos presentes", ok: [of(out, "A1")], wrong: [of(here, "A1"), of(late, "A1")] },
 ];
 
@@ -212,8 +231,12 @@ describe("con más de un alumno", () => {
     }
   });
 
-  it.each(["Faltó Bruno, Regina no", "Regina no faltó, faltó Bruno", "Regina no olvidó el anexo 1"])(
-    "sin IA, «%s» no anota a Regina",
+  it.each(["Faltó Bruno, Regina no", "Regina no faltó, faltó Bruno", "Regina no olvidó el anexo 1", "No faltó Regina, faltó Bruno", "Faltó Bruno, no Regina",
+    "Faltó Bruno, Regina sí vino", "Ni Regina ni Bruno faltaron, vinieron todos", "Nadie faltó, sólo Regina se fue temprano",
+    "Todos entregaron el anexo 1, Regina y Bruno también",
+    "#5 no faltó, vinieron todos", "Faltaron todos menos #5", "#5 no llegó tarde, los demás sí", "Todos trajeron el anexo 1, #5 también",
+    "Regina faltó, los demás sí vinieron", "Regina llegó tarde, los demás sí vinieron", "Regina sí vino, nadie más vino"])(
+    "sin IA, «%s» no se guarda al revés",
     (text) => {
       const repo = new MemoryGroupRepository(buildGroupState());
       const before = structuredClone(repo.snapshot());
