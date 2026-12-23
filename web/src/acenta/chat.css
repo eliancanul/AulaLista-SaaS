@@ -1585,6 +1585,11 @@
   white-space: normal;
 }
 
+.projects-view li .chat-ghost-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .projects-confirm {
   width: min(420px, calc(100vw - 32px));
   padding: 22px;

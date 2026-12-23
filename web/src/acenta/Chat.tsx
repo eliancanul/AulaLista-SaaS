@@ -421,10 +421,6 @@ export function Chat({
   const setDraftValue = (value: string) =>
     useAgentChat ? controller.agentChat.setDraft(activeTarget.channelKey, value) : controller.chat.setDraft(value);
 
-  // Si el grupo cambia a un grado sin proyectos, se vuelve a Inicio.
-  useEffect(() => {
-    if (projectsOpen && !projects.length) window.history.back();
-  }, [projectsOpen, projects.length]);
   // El mensaje elegido se escribe ya de vuelta en Inicio: oculto, el cuadro no se puede medir ni enfocar.
   const picked = useRef<string | null>(null);
   useEffect(() => {
@@ -1693,9 +1689,10 @@ export function Chat({
         projects={projects}
         draft={activeDraft}
         onPick={(message) => {
-          if (picked.current !== null) return; // Un doble clic no retrocede dos veces.
+          if (picked.current !== null) return;
           picked.current = message;
-          window.history.back();
+          // No con «atrás»: tras suspenderse la pestaña, ese historial es de otra sesión y no regresa.
+          controller.navigate("home");
         }}
       />
     )}

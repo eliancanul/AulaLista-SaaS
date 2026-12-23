@@ -138,7 +138,25 @@ test("a 320 px no hay desbordes", async ({ page }) => {
   await entry(page).click();
   await expect(heading(page, "3.º A")).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
+  for (const button of await page.getByRole("button", { name: /^Elegir / }).all())
+    expect((await button.boundingBox())!.height, "«Elegir» en un solo renglón").toBeLessThan(50);
   await page.getByRole("button", { name: `Elegir ${first(3).titulo}` }).click();
   await expect(composer(page)).toBeFocused();
   expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test("salir de la app y volver no deja «Elegir» sin respuesta", async ({ page }) => {
+  await mount(page, "3.º A");
+  await entry(page).click();
+  await expect(heading(page, "3.º A")).toBeVisible();
+  for (const state of ["hidden", "visible"])
+    await page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => value === "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  await expect(heading(page, "3.º A")).toBeVisible();
+  await page.getByRole("button", { name: `Elegir ${first(3).titulo}` }).dblclick();
+  await expect(composer(page)).toHaveValue(projectMessage(first(3)));
+  await expect(composer(page)).toBeFocused();
 });
