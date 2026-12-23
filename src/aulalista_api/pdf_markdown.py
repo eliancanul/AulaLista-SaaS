@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
@@ -29,6 +30,7 @@ from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
+    CondPageBreak,
     HRFlowable,
     KeepTogether,
     LayoutError,
@@ -65,6 +67,8 @@ MUTED = colors.HexColor("#6b625b")
 ACCENT = colors.HexColor("#c4664f")
 RULE = colors.HexColor("#d9d2cb")
 HEAD_BG = colors.HexColor("#f3ece6")
+BAND = colors.HexColor("#8a3f2c")
+SOFT_BG = colors.HexColor("#fbf7f3")
 
 
 @lru_cache(maxsize=1)
@@ -554,11 +558,173 @@ def _styles() -> dict[str, ParagraphStyle]:
             leading=12.5,
             spaceAfter=0,
         ),
+        "band": ParagraphStyle(
+            "band",
+            parent=base,
+            fontName=BOLD,
+            fontSize=11.5,
+            leading=15,
+            spaceAfter=0,
+            textColor=colors.white,
+        ),
+        "bandmeta": ParagraphStyle(
+            "bandmeta",
+            parent=base,
+            fontSize=9,
+            leading=12,
+            spaceAfter=1,
+            textColor=colors.HexColor("#f6e3db"),
+        ),
+        "moment": ParagraphStyle(
+            "moment",
+            parent=base,
+            fontName=BOLD,
+            fontSize=9.5,
+            leading=12.5,
+            spaceAfter=0,
+            textColor=BAND,
+        ),
+        "factname": ParagraphStyle(
+            "factname",
+            parent=base,
+            fontSize=8.5,
+            leading=11,
+            spaceAfter=0,
+            textColor=MUTED,
+        ),
         "quote": ParagraphStyle("quote", parent=base, leftIndent=14, textColor=MUTED),
         "code": ParagraphStyle(
             "code", parent=base, fontName="Courier", fontSize=9, leading=11.5
         ),
     }
+
+
+def _column_widths(rows: list[list[str]], width: float) -> list[float]:
+    """Más ancho a la columna con más texto, sin dejar ninguna demasiado angosta."""
+    weights = [
+        max(8, sum(min(len(cell), 400) for cell in column) / len(rows)) ** 0.6
+        for column in zip(*rows)
+    ]
+    least = max(MIN_COLUMN_WIDTH, width / len(weights) * 0.55)
+    spare = width - least * len(weights)
+    return [least + spare * weight / sum(weights) for weight in weights]
+
+
+_SESSION_RE = re.compile(r"^\**(sesi[oó]n|clase|d[ií]a|jornada)\s*\d", re.I)
+# «1. Miden. 2. Anotan.»: cada paso en su renglón.
+_STEP_RE = re.compile(r"(?<=[.!?»)]) (?=[2-9]\. [A-ZÁÉÍÓÚÑ«¿¡])")
+_MOMENT_RE = re.compile(r"^\**(inicio|desarrollo|cierre)\b", re.I)
+_FACTS_RE = re.compile(
+    r"^[\d.) *]*(datos (generales|de identificaci[oó]n)\b.*|identificaci[oó]n)\**$",
+    re.I,
+)
+_GENERIC_HEADER_RE = re.compile(
+    r"^\**(datos?|informaci[oó]n|valor|detalles?|descripci[oó]n|respuesta|contenido)\**$",
+    re.I,
+)
+_SESSION_FOOT_RE = re.compile(r"^\**(recursos|materiales|evidencia|observa si)", re.I)
+
+
+def _is_session(heading: Block, table: Block) -> bool:
+    return bool(
+        table.kind == "table"
+        and len(table.rows) > 2
+        and max(len(row) for row in table.rows) == 2
+        and _SESSION_RE.match(heading.lines[0])
+        and sum(bool(_MOMENT_RE.match(row[0])) for row in table.rows) >= 2
+    )
+
+
+def _session(
+    title: str, rows: list[list[str]], width: float, st, lead: Sequence = ()
+) -> list:
+    """Tarjeta de una sesión: banda con su título, momentos y pie con recursos y evidencia.
+
+    `lead` es el título del apartado, si la tarjeta es lo primero que lleva.
+    """
+
+    def cell(text: str, style: str) -> Paragraph:
+        return _para(inline(text, cell=True), st[style])
+
+    rows = [(row + ["", ""])[:2] for row in rows]
+    about = " · ".join(part for part in rows[0] if part)
+    foot: list[list[str]] = []
+    body = rows[1:]
+    while body and len(foot) < 3 and _SESSION_FOOT_RE.match(body[-1][0]):
+        foot.insert(0, body.pop())
+    label = 92
+    data = [[[cell(title, "band"), cell(about, "bandmeta")], ""]]
+    data += [
+        [cell(name, "moment"), cell(_STEP_RE.sub("<br>", text), "cell")]
+        for name, text in body
+    ]
+    style = [
+        ("BACKGROUND", (0, 0), (-1, 0), BAND),
+        ("SPAN", (0, 0), (-1, 0)),
+        ("NOSPLIT", (0, 0), (-1, 1)),
+        ("BOX", (0, 0), (-1, -1), 0.6, RULE),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]
+    if foot:
+        inner = Table(
+            [[[cell(name, "cellhead"), cell(text, "cell")] for name, text in foot]],
+            colWidths=[(width - 1) / len(foot)] * len(foot),
+        )
+        inner.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LINEBEFORE", (1, 0), (-1, -1), 0.5, RULE),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 9),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                ]
+            )
+        )
+        data.append([inner, ""])
+        style += [
+            ("SPAN", (0, -1), (-1, -1)),
+            ("BACKGROUND", (0, -1), (-1, -1), SOFT_BG),
+            ("LINEABOVE", (0, -1), (-1, -1), 0.6, RULE),
+            ("LEFTPADDING", (0, -1), (-1, -1), 0),
+            ("RIGHTPADDING", (0, -1), (-1, -1), 0),
+        ]
+    table = Table(data, colWidths=[label, width - label], splitInRow=1)
+    table.setStyle(TableStyle(style))
+    # Junta si cabe en una hoja; si no, se parte entre momentos.
+    return [KeepTogether([*lead, Spacer(1, 4), table]), Spacer(1, 10)]
+
+
+def _facts(rows: list[list[str]], width: float, st) -> list:
+    """Datos de identificación en tres columnas: etiqueta tenue y valor."""
+    pairs = [(row + ["", ""])[:2] for row in rows]
+    # El modelo a veces pone el primer dato donde iría el encabezado.
+    if not any(pairs[0]) or _GENERIC_HEADER_RE.match(pairs[0][1]):
+        pairs = pairs[1:]
+    cells = [
+        [
+            _para(inline(name, cell=True), st["factname"]),
+            _para(inline(value or "____", cell=True), st["cellhead"]),
+        ]
+        for name, value in pairs
+    ]
+    cells += [""] * (-len(cells) % 3)
+    table = Table(
+        [cells[n : n + 3] for n in range(0, len(cells), 3)], colWidths=[width / 3] * 3
+    )
+    table.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.5, RULE),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
+    )
+    return [table, Spacer(1, 8)]
 
 
 def _table(rows: list[list[str]], width: float, st: dict[str, ParagraphStyle]) -> list:
@@ -569,10 +735,7 @@ def _table(rows: list[list[str]], width: float, st: dict[str, ParagraphStyle]) -
     if ncols == 1:
         widths = [width]
     else:
-        # La primera columna suele ser una etiqueta corta (sesión, criterio…).
-        first = min(width * 0.22, width / ncols)
-        rest = (width - first) / (ncols - 1)
-        widths = [first] + [rest] * (ncols - 1)
+        widths = _column_widths(rows, width)
     data = [
         [_para(inline(c, cell=True), st["cellhead" if r == 0 else "cell"]) for c in row]
         for r, row in enumerate(rows)
@@ -636,7 +799,30 @@ def _list(block: Block, st: dict[str, ParagraphStyle]) -> list:
 
 def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) -> list:
     out: list = []
-    for block in blocks:
+    earlier = before = previous = None
+    for block, following in zip_longest(blocks, blocks[1:]):
+        earlier, before, previous = before, previous, block
+        if (
+            not tables_as_cards
+            and block.kind == "heading"
+            and following is not None
+            and _is_session(block, following)
+        ):
+            continue
+        if not tables_as_cards and block.kind == "table" and before is not None:
+            if before.kind == "heading" and _is_session(before, block):
+                titled = earlier is not None and earlier.kind == "heading"
+                lead = [out.pop()] if titled else []
+                out.extend(_session(before.lines[0], block.rows, width, st, lead))
+                continue
+            if (
+                before.kind == "heading"
+                and _FACTS_RE.match(before.lines[0])
+                and all(len(row) <= 2 for row in block.rows)
+                and len(block.rows) > 1
+            ):
+                out.extend(_facts(block.rows, width, st))
+                continue
         if block.kind == "heading":
             style = (
                 st["h1"]
@@ -645,6 +831,8 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
                 if block.level == 2
                 else st["h3"]
             )
+            # Un título no se queda solo al pie de la hoja.
+            out.append(CondPageBreak(90))
             out.append(_heading(block.lines[0], style))
         elif block.kind == "paragraph":
             out.extend(_paragraphs(block.lines, st["body"]))

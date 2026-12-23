@@ -46,6 +46,13 @@ def test_curriculum_catalog_profile_and_agent_injection(runtime_database):
         assert len(data["phases"]) == 4
         assert len(data["campos_formativos"]) == 4
         assert len(data["ejes_articuladores"]) == 7
+        third = client.get(f"/scopes/{scope_id}/curriculum/catalog?grade=3").json()
+        assert {p["grade"] for p in third["pdas"]} == {3}
+        assert 0 < len(third["pdas"]) < len(data["pdas"])
+        assert (
+            client.get(f"/scopes/{scope_id}/curriculum/catalog?grade=7").status_code
+            == 422
+        )
 
         upsert = client.put(
             f"/scopes/{scope_id}/curriculum/profiles/{G}/{MAT}",
@@ -122,6 +129,7 @@ def test_curriculum_catalog_profile_and_agent_injection(runtime_database):
         assert "Saberes y Pensamiento Científico" in ctx.context_notes
         assert "Pensamiento crítico" in ctx.context_notes
         assert "Fracciones equivalentes" in ctx.context_notes
+        assert "Resuelve situaciones problemáticas" in ctx.context_notes
 
 
 def test_annex_rich_tables_teacher_key_pdf_and_revision_restore(runtime_database):

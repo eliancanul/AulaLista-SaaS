@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
@@ -33,6 +34,7 @@ from aulalista_api.documents import (
     add_generated_pdf,
     check_generated_pdf,
 )
+from aulalista_api.group_records import Student
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.openai_agent_chat import (
     MATERIAL_START_RE,
@@ -902,6 +904,19 @@ class AgentChatService:
             session.flush()
             turn_id = turn.id
             channel_id = channel.id
+            prompt_context = replace(
+                prompt_context,
+                student_count=session.scalar(
+                    select(func.count())
+                    .select_from(Student)
+                    .where(
+                        Student.scope_id == scope_id,
+                        Student.group_id == group_id,
+                        Student.voided_at.is_(None),
+                        Student.left_on.is_(None),
+                    )
+                ),
+            )
 
         # Execute external OpenAI request outside any DB transaction/lock.
         assert (
