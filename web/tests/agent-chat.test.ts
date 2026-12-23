@@ -290,3 +290,20 @@ it("stops offering a material in open conversations once it is deleted", async (
   const { turns } = c.agentChat.threadFor("orchestrator:benito");
   expect(turns.map((t) => t.document?.revoked)).toEqual([true, false]);
 });
+
+it("marks a deleted answer sheet in turns that carry several PDFs", async () => {
+  const server = new FakeAgentChatServer();
+  const c = new AcentaController(new AcentaApi(session, server.transport));
+  const pdf = (id: string) => ({ id, filename: `${id}.pdf`, page_count: 1, revoked: false });
+  server.channels.set("orchestrator:benito", {
+    channel: { id: "ch", channel_key: "orchestrator:benito", version: 1 },
+    turns: [{ number: 1, document: pdf("hojas"), documents: [pdf("hojas"), pdf("respuestas")] }],
+  });
+  await c.agentChat.openChannel("orchestrator:benito");
+
+  c.agentChat.markDocumentRevoked("respuestas");
+
+  const [turn] = c.agentChat.threadFor("orchestrator:benito").turns;
+  expect(turn.documents?.map((d) => d.revoked)).toEqual([false, true]);
+  expect(turn.document?.revoked).toBe(false);
+});

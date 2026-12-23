@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TurnDocumentCard, TurnPdfLink } from "../src/acenta/luna/TurnDocument";
+import { turnDocuments } from "../src/acenta/agent-chat-controller";
+import { TurnDocumentCard, TurnDocumentCards, TurnPdfLink } from "../src/acenta/luna/TurnDocument";
 import { LunaMarkdown, isExportableReply, normalizeMath, parseBlocks } from "../src/acenta/luna/markdown";
 
 const render = (text: string) => renderToStaticMarkup(createElement(LunaMarkdown, { text }));
@@ -150,6 +151,21 @@ describe("TurnDocument", () => {
     expect(html).toContain("Guardado en Documentos");
     expect(html).toContain(">Abrir</button>");
     expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true" download=""');
+  });
+
+  it("muestra y abre también las hojas y las respuestas del turno", () => {
+    const sheets = { id: "d2", filename: "Hojas - Conteo.pdf", page_count: 2, revoked: false };
+    const answers = { id: "d3", filename: "Respuestas - Conteo.pdf", page_count: 2, revoked: false };
+    const documents = turnDocuments({ document, documents: [document, sheets, answers] });
+    const html = renderToStaticMarkup(createElement(TurnDocumentCards, { api, documents, onOpen }));
+    expect(html.match(/>Abrir<\/button>/g)).toHaveLength(3);
+    expect(html).toContain("<strong>Hojas - Conteo</strong>");
+    expect(html).toContain('href="/scopes/s1/documents/d3/file?download=true"');
+  });
+
+  it("un turno anterior sólo trae su documento", () => {
+    expect(turnDocuments({ document })).toEqual([document]);
+    expect(turnDocuments({ document: null, documents: [] })).toEqual([]);
   });
 
   it("un documento eliminado no ofrece abrirlo", () => {
