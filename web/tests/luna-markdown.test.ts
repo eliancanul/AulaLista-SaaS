@@ -167,3 +167,56 @@ describe("TurnDocument", () => {
     expect(html).toContain(">Abrir PDF</button>");
   });
 });
+
+// La misma tabla la recorre tests/test_pdf_markdown_unit.py.
+const cases = JSON.parse(readFileSync(new URL("./luna-markdown-cases.json", import.meta.url), "utf8")) as {
+  math: [string, string][];
+  blocks: [string, string[]][];
+};
+
+const summary = (markdown: string) =>
+  parseBlocks(markdown).flatMap((block) =>
+    block.kind === "list" ? block.items.map((i) => `${i.ordered ? `${i.number}.` : "•"} ${i.text}`) : [block.kind],
+  );
+
+describe("tabla compartida con el PDF", () => {
+  it.each(cases.math)("fórmula %j", (source, expected) => {
+    expect(normalizeMath(source)).toBe(expected);
+  });
+
+  it.each(cases.blocks)("bloques %j", (source, expected) => {
+    expect(summary(source)).toEqual(expected);
+  });
+
+  it("paints continuation lines as line breaks inside the item", () => {
+    expect(render("1. Resuelve:\n   a) uno\n   b) dos")).toContain('<li value="1">Resuelve:<br/>a) uno<br/>b) dos</li>');
+  });
+
+  it("honours <br> only in cells and drops escape backslashes", () => {
+    expect(render("| A |\n|---|\n| uno<br>dos |")).toContain("<td>uno<br/>dos</td>");
+    expect(render("a<br>b")).toContain("a&lt;br&gt;b");
+    expect(render("3 \\* 4 \\* 5")).toContain("<p>3 * 4 * 5</p>");
+    expect(render("`c\\*`")).toContain("<code>c\\*</code>");
+  });
+});
+
+describe("saltos en celdas", () => {
+  it("caps line breaks per cell like the PDF", () => {
+    const html = render(`| A |\n|---|\n| ${"a<br>".repeat(60)}**b<br>c** |`);
+    expect(html.match(/<br\/>/g)).toHaveLength(40);
+    expect(html).not.toContain("&lt;br");
+  });
+});
+
+describe("fracciones con llaves adversas", () => {
+  it.each([
+    "\\frac{".repeat(5000),
+    "\\frac{" + "{".repeat(32000),
+    "\\frac{" + "{}".repeat(16000),
+    "\\frac{1}{".repeat(3200),
+  ])("caso %#", (text) => {
+    const started = performance.now();
+    normalizeMath(text);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});

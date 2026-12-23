@@ -4,7 +4,7 @@ Sólo entiende el Markdown que produce el modelo (títulos, párrafos, listas,
 tablas, citas, separadores, negritas/cursivas y fórmulas sencillas). El texto
 se escapa antes de aplicar marcas: nada del modelo llega como markup crudo.
 
-Las expresiones regulares corren sobre texto del modelo (hasta 60 000
+Las expresiones regulares corren sobre texto del modelo (hasta 32 768
 caracteres) sin soltar el GIL: deben ser lineales o llevar tope.
 """
 
@@ -45,10 +45,16 @@ logger = logging.getLogger(__name__)
 # reportlab modifica las fuentes registradas (globales) al crear cada subconjunto.
 _RENDER_LOCK = threading.Lock()
 
-MAX_MARKDOWN_CHARS = 60_000
+MAX_MARKDOWN_CHARS = 32_768
+# Un Paragraph con miles de saltos cuesta tiempo cuadrático al partirlo.
+MAX_PARAGRAPH_LINES = 100
 # Con columnas más angostas que esto la tabla se presenta como fichas.
 MIN_COLUMN_WIDTH = 40
 MAX_LIST_LEVEL = 6
+# Desde aquí el «número» suele ser un año («1810.»): se respeta.
+FIRST_YEAR_NUMBER = 1000
+# Más saltos en una celda cuestan segundos de maquetado; los demás son espacios.
+MAX_CELL_BREAKS = 40
 FONT_DIR = Path(__file__).parent / "pdf_fonts"
 BODY = "AcentaSans"
 BOLD = "AcentaSans-Semibold"
@@ -113,7 +119,17 @@ _LATEX_SYMBOLS = {
     r"\left": "",
     r"\right": "",
 }
-_FRAC_RE = re.compile(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+# Admite un nivel de llaves («x^{2}»). No cruza otra fracción: la interior va primero.
+_PART = r"\{((?:[^{}\\]|\\(?![dt]?frac)|\{[^{}]*\})*)\}"
+_FRAC_RE = re.compile(rf"\\[dt]?frac\s*{_PART}\s*{_PART}")
+# Numerador o denominador que necesita paréntesis al escribirse con «/».
+_OPERATOR_RE = re.compile(r"[-+*/=<>×÷·±−≤≥≠≈→]")
+_WRAPPED_RE = re.compile(r"\([^()]*\)")
+# «1/2x» se leería como un medio de x: el producto de abajo va entre paréntesis.
+_PRODUCT_RE = re.compile(r"[0-9]\s*[A-Za-z(√□\\]|\)\s*\(")
+_SCRIPT_RE = re.compile(r"([\^_])\{([^{}]*)\}")
+_SQRT_RE = re.compile(rf"\\sqrt\s*{_PART}")
+_ROOT_RE = re.compile(r"[0-9]+|[A-Za-z]")
 _TEXT_RE = re.compile(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}")
 # El `(?!\d)` deja «$$50 y $$60» como dinero.
 _MATH_DELIMS_RE = re.compile(
@@ -127,21 +143,53 @@ _SYMBOL_RE = re.compile(
 )
 
 
-def normalize_math(text: str) -> str:
-    def clean(expr: str) -> str:
-        for _ in range(4):  # fracciones anidadas sencillas
-            expr = _FRAC_RE.sub(r"\1/\2", expr)
-        expr = _TEXT_RE.sub(r"\1", expr)
-        expr = _SYMBOL_RE.sub(lambda m: _LATEX_SYMBOLS[m.group(0)], expr)
-        return expr.replace("{", "").replace("}", "").strip()
+def _grouped(part: str, needed: bool) -> str:
+    part = part.strip()
+    return f"({part})" if needed and not _WRAPPED_RE.fullmatch(part) else part
 
-    text = _MATH_DELIMS_RE.sub(
-        lambda m: clean(next(g for g in m.groups() if g is not None)), text
-    )
-    if "\\" in text:
-        text = _FRAC_RE.sub(r"\1/\2", text)
-        text = _SYMBOL_RE.sub(lambda m: _LATEX_SYMBOLS[m.group(0)], text)
-    return text
+
+def _fraction(m: re.Match) -> str:
+    num, den = m.group(1), m.group(2)
+    num = _grouped(num, bool(_OPERATOR_RE.search(num)))
+    den = _grouped(den, bool(_OPERATOR_RE.search(den) or _PRODUCT_RE.search(den)))
+    # «2\\frac{1}{2}» es un número mixto: «2 1/2», nunca «21/2».
+    mixed = m.start() > 0 and m.string[m.start() - 1] in "0123456789}"
+    return f"{' ' if mixed else ''}{num}/{den}"
+
+
+def _root(m: re.Match) -> str:
+    return "√" + _grouped(m.group(1), not _ROOT_RE.fullmatch(m.group(1).strip()))
+
+
+def _script(m: re.Match) -> str:
+    return m.group(1) + _grouped(m.group(2), bool(_OPERATOR_RE.search(m.group(2))))
+
+
+def _plain_math(expr: str) -> str:
+    # Los símbolos van antes: los operadores deciden los paréntesis, y «\\times»
+    # debe leerse antes de que un \\text vecino le pegue sus letras.
+    expr = _SYMBOL_RE.sub(lambda m: _LATEX_SYMBOLS[m.group(0)], expr)
+    expr = _TEXT_RE.sub(r"\1", expr)
+    for _ in range(4):  # fracciones y raíces anidadas sencillas
+        expr = _SQRT_RE.sub(_root, _FRAC_RE.sub(_fraction, expr))
+    return _SCRIPT_RE.sub(_script, expr)
+
+
+def normalize_math(text: str) -> str:
+    def delimited(m: re.Match) -> str:
+        expr = next(g for g in m.groups() if g is not None).strip()
+        clean = _plain_math(expr).replace("{", "").replace("}", "").strip()
+        fraction = expr.startswith(("\\frac", "\\dfrac", "\\tfrac"))
+        before = m.string[max(m.start() - 2, 0) : m.start()]
+        # Ni «2» seguido de una fracción ni dos fórmulas pegadas se funden.
+        glued = (fraction and before[-1:] in tuple("0123456789}")) or (
+            before in ("\\)", "\\]", "$$")
+            and (fraction or clean[:1] in tuple("0123456789"))
+        )
+        return f" {clean}" if glued else clean
+
+    text = _MATH_DELIMS_RE.sub(delimited, text)
+    return _plain_math(text) if "\\" in text else text
 
 
 # --- Markdown en línea -> marcado de Paragraph de reportlab.
@@ -154,10 +202,14 @@ _BOLD_RE = re.compile(
 _ITALIC_RE = re.compile(
     r"(?<![\w*])\*(?!\s)(.{1,500}?)(?<!\s)\*(?!\w)|(?<![\w_])_(?=[^\W\d_])([^_\n]{1,500}?)(?<=[^\W\d_])_(?![\w_])"
 )
+# «3 \\* 4»: el signo va tal cual, sin la barra y sin marcar énfasis.
+_ESCAPED_RE = r"\\([*_`#|])"
 # La URL no admite comillas: no puede salirse del atributo `href`.
 _LINK_RE = re.compile(r"""\[([^\[\]]+)\]\((https?://[^)\s"'<>]{1,2000})\)""")
-_VERBATIM_RE = re.compile(f"{_CODE_RE.pattern}|{_LINK_RE.pattern}")
+_VERBATIM_RE = re.compile(f"{_CODE_RE.pattern}|{_LINK_RE.pattern}|{_ESCAPED_RE}")
 _HELD_RE = re.compile("\x00(\\d+)\x00")
+# Sobre texto ya escapado; sólo se respeta en celdas de tabla.
+_BR_RE = re.compile(r"&lt;br\s{0,5}/?&gt;", re.IGNORECASE)
 
 
 def _drop_unsupported(text: str, font: str = BODY) -> str:
@@ -181,7 +233,7 @@ def _emphasis(text: str) -> str:
     )
 
 
-def inline(text: str, font: str = BODY) -> str:
+def inline(text: str, font: str = BODY, *, cell: bool = False) -> str:
     """Marcado de Paragraph. Las fórmulas ya vienen normalizadas por el parser."""
     held: list[str] = []
 
@@ -198,6 +250,8 @@ def inline(text: str, font: str = BODY) -> str:
     def verbatim(m: re.Match) -> str:
         if m.group(1) is not None:
             return hold(code(m))
+        if m.group(4) is not None:
+            return hold(m.group(4))
         label = _emphasis(_CODE_RE.sub(code, m.group(2)))
         return hold(f'<link href="{m.group(3)}" color="#c4664f">{label}</link>')
 
@@ -206,6 +260,9 @@ def inline(text: str, font: str = BODY) -> str:
     text = escape(_drop_unsupported(text.replace("\x00", ""), font))
     text = _VERBATIM_RE.sub(verbatim, text)
     text = _emphasis(text)
+    if cell:
+        text = _BR_RE.sub("<br/>", text, count=MAX_CELL_BREAKS)
+        text = _BR_RE.sub(" ", text)
     while _HELD_RE.search(text):
         text = _HELD_RE.sub(lambda m: held[int(m.group(1))], text)
     return text
@@ -296,6 +353,31 @@ def _item(line: str) -> Item | None:
     return Item(level, m.re is _OL_RE, number, text or "")
 
 
+def _number_lists(blocks: list[Block]) -> None:
+    """«1. 1. 1.» se numera 1, 2, 3; los saltos escritos («1.», «5.») se respetan.
+
+    La cuenta sigue entre listas separadas sólo por líneas en blanco.
+    """
+    # nivel -> (número escrito, mostrado, si la serie ya se renumeró)
+    last: dict[int, tuple[int, int, bool]] = {}
+    for block in blocks:
+        if block.kind != "list":
+            last.clear()
+            continue
+        for item in block.items:
+            for level in [n for n in last if n > item.level]:
+                del last[level]
+            if item.ordered:
+                written = item.number
+                previous = last.get(item.level)
+                renumbered = False
+                if previous and written < FIRST_YEAR_NUMBER:
+                    before, shown, renumbered = previous
+                    if written == before or (renumbered and written <= shown):
+                        item.number, renumbered = shown + 1, True
+                last[item.level] = (written, item.number, renumbered)
+
+
 def _normalize_outside_code(markdown: str) -> str:
     """Normaliza las fórmulas (aunque ocupen varias líneas), salvo en el código."""
     out: list[str] = []
@@ -370,8 +452,13 @@ def parse_blocks(markdown: str) -> list[Block]:
                 cur = lines[i]
                 if item := _item(cur):
                     items.append(item)
-                elif cur.strip() and items and cur.startswith((" ", "\t")):
-                    items[-1].text += f" {cur.strip()}"
+                elif (
+                    cur.startswith((" ", "\t"))
+                    and cur.strip()
+                    and not cur.strip().startswith("```")
+                    and not _is_table_start(lines, i)
+                ):
+                    items[-1].text += f"\n{cur.strip()}"
                 else:
                     break
                 i += 1
@@ -393,12 +480,20 @@ def parse_blocks(markdown: str) -> list[Block]:
             para.append(cur)
             i += 1
         blocks.append(Block("paragraph", lines=para))
+    _number_lists(blocks)
     return blocks
 
 
-def _paragraph_markup(lines: list[str]) -> str:
-    # Igual que en el chat: cada salto de línea del modelo se respeta.
-    return "<br/>".join(inline(raw.rstrip("\\").strip()) for raw in lines)
+def _paragraphs(
+    lines: list[str], style: ParagraphStyle, bullet: str | None = None
+) -> list[Paragraph]:
+    """Igual que en el chat: cada salto de línea del modelo se respeta."""
+    out: list[Paragraph] = []
+    for start in range(0, len(lines), MAX_PARAGRAPH_LINES):
+        chunk = lines[start : start + MAX_PARAGRAPH_LINES]
+        markup = "<br/>".join(inline(raw.rstrip("\\").strip()) for raw in chunk)
+        out.append(_para(markup, style, None if start else bullet))
+    return out
 
 
 def _styles() -> dict[str, ParagraphStyle]:
@@ -479,7 +574,7 @@ def _table(rows: list[list[str]], width: float, st: dict[str, ParagraphStyle]) -
         rest = (width - first) / (ncols - 1)
         widths = [first] + [rest] * (ncols - 1)
     data = [
-        [_para(inline(c), st["cellhead" if r == 0 else "cell"]) for c in row]
+        [_para(inline(c, cell=True), st["cellhead" if r == 0 else "cell"]) for c in row]
         for r, row in enumerate(rows)
     ]
     table = Table(data, colWidths=widths, repeatRows=1)
@@ -503,12 +598,14 @@ def _table_as_cards(rows: list[list[str]], st: dict[str, ParagraphStyle]) -> lis
     """Alternativa cuando la tabla no cabe: una ficha por fila."""
     header, body = rows[0], rows[1:]
     if not body:
-        cells = [inline(h) for h in header if h]
+        cells = [inline(h, cell=True) for h in header if h]
         return [_para("<br/>".join(cells), st["cellhead"]), Spacer(1, 8)]
     out: list = []
     for row in body:
         parts = [
-            f"<b>{inline(h)}:</b> {inline(c)}" if h else inline(c)
+            f"<b>{inline(h, cell=True)}:</b> {inline(c, cell=True)}"
+            if h
+            else inline(c, cell=True)
             for h, c in zip_longest(header, row, fillvalue="")
             if c
         ]
@@ -533,7 +630,7 @@ def _list(block: Block, st: dict[str, ParagraphStyle]) -> list:
             spaceAfter=2,
         )
         bullet = f"{item.number}." if item.ordered else "•"
-        out.append(_para(inline(item.text), style, bullet))
+        out.extend(_paragraphs(item.text.split("\n"), style, bullet))
     return out
 
 
@@ -550,7 +647,7 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
             )
             out.append(_heading(block.lines[0], style))
         elif block.kind == "paragraph":
-            out.append(_para(_paragraph_markup(block.lines), st["body"]))
+            out.extend(_paragraphs(block.lines, st["body"]))
         elif block.kind == "list":
             out.extend(_list(block, st))
             out.append(Spacer(1, 4))
@@ -560,7 +657,7 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
             else:
                 out.extend(_table(block.rows, width, st))
         elif block.kind == "quote":
-            out.append(_para(_paragraph_markup(block.lines), st["quote"]))
+            out.extend(_paragraphs(block.lines, st["quote"]))
         elif block.kind == "rule":
             out.append(
                 HRFlowable(
@@ -578,7 +675,7 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
 
 
 def _plain(text: str) -> str:
-    text = re.sub(r"[*_`#]+", "", text)
+    text = re.sub(r"\\(?=[*_`#|])|[*_`#]+", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -604,9 +701,23 @@ def _render(markdown: str, context_line: str, created_at: datetime | None) -> by
     st = _styles()
     blocks = parse_blocks(markdown)
     title = document_title(markdown)
-    # El primer título se usa como encabezado del documento.
-    if blocks and blocks[0].kind == "heading":
-        blocks = blocks[1:]
+    # El título que abre el documento (a lo más tras una línea «Aquí tienes:») lo
+    # encabeza y no se repite. Cualquier otro se queda en su lugar.
+    heading = title
+    first = next((n for n, b in enumerate(blocks) if b.kind == "heading"), None)
+    intro = (
+        first == 1
+        and blocks[1].level == 1
+        and blocks[0].kind == "paragraph"
+        and len(blocks[0].lines) == 1
+        and blocks[0].lines[0].rstrip().endswith(":")
+    )
+    if first == 0 or intro:
+        if _plain(blocks[first].lines[0]):
+            heading = blocks[first].lines[0]
+        blocks = blocks[:first] + blocks[first + 1 :]
+    elif first is not None:
+        heading = "Material de Luna"
     date_text = created_at.strftime("%d/%m/%Y") if created_at else ""
     meta = " · ".join(part for part in (context_line, date_text) if part)
 
@@ -642,7 +753,7 @@ def _render(markdown: str, context_line: str, created_at: datetime | None) -> by
             title=title,
             author="Acenta",
         )
-        head = [_heading(title, st["title"])]
+        head = [_heading(heading, st["title"])]
         if meta:
             head.append(_para(escape(_drop_unsupported(meta)), st["meta"]))
         head.append(HRFlowable(width="100%", thickness=0.6, color=RULE, spaceAfter=10))
