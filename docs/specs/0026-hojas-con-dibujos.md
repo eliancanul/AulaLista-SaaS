@@ -34,11 +34,11 @@ Base aprobada el 23 de diciembre de 2026: [mockups/0025](mockups/0025), imágene
 | `jarras` | cuartos de litro en cada jarra | escribe cuántos litros hay | 2–3 jarras de 2 litros |
 | `problema` | texto, respuesta y unidad | dibuja cómo lo pensó y completa la respuesta | 1 recuadro |
 
-`silabas` sólo usa el nombre de los dibujos del catálogo. Las preguntas de `votos` (cuál ganó, cuántos más, cuántos en total) las redacta el código.
+`silabas` sólo usa el nombre de los dibujos del catálogo, con su división; otra división («lib-ro») se rechaza con `worksheet_syllables_mismatch`. Las preguntas de `votos` (cuál ganó, cuántos más, cuántos en total) las redacta el código.
 
 ## Catálogo de dibujos
 
-Trazos propios en `worksheet_icons.py`, con nombre, género y plural. Primer catálogo: manzana, naranja, plátano, pera, casa, luna, gato, mesa, barco, libro, sol, flor, árbol, pelota, pez, vaso, más los letreros de la imagen 4 (lavabo, basura, salida). Agregar uno es agregar una entrada.
+Trazos propios en `worksheet_icons.py`, con nombre, género, plural y división silábica. Primer catálogo: manzana, naranja, plátano, pera, casa, luna, gato, mesa, barco, libro, sol, flor, árbol, pelota, pez, vaso, más los letreros de la imagen 4 (lavabo, basura, salida). Luego animales, comida, escuela, casa, transporte, naturaleza y ropa. Agregar uno es agregar una entrada.
 
 ## Encaje
 
