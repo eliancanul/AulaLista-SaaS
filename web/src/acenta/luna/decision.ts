@@ -76,7 +76,7 @@ export function maskStudents(text: string, students: readonly Student[]): Masked
   const roster = students.map((student) => {
     const { givenParts, surnameParts } = studentTokens(student);
     const names = (parts: string[]) => parts.flatMap(wordKeys).filter((p) => !PARTICLES.has(p));
-    return { id: student.id, given: new Set(names(givenParts)), all: new Set(names([...givenParts, ...surnameParts])) };
+    return { id: student.id, fullGiven: names(givenParts).join(" "), given: new Set(names(givenParts)), all: new Set(names([...givenParts, ...surnameParts])) };
   });
   const known = new Set(roster.flatMap((s) => [...s.all]));
   const words: Word[] = [...text.matchAll(WORD)].map((m) => ({
@@ -139,7 +139,7 @@ const wordKeys = (part: string) => (part.match(WORD) ?? []).map(nameKey);
 /** Un alumno completo, o varios seguidos sin coma («Ana Beto»); si no cuadra, nadie de la lista. */
 function splitRun(
   run: Word[],
-  roster: { id: string; given: Set<string>; all: Set<string> }[],
+  roster: { id: string; fullGiven: string; given: Set<string>; all: Set<string> }[],
 ): { words: Word[]; candidates: string[] }[] {
   const names = (words: Word[]) => words.filter((w) => !PARTICLES.has(w.key)).map((w) => w.key);
   const parts: { words: Word[]; candidates: string[] }[] = [];
@@ -149,7 +149,12 @@ function splitRun(
     for (; to > from; to -= 1) {
       const wanted = names(run.slice(from, to));
       found = wanted.length ? roster.filter((s) => wanted.every((n) => s.all.has(n))).map((s) => s.id) : [];
-      if (found.length) break;
+      if (found.length) {
+        // «José María» y «José María Cruz» son él y no María José de la Cruz; «Ana Sofía», no Ana Sofía Guadalupe.
+        const exact = wanted.length > 1 ? roster.filter((s) => found.includes(s.id) && `${wanted.join(" ")} `.startsWith(`${s.fullGiven} `)).map((s) => s.id) : [];
+        if (exact.length) found = exact;
+        break;
+      }
     }
     const startsWithGiven = from === 0 || roster.some((s) => s.given.has(run[from]!.key));
     if (!found.length || !startsWithGiven) return [{ words: run, candidates: [] }];
@@ -381,11 +386,11 @@ export function runLocalCommand(
 ): LunaExecutionResult {
   const masked = maskStudents(text, repo.snapshot().students);
   // «N.º 5» y «núm. 5» son «#5».
-  const said = normalizeText(masked.text).replace(/(?<!\banexo\s*)(?<!\w)(?:num\.?|n\.?\s*º|no\.)\s*(?=\d)/g, "#");
+  const said = normalizeText(masked.text).replace(/(?<!\banexo\s*)(?<!\w)(?:num\.?|n\.?\s*[º°]|no\.)\s*(?=\d)/g, "#");
   // Los números de lista («#5») no llevan marca, pero se cuidan igual que los nombres.
   const refs = [
     ...Object.keys(masked.marks),
-    ...[...said.matchAll(/(?<!anexo\s*)#(\d{1,2})\b|\b(?:el|la|al|numero)\s+(\d{1,2})\b(?!\s+de\b|:)/g)].map((m) => `#${m[1] ?? m[2]}`),
+    ...[...said.matchAll(new RegExp(`(?<!anexo\\s*)#(\\d{1,2})\\b|\\b(?:el|la|al|numero)\\s+(\\d{1,2})\\b(?!\\s+de\\s+(?:${MONTH})\\b|:\\d)`, "g"))].map((m) => `#${m[1] ?? m[2]}`),
   ];
   const claims = (["falta", "retardo"] as const).some((claim) => refs.length > 0 && saysOf(said, claim, refs));
   if (ALL_YES.test(said) && (!claims || ABOUT_WORK.test(said))) {
@@ -406,6 +411,7 @@ export function runLocalCommand(
             : null;
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
   // «A Bruno le faltó completar el anexo 1» tampoco lo es.
+  const about: Claim = claim === "falta" && /\banexo\b/.test(said) ? "no_entregaron" : claim ?? "falta";
   const mixed =
     claim === "falta" &&
     ((/\bles? falt\w+/.test(said) && /\banexo\b/.test(said)) ||
@@ -423,14 +429,15 @@ export function runLocalCommand(
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
-  if (claim && refs.length && (mixed || contrary || restOut || !isStated(said, claim, refs))) return unclear(text, claim);
+  if (claim && refs.length && (mixed || contrary || restOut || !isStated(said, claim, refs))) return unclear(text, about);
   // «Nadie hizo el anexo 14», «10 niños hicieron el anexo 14»: sin un nombre, las reglas de texto se lo darían por entregado a todos.
   const everyone = opensAnnex(said) || everyoneDidAnnex(masked.text, repo.snapshot());
   // «Faltó Pablo Ruiz», «Hola Luna, faltó Bruno»: quién es ya se sabe; leído palabra por palabra, el apellido sería también de otro.
   const state = repo.snapshot();
   const given = refs.flatMap((ref) => (ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref]) ?? []);
   // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
-  if (claim && given.some((mention) => !mention.candidates.length)) return unclear(text, claim);
+  // Lo mismo con un número que no se ubica: «Bruno y el 8…» no puede quedar sólo en Bruno.
+  if (claim && (given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
   return runLunaCommand(text, repo, printer, {
     offline,
     given,

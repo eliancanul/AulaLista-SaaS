@@ -468,4 +468,39 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     expect(absent("Faltó Mateo Rivas").ids).toEqual([]);
     expect(absent("Faltaron Bruno y Mateo Rivas").turn.payload.kind).toBe("limits");
   });
+  it.each([
+    ["Faltaron Bruno y el 8 de la lista", "Faltaron Bruno y #8"],
+    ["Faltaron el 8 y el 11 de la lista", "Faltaron #8 y #11"],
+    ["Bruno y el 8 de la lista llegaron tarde", "Bruno y #8 llegaron tarde"],
+    ["El anexo 14 no lo hicieron Bruno y el 8 de la lista", "El anexo 14 no lo hicieron Bruno y #8"],
+    ["Faltó el 8 de la lista", "Faltó #8"],
+    ["Faltaron Bruno y el 8 de cuarto A", "Faltaron Bruno y #8"],
+  ])("«%s» no pierde a nadie", (text, same) => {
+    const ids = absent(same).ids;
+    expect(ids.length).toBeGreaterThan(0);
+    expect([...absent(text).ids].sort()).toEqual([...ids].sort());
+  });
+  it("un número que no se ubica se pregunta; «el 3 de julio» es la fecha", () => {
+    expect(["limits", "attendance"]).toContain(absent("Faltaron Bruno y núm.8").turn.payload.kind);
+    expect(absent("Faltaron Bruno y núm.8").ids).not.toHaveLength(1);
+    expect(absent("Nadie hizo el anexo 14 el 3 de julio").turn.payload.kind).toBe("limits");
+  });
+  it("el nombre de pila completo gana, con y sin IA", () => {
+    const named = structuredClone(base);
+    const [one, two, three, four] = named.students;
+    one!.name = "De la Cruz López, María José";
+    two!.name = "Cruz Mora, José María";
+    three!.name = "Sol Vela, Ana Sofía Guadalupe";
+    four!.name = "Tec Uc, Ana Sofía";
+    for (const [text, student] of [["Faltó José María", two], ["Faltó José María Cruz", two], ["Faltó María José de la Cruz", one], ["Faltó Ana Sofía", four], ["Faltó María José", one]] as const) {
+      expect(maskStudents(text, named.students).marks.A1!.candidates).toEqual([student!.id]);
+      const { payload } = runLocalCommand(text, new MemoryGroupRepository(structuredClone(named)), DEFAULT_PRINTER_PREFS).turn;
+      expect(payload.kind === "attendance" && payload.affectedIds).toEqual([student!.id]);
+    }
+  });
+  it("al preguntar por un anexo, el ejemplo es de anexo", () => {
+    const { payload } = absent("Le falta el anexo 1 a Regina").turn;
+    expect(JSON.stringify(payload)).toContain("anexo 1 no lo trajo");
+    expect(JSON.stringify(payload)).not.toContain("hoy faltó");
+  });
 });
