@@ -31,11 +31,14 @@ from aulalista_api.database import Base
 from aulalista_api.documents import (
     TeacherDocument,
     add_generated_pdf,
+    check_generated_pdf,
 )
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.openai_agent_chat import (
+    MATERIAL_START_RE,
     AgentChatProvider,
     AgentChatProviderError,
+    AgentChatReply,
     AgentPromptContext,
     ProductDocument,
     SubjectDigest,
@@ -201,7 +204,7 @@ def parse_channel_key(
 
 def _with_title(document: ProductDocument) -> str:
     """El PDF toma su encabezado del primer título; si falta, se usa el del modelo."""
-    if document.markdown.lstrip().startswith("#"):
+    if MATERIAL_START_RE.match(document.markdown):
         return document.markdown
     return f"# {document.title}\n\n{document.markdown}"
 
@@ -259,15 +262,20 @@ def _document_ids(turn: AgentChatTurn) -> tuple[UUID, ...]:
 
     Un turno enrutado comparte documento con su copia en el canal de la materia.
     """
-    ids = [uuid5(turn.operation_id, "documento")]
+    ids = [_document_id(turn.scope_id, turn.operation_id)]
     if turn.delegated_subject_id:
         ids.append(
-            uuid5(
+            _document_id(
+                turn.scope_id,
                 _mirror_operation(turn.operation_id, turn.delegated_subject_id),
-                "documento",
             )
         )
     return tuple(ids)
+
+
+def _document_id(scope_id: UUID, operation_id: UUID) -> UUID:
+    """Con el ámbito: la clave de operación la elige el cliente y puede repetirse en otro."""
+    return uuid5(scope_id, f"documento:{operation_id}")
 
 
 def _mirror_operation(operation_id: UUID, subject_id: str) -> UUID:
@@ -290,6 +298,40 @@ def _turn_documents(
         )
     )
     return {by_document[row.id]: row for row in rows}
+
+
+def _with_group_materials(
+    session: Session,
+    channel: AgentChatChannel,
+    turns: Sequence[AgentChatTurn],
+    subject_id: str | None = None,
+) -> list[AgentChatTurn]:
+    """Añade a los turnos los últimos materiales entregados en el canal del grupo.
+
+    «Agrégale una rúbrica» no nombra materia y «más fácil la de fracciones» puede
+    referirse a una versión corregida ahí: el material debe acompañar al turno en ambos
+    casos. Con `subject_id` se omiten los de otras materias.
+    """
+    recent = session.scalars(
+        select(AgentChatTurn)
+        .where(
+            AgentChatTurn.channel_id == channel.id,
+            AgentChatTurn.number > channel.through_turn,
+            AgentChatTurn.state == "succeeded",
+        )
+        .order_by(AgentChatTurn.number.desc())
+        .limit(MAX_TURNS_RETURNED)
+    ).all()
+    if subject_id is not None:
+        recent = [t for t in recent if t.delegated_subject_id in (None, subject_id)]
+    documents = _turn_documents(session, channel.scope_id, recent)
+    materials = [
+        t for t in recent if t.id in documents and documents[t.id].extracted_text
+    ][:MAX_DOCUMENTS_IN_PROMPT]
+    # La copia en el canal de la materia ya trae el mismo documento.
+    known = {document_id for t in turns for document_id in _document_ids(t)}
+    added = [t for t in materials if known.isdisjoint(_document_ids(t))]
+    return sorted([*turns, *added], key=lambda t: t.finished_at or t.created_at)
 
 
 def _history_messages(
@@ -720,6 +762,7 @@ class AgentChatService:
                             AgentChatChannel.channel_key == sub_key,
                         )
                     )
+                    prior_turns = []
                     if sub_channel is not None:
                         prior_turns = session.scalars(
                             select(AgentChatTurn)
@@ -732,9 +775,10 @@ class AgentChatService:
                             .limit(MAX_ACTIVE_TURNS_IN_PROMPT)
                         ).all()
                         prior_turns.reverse()
-                        messages.extend(
-                            _history_messages(session, scope_id, prior_turns)
-                        )
+                    prior_turns = _with_group_materials(
+                        session, channel, prior_turns, routed_sub_id
+                    )
+                    messages.extend(_history_messages(session, scope_id, prior_turns))
                     messages.append({"role": "user", "content": request.text})
 
                     curricular_summary = resolve_curricular_context_text(
@@ -775,21 +819,7 @@ class AgentChatService:
                         .limit(MAX_ACTIVE_TURNS_IN_PROMPT)
                     ).all()
                     prior_turns.reverse()
-                    # «Agrégale una rúbrica» no nombra materia: el último material
-                    # entregado acompaña al turno aunque fuera de una asignatura.
-                    last_turn = session.scalar(
-                        select(AgentChatTurn).where(
-                            AgentChatTurn.channel_id == channel.id,
-                            AgentChatTurn.number > channel.through_turn,
-                            AgentChatTurn.number == channel.version,
-                            AgentChatTurn.state == "succeeded",
-                            AgentChatTurn.delegated_subject_id.is_not(None),
-                        )
-                    )
-                    if last_turn is not None and _turn_documents(
-                        session, scope_id, [last_turn]
-                    ):
-                        prior_turns.append(last_turn)
+                    prior_turns = _with_group_materials(session, channel, prior_turns)
                     messages.extend(_history_messages(session, scope_id, prior_turns))
                     messages.append({"role": "user", "content": request.text})
 
@@ -887,6 +917,7 @@ class AgentChatService:
 
         finished = datetime.now(UTC)
         pdf_bytes: bytes | None = None
+        checked_pdf = None
         if reply.document is not None:
             # Fuera de la transacción: componer el PDF tarda y no necesita la base.
             try:
@@ -903,8 +934,9 @@ class AgentChatService:
                     ),
                     created_at=finished,
                 )
+                checked_pdf = check_generated_pdf(reply.document.title, pdf_bytes)
             except Exception:
-                self._mark_failed(turn_id, "document_render_error")
+                self._mark_failed(turn_id, "document_render_error", reply)
                 raise MaterialError(502, "document_render_error") from None
         topic, digest = build_compact_digest(request.text, reply.text)
         delegated_subject_id = (
@@ -917,102 +949,122 @@ class AgentChatService:
             )
         )
 
-        with Session(self.engine) as session, session.begin():
-            authorize(session, actor, scope_id)
-            turn = session.get(AgentChatTurn, turn_id, with_for_update=True)
-            channel = session.get(AgentChatChannel, channel_id, with_for_update=True)
-            if turn is None or channel is None:
-                # El grupo se eliminó mientras Luna respondía: la cascada ya borró
-                # el canal y su turno, y no se recrea nada.
-                raise MaterialError(404, "not_found")
-            turn.state = "succeeded"
-            turn.assistant_text = reply.text
-            turn.model = reply.model
-            turn.input_tokens = reply.input_tokens
-            turn.output_tokens = reply.output_tokens
-            turn.estimated_cost_usd = reply.estimated_cost_usd
-            turn.delegated_subject_id = delegated_subject_id
-            turn.finished_at = finished
-            if routed_subject is not None:
-                # Persist the turn inside the isolated internal subject channel so future
-                # turns for this subject keep their own history and compact digest without
-                # polluting other subjects or double-counting token cost.
-                routed_sub_id, routed_sub_name = routed_subject
-                sub_channel = self._get_or_create_channel(
-                    session,
-                    principal=principal_id,
-                    scope_id=scope_id,
-                    target=_Target(session, scope_id, group_id, UUID(routed_sub_id)),
-                    now=finished,
+        try:
+            with Session(self.engine) as session, session.begin():
+                authorize(session, actor, scope_id)
+                turn = session.get(AgentChatTurn, turn_id, with_for_update=True)
+                channel = session.get(
+                    AgentChatChannel, channel_id, with_for_update=True
                 )
-                sub_channel.version += 1
-                sub_channel.summary_topic = topic
-                sub_channel.digest = digest
-                sub_channel.updated_at = finished
-                mirror_op_id = _mirror_operation(operation_id, routed_sub_id)
-                mirror_exists = session.scalar(
-                    select(AgentChatTurn.id).where(
-                        AgentChatTurn.scope_id == scope_id,
-                        AgentChatTurn.operation_id == mirror_op_id,
+                if turn is None or channel is None:
+                    # El grupo se eliminó mientras Luna respondía: la cascada ya borró
+                    # el canal y su turno, y no se recrea nada.
+                    raise MaterialError(404, "not_found")
+                turn.state = "succeeded"
+                turn.assistant_text = reply.text
+                turn.model = reply.model
+                turn.input_tokens = reply.input_tokens
+                turn.output_tokens = reply.output_tokens
+                turn.estimated_cost_usd = reply.estimated_cost_usd
+                turn.delegated_subject_id = delegated_subject_id
+                turn.finished_at = finished
+                if routed_subject is not None:
+                    # Persist the turn inside the isolated internal subject channel so future
+                    # turns for this subject keep their own history and compact digest without
+                    # polluting other subjects or double-counting token cost.
+                    routed_sub_id, routed_sub_name = routed_subject
+                    sub_channel = self._get_or_create_channel(
+                        session,
+                        principal=principal_id,
+                        scope_id=scope_id,
+                        target=_Target(
+                            session, scope_id, group_id, UUID(routed_sub_id)
+                        ),
+                        now=finished,
                     )
-                )
-                if mirror_exists is None:
-                    session.add(
-                        AgentChatTurn(
-                            channel_id=sub_channel.id,
-                            scope_id=scope_id,
-                            actor_id=principal_id,
-                            operation_id=mirror_op_id,
-                            number=sub_channel.version,
-                            context_revision=sub_channel.context_revision,
-                            user_text=request.text,
-                            assistant_text=reply.text,
-                            state="succeeded",
-                            model=reply.model,
-                            input_tokens=None,
-                            output_tokens=None,
-                            estimated_cost_usd=None,
-                            delegated_subject_id=None,
-                            created_at=finished,
-                            finished_at=finished,
+                    sub_channel.version += 1
+                    sub_channel.summary_topic = topic
+                    sub_channel.digest = digest
+                    sub_channel.updated_at = finished
+                    mirror_op_id = _mirror_operation(operation_id, routed_sub_id)
+                    mirror_exists = session.scalar(
+                        select(AgentChatTurn.id).where(
+                            AgentChatTurn.scope_id == scope_id,
+                            AgentChatTurn.operation_id == mirror_op_id,
                         )
                     )
-                channel.updated_at = finished
-            else:
-                channel.summary_topic = topic
-                channel.digest = digest
-                channel.updated_at = finished
-            document = None
-            if reply.document is not None and pdf_bytes is not None:
-                # Mismo commit que el turno: no hay respuesta sin su PDF ni PDF huérfano.
-                document = add_generated_pdf(
-                    session,
-                    document_id=uuid5(
-                        _mirror_operation(operation_id, routed_subject[0])
-                        if routed_subject is not None
-                        else operation_id,
-                        "documento",
-                    ),
-                    scope_id=scope_id,
-                    actor_id=principal_id,
-                    title=reply.document.title,
-                    markdown=reply.document.markdown,
-                    pdf=pdf_bytes,
-                    now=finished,
-                )
-            session.flush()
-            return {
-                "channel": _channel_summary(channel),
-                "turn": _turn_payload(turn, document),
-            }
+                    if mirror_exists is None:
+                        session.add(
+                            AgentChatTurn(
+                                channel_id=sub_channel.id,
+                                scope_id=scope_id,
+                                actor_id=principal_id,
+                                operation_id=mirror_op_id,
+                                number=sub_channel.version,
+                                context_revision=sub_channel.context_revision,
+                                user_text=request.text,
+                                assistant_text=reply.text,
+                                state="succeeded",
+                                model=reply.model,
+                                input_tokens=None,
+                                output_tokens=None,
+                                estimated_cost_usd=None,
+                                delegated_subject_id=None,
+                                created_at=finished,
+                                finished_at=finished,
+                            )
+                        )
+                    channel.updated_at = finished
+                else:
+                    channel.summary_topic = topic
+                    channel.digest = digest
+                    channel.updated_at = finished
+                document = None
+                if reply.document is not None and checked_pdf is not None:
+                    # Mismo commit que el turno: no hay respuesta sin su PDF ni PDF huérfano.
+                    document = add_generated_pdf(
+                        session,
+                        document_id=_document_id(
+                            scope_id,
+                            _mirror_operation(operation_id, routed_subject[0])
+                            if routed_subject is not None
+                            else operation_id,
+                        ),
+                        scope_id=scope_id,
+                        actor_id=principal_id,
+                        validated=checked_pdf[0],
+                        page_count=checked_pdf[1],
+                        markdown=reply.document.markdown,
+                        pdf=pdf_bytes,
+                        now=finished,
+                    )
+                session.flush()
+                return {
+                    "channel": _channel_summary(channel),
+                    "turn": _turn_payload(turn, document),
+                }
+        except MaterialError as error:
+            self._mark_failed(turn_id, error.code, reply)
+            raise
+        except Exception:
+            # Sin esto el turno quedaría «generando» para siempre.
+            self._mark_failed(turn_id, "chat_save_error", reply)
+            raise MaterialError(502, "chat_save_error") from None
 
-    def _mark_failed(self, turn_id: UUID, error_code: str) -> None:
+    def _mark_failed(
+        self, turn_id: UUID, error_code: str, reply: AgentChatReply | None = None
+    ) -> None:
+        """Con `reply` conserva el consumo: el modelo ya cobró aunque no haya entrega."""
         with Session(self.engine) as session, session.begin():
             turn = session.get(AgentChatTurn, turn_id, with_for_update=True)
             if turn is not None and turn.state == "generating":
                 turn.state = "failed"
                 turn.error_code = error_code[:120]
                 turn.finished_at = datetime.now(UTC)
+                if reply is not None:
+                    turn.input_tokens = reply.input_tokens
+                    turn.output_tokens = reply.output_tokens
+                    turn.estimated_cost_usd = reply.estimated_cost_usd
 
     @staticmethod
     def _get_or_create_channel(

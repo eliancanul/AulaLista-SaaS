@@ -44,7 +44,7 @@ export function TurnDocumentCard({
           >
             Abrir
           </button>
-          <a className="luna-export-btn is-quiet" href={`${url}?download=true`}>
+          <a className="luna-export-btn is-quiet" href={`${url}?download=true`} download>
             <UiIcon name="download" size={15} />
             <span>Descargar</span>
           </a>

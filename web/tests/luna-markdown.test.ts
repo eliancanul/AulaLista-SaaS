@@ -149,7 +149,7 @@ describe("TurnDocument", () => {
     expect(html).toContain("3 páginas");
     expect(html).toContain("Guardado en Documentos");
     expect(html).toContain(">Abrir</button>");
-    expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true"');
+    expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true" download=""');
   });
 
   it("un documento eliminado no ofrece abrirlo", () => {

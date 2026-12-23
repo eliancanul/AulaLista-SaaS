@@ -18,6 +18,7 @@ from aulalista_api.agent_chat import (
     AgentChatService,
     AgentContextRequest,
     AgentTurnRequest,
+    _with_title,
 )
 from aulalista_api.materials import MaterialError
 from aulalista_api.openai_agent_chat import (
@@ -26,6 +27,7 @@ from aulalista_api.openai_agent_chat import (
     AgentPromptContext,
     FakeAgentChatProvider,
     OpenAIAgentChatProvider,
+    ProductDocument,
     _parse_reply,
     build_agent_instructions,
     load_agent_chat_provider_from_env,
@@ -665,6 +667,177 @@ def test_failed_pdf_leaves_no_answer_and_no_document(auth_factory, monkeypatch):
         assert client.get(f"{base}/documents").json()["items"] == []
 
 
+def _teacher_chat(client, sender, email, subjects):
+    """Canal del grupo listo para conversar; `ask` lleva la versión por su cuenta."""
+    base, headers = _teacher(client, sender, email)
+    group = _group(client, base, headers, subjects)["id"]
+    url = f"{base}/agent-chat/channels/orchestrator:{group}"
+
+    def ask(text):
+        channel = client.get(url).json()["channel"]
+        return client.post(
+            f"{url}/turns",
+            json={
+                "text": text,
+                "expected_version": channel["version"],
+                "agent_kind": "orchestrator",
+                "group_id": group,
+            },
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+
+    return base, url, ask
+
+
+def test_material_survives_failed_and_small_talk_turns(auth_factory, monkeypatch):
+    factory, sender = auth_factory
+    fake = FakeAgentChatProvider()
+    with factory() as client:
+        client.app.state.agent_chat._explicit_provider = fake
+        _, _, ask = _teacher_chat(
+            client, sender, "teacher-pdf-memoria@example.test", ["Matemáticas"]
+        )
+
+        def sent():
+            return json.dumps(fake.calls[-1][1], ensure_ascii=False)
+
+        made = ask("Haz una planeación de fracciones").json()["turn"]
+        assert made["delegated_subject_id"]
+
+        # Un intento fallido en medio no hace olvidar el material.
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                fake,
+                "generate",
+                lambda **_k: (_ for _ in ()).throw(
+                    AgentChatProviderError("chat_timeout", status=504)
+                ),
+            )
+            assert ask("Agrégale una rúbrica").status_code == 504
+        assert ask("Agrégale una rúbrica").status_code == 201
+        assert sent().count("[Documento entregado]") == 1
+
+        # Tampoco una charla breve.
+        assert ask("Gracias").status_code == 201
+        assert ask("Agrégale una tarea").status_code == 201
+        assert sent().count("[Documento entregado]") == 1
+
+        # La versión corregida se guardó en el canal general; al volver a nombrar el
+        # tema llega ella, después de la original y sin repetir ésta.
+        fixed = ask("Corrige esa planeación: versión dos").json()["turn"]
+        assert fixed["document"]
+        assert fake.calls[-1][0].agent_kind == "orchestrator"
+        assert ask("Haz más fácil la de fracciones").status_code == 201
+        assert fake.calls[-1][0].agent_kind == "subject"
+        assert sent().count("[Documento entregado]") == 2
+        last = [m for m in fake.calls[-1][1] if "[Documento entregado]" in m["content"]]
+        assert "versión dos" in last[-1]["content"]
+
+
+def test_routed_turn_skips_materials_of_other_subjects(auth_factory):
+    factory, sender = auth_factory
+    fake = FakeAgentChatProvider()
+    with factory() as client:
+        client.app.state.agent_chat._explicit_provider = fake
+        _, _, ask = _teacher_chat(
+            client,
+            sender,
+            "teacher-pdf-materias@example.test",
+            ["Matemáticas", "Español"],
+        )
+        assert ask("Haz una planeación de Español").status_code == 201
+        assert ask("Haz una actividad de Matemáticas").status_code == 201
+        assert fake.calls[-1][0].subject_name == "Matemáticas"
+        assert "[Documento entregado]" not in json.dumps(fake.calls[-1][1])
+
+
+@pytest.mark.parametrize(
+    ("target", "code"),
+    [
+        ("aulalista_api.documents.PdfReader", "document_render_error"),
+        ("aulalista_api.agent_chat.add_generated_pdf", "chat_save_error"),
+    ],
+)
+def test_no_failure_leaves_the_turn_generating(auth_factory, monkeypatch, target, code):
+    factory, sender = auth_factory
+    with factory() as client:
+        client.app.state.agent_chat._explicit_provider = FakeAgentChatProvider()
+        base, url, ask = _teacher_chat(
+            client, sender, "teacher-pdf-guardar@example.test", ["Matemáticas"]
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                target, lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("roto"))
+            )
+            sent = ask("Haz una planeación")
+        assert (sent.status_code, sent.json()["detail"]) == (502, code)
+        failed = client.get(url).json()["turns"][-1]
+        assert (failed["state"], failed["error_code"]) == ("failed", code)
+        assert failed["assistant_text"] is None and failed["document"] is None
+        # El modelo ya cobró: el consumo cuenta para el tope.
+        assert failed["usage"]["estimated_cost_usd"] == "0.000044"
+        assert client.get(f"{base}/documents").json()["items"] == []
+        assert ask("Haz una planeación").status_code == 201
+
+
+def test_same_operation_key_in_two_accounts_makes_two_documents(auth_factory):
+    factory, sender = auth_factory
+    operation = str(uuid4())
+    ids = set()
+    for email in ("teacher-pdf-uno@example.test", "teacher-pdf-dos@example.test"):
+        with factory() as client:
+            client.app.state.agent_chat._explicit_provider = FakeAgentChatProvider()
+            base, headers = _teacher(client, sender, email)
+            group = _group(client, base, headers, ["Matemáticas"])["id"]
+            sent = client.post(
+                f"{base}/agent-chat/channels/orchestrator:{group}/turns",
+                json={
+                    "text": "Haz una planeación",
+                    "expected_version": 0,
+                    "agent_kind": "orchestrator",
+                    "group_id": group,
+                },
+                headers={**headers, "Idempotency-Key": operation},
+            )
+            assert sent.status_code == 201, sent.text
+            ids.add(sent.json()["turn"]["document"]["id"])
+    assert len(ids) == 2
+
+
+def test_reply_drops_characters_postgres_cannot_store():
+    # Tal como llega en JSON: NUL, un sustituto suelto y un emoji completo.
+    text, document = _parse_reply(
+        r'{"mensaje": "Lista\u0000 \ud83d.", "documento": '
+        r'{"titulo": "R\ud83dúbrica", "contenido": "# A \ud83d\ude00\u0000 \udc00b"}}'
+    )
+    assert text == "Lista ."
+    assert document.title == "Rúbrica"
+    assert document.markdown == "# A 😀 b"
+
+
+def test_material_over_the_pdf_limit_is_an_error_not_a_cut():
+    for reply in (
+        {"mensaje": "Lista.", "documento": {"titulo": "A", "contenido": "a" * 33_000}},
+        {"mensaje": "# A\n\n" + "a" * 33_000, "documento": None},
+    ):
+        with pytest.raises(AgentChatProviderError) as error:
+            _parse_reply(json.dumps(reply))
+        assert error.value.code == "chat_incomplete"
+
+
+@pytest.mark.parametrize(
+    ("markdown", "starts"),
+    [
+        ("# Mi título\n\ntexto", "# Mi título"),
+        ("Aquí tienes:\n\n# Mi título", "Aquí tienes:"),
+        ("## Inicio\n\ntexto", "# Rúbrica\n\n## Inicio"),
+        ("texto", "# Rúbrica\n\ntexto"),
+    ],
+)
+def test_pdf_always_has_its_title(markdown, starts):
+    assert _with_title(ProductDocument("Rúbrica", markdown)).startswith(starts)
+
+
 @pytest.mark.parametrize(
     ("reply", "title", "message"),
     [
@@ -683,6 +856,20 @@ def test_failed_pdf_leaves_no_answer_and_no_document(auth_factory, monkeypatch):
             "Preparé «Lotería». Revísalo antes de usarlo con tu grupo.",
         ),
         (
+            {
+                "mensaje": "Claro, aquí tienes:\n\n# Lotería\n\n" + "carta " * 150,
+                "documento": None,
+            },
+            "Lotería",
+            "Preparé «Lotería». Revísalo antes de usarlo con tu grupo.",
+        ),
+        # Una explicación larga con subtítulos sigue siendo conversación.
+        (
+            {"mensaje": "Te explico.\n\n## Por qué\n\n" + "a" * 800, "documento": None},
+            None,
+            "Te explico.\n\n## Por qué\n\n" + "a" * 800,
+        ),
+        (
             {"mensaje": "Claro, ¿de qué tema?", "documento": None},
             None,
             "Claro, ¿de qué tema?",
@@ -696,7 +883,13 @@ def test_reply_separates_message_from_material(reply, title, message):
 
 
 @pytest.mark.parametrize(
-    "raw", ["no es JSON", "[]", '{"mensaje": "", "documento": null}']
+    "raw",
+    [
+        "no es JSON",
+        "[]",
+        '{"mensaje": "", "documento": null}',
+        '{"mensaje": "Lista.", "documento": {"titulo": "A", "contenido": " "}}',
+    ],
 )
 def test_reply_without_valid_structure_is_an_error(raw):
     with pytest.raises(AgentChatProviderError):

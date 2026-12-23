@@ -235,6 +235,7 @@ export function DocumentsView({
     setNotice("");
     try {
       const purged = await client.revokeDocument(doc.id);
+      controller.agentChat.markDocumentRevoked(purged.id);
       setDocs((prev) => prev.map((d) => (d.id === purged.id ? purged : d)));
       if (selected?.id === purged.id) {
         setSelected(purged);
@@ -525,6 +526,7 @@ export function DocumentsView({
                     <a
                       className="dc-btn"
                       href={`${documentFileUrl(controller.api, selected.id)}?download=true`}
+                      download
                     >
                       Descargar
                     </a>

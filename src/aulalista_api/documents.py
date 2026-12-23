@@ -40,6 +40,7 @@ from aulalista_api.didactic_generators import (
 )
 from aulalista_api.document_security import (
     DocumentValidationError,
+    ValidatedDocumentBytes,
     sniff_and_validate_document,
 )
 from aulalista_api.document_worker import run_isolated_extraction
@@ -278,13 +279,23 @@ def document_payload(
     return out
 
 
+def check_generated_pdf(title: str, pdf: bytes) -> tuple[ValidatedDocumentBytes, int]:
+    """Valida un PDF hecho por Luna y cuenta sus páginas, antes de abrir la transacción."""
+    plain_title = re.sub(r"[^A-Za-z0-9áéíóúÁÉÍÓÚñÑüÜ-]+", " ", title).strip()[:100]
+    validated = sniff_and_validate_document(
+        filename=f"{plain_title or 'Material de Luna'}.pdf", raw=pdf
+    )
+    return validated, len(PdfReader(BytesIO(pdf)).pages)
+
+
 def add_generated_pdf(
     session: Session,
     *,
     document_id: UUID,
     scope_id: UUID,
     actor_id: UUID,
-    title: str,
+    validated: ValidatedDocumentBytes,
+    page_count: int,
     markdown: str,
     pdf: bytes,
     now: datetime,
@@ -293,10 +304,6 @@ def add_generated_pdf(
 
     `extracted_text` conserva el Markdown de origen, no una lectura del PDF.
     """
-    plain_title = re.sub(r"[^A-Za-z0-9áéíóúÁÉÍÓÚñÑüÜ-]+", " ", title).strip()[:100]
-    validated = sniff_and_validate_document(
-        filename=f"{plain_title or 'Material de Luna'}.pdf", raw=pdf
-    )
     row = TeacherDocument(
         id=document_id,
         scope_id=scope_id,
@@ -307,7 +314,7 @@ def add_generated_pdf(
         sha256=validated.sha256,
         status="ready",
         extracted_text=markdown,
-        page_count=len(PdfReader(BytesIO(pdf)).pages),
+        page_count=page_count,
         ocr_engine="luna",
         created_at=now,
         updated_at=now,
