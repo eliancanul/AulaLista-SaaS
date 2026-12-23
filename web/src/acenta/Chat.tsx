@@ -26,7 +26,7 @@ import {
   type PrinterPrefs,
   type QuickToolAction,
 } from "./luna";
-import { canReplay, replayPendingTurns } from "./luna/retry";
+import { appendTurn, canReplay, replayPendingTurns } from "./luna/retry";
 import "./chat.css";
 import "./luna/luna.css";
 
@@ -489,7 +489,7 @@ export function Chat({
     ? !busy
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
-  const [waitingGroup, setWaitingGroup] = useState(false);
+  const [waitingGroup, setWaitingGroup] = useState<string | null>(null);
   const [emptyGroupNotice, setEmptyGroupNotice] = useState<string | null>(null);
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
@@ -515,27 +515,18 @@ export function Chat({
 
   const appendLunaResult = (res: ReturnType<typeof runLunaCommand>) => {
     if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
-    setLunaTurns((prev) => {
-      const updated = res.replacesKind
-        ? prev.map((t) =>
-            t.payload.kind === res.replacesKind && t.status !== "replaced"
-              ? { ...t, status: "replaced" as const }
-              : t,
-          )
-        : prev;
-      return [...updated, res.turn];
-    });
+    setLunaTurns((prev) => appendTurn(prev, res));
     setLunaAnnouncement(res.turn.assistantText);
   };
 
   /** Falso, con aviso visible, mientras el grupo no haya cargado: sin sus datos la orden se perdería. */
   const groupReady = () => {
     if (groupLoaded) {
-      setWaitingGroup(false);
+      setWaitingGroup(null);
       return true;
     }
     if (groupSaveState?.phase === "error") void groupRepo?.load?.();
-    setWaitingGroup(true);
+    setWaitingGroup(lunaGroupId);
     return false;
   };
 
@@ -1116,7 +1107,7 @@ export function Chat({
       {(useAgentChat ? agentThread.error : thread.error) && (
         <p role="alert" className="chat-error">{useAgentChat ? agentThread.error : thread.error}</p>
       )}
-      {waitingGroup && !groupLoaded && (
+      {waitingGroup === lunaGroupId && !groupLoaded && (
         <p role="status" className="chat-status">
           Todavía no cargan los datos de este grupo. Tu mensaje sigue aquí; envíalo en un momento.
         </p>
