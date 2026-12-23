@@ -7,6 +7,7 @@ import {
   isClassDay,
   type GroupRepository,
   type GroupState,
+  type Instrument,
   type ISODate,
   type Student,
 } from "../grupo";
@@ -14,6 +15,7 @@ import {
   buildNoticeTurn,
   findAnnexByNumber,
   normalizeText,
+  orderedInstrument,
   runLunaCommand,
   studentTokens,
   type GivenMention,
@@ -272,20 +274,17 @@ export function runDecision(
       return runNaming({ kind: "annex-done", students: found.students, annexNumber: decision.numero }, decision.alumnos);
     }
     case "calificar": {
-      const students = exceptions(text, state);
+      const query = unmask(decision.producto);
+      const preferred = ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo];
+      const students = exceptions(text, state, orderedInstrument(state.instruments, query, preferred));
       if (!students) {
         return notice(
-          "No supe a quién dejar en «No», así que no califiqué a nadie.",
-          "Escribe su nombre como está en la lista o su número, por ejemplo «todo en sí, menos #5».",
+          "No me quedó claro a quién poner «Sí» y a quién «No», así que no califiqué a nadie.",
+          "Para todo el grupo di «todo en sí»; con excepciones, «todo en sí, menos #5» o el nombre como está en la lista.",
           "evaluar",
         );
       }
-      return run({
-        kind: "instrument",
-        query: unmask(decision.producto),
-        preferred: ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo],
-        students,
-      });
+      return run({ kind: "instrument", query, preferred, students });
     }
     case "consultar_faltas":
       return run({ kind: "absences" });
@@ -331,7 +330,9 @@ const written = (number: number) => {
 /** El número va junto a «anexo»; el de un alumno o un día no cuenta, y dos anexos a la vez no son una orden. */
 function namesAnnex(text: string, number: number): boolean {
   // «Anexos 3, 4 y 5»: anotar sólo uno callaría los demás.
-  if (/\banexos\s*\d+\s*(?:,|y|e|ni)\s*\d/.test(normalizeText(text))) return false;
+  const other = `(?:\\d|(?:${NUMBER_WORDS.join("|")})\\b)`;
+  const several = `\\banexos\\s*[\\d\\w]+\\s*(?:,|y|e|ni|al?)\\s*(?:el\\s+)?${other}|\\banexo\\s*\\d+\\s*,\\s*${other}`;
+  if (new RegExp(several).test(normalizeText(text))) return false;
   return new RegExp(`\\banexos?\\s*${NUMBER_MARK}?\\s*${written(number)}(?!\\s*(?:y|e|ni)\\s+(?:el\\s+)?(?:anexo\\s*)?\\d)`).test(
     normalizeText(text),
   );
@@ -407,18 +408,21 @@ function meansEveryone(masked: string, about: "asistencia" | "anexo", state: Gro
     return everyone && !has(/\b(no|nadie|ningun[oa]|falt\w*|sin)\b/) && has(/\b(entreg|traj|hizo|hicieron|cumpl|termin)/);
   }
   // «Todos los que vinieron llegaron a tiempo» habla de una parte del grupo.
-  if (has(/\b(los|las|todos|todas|el|al) que\b|\bno falt(o|aron) tod/)) return false;
+  if (has(/(?<!\b(marca|pon|registra|anota)) que\b|\b(los|alumnos|ninos) presentes\b/)) return false;
+  if (has(/\bno falt(o|aron)( hoy| ayer)? tod/)) return false;
   // «No faltó nadie» y «sin faltas» también son todos; «nadie vino» o «faltaron todos», lo contrario.
   const noAbsences = has(/\b(no falt(o|aron)|no hubo faltas?|(sin|cero) faltas?|(nadie|ningun[oa]) falto)\b/);
   const rest = said.replace(/\b(no falt(o|aron)( (nadie|ningun[oa]))?|no hubo faltas?|(sin|cero) faltas?|(nadie|ningun[oa]) falto)\b/g, " ");
-  if (/\b(no|nadie|ningun[oa]|falt\w*|sin|anexo|tarea|entreg\w*|traj\w*)\b/.test(rest)) return false;
+  if (/\b(no|nadie|ningun[oa]|falt\w*|sin|cero|anexo|tarea|entreg\w*|traj\w*)\b/.test(rest)) return false;
   return everyone || noAbsences;
 }
 
 const FULL_MARKS_WORDS = new Set(
   (
-    "lista cotejo rubrica escala valorativa califica calificar calificame evalua evaluar pon ponle ponles marca marcales registra " +
-    "de del la el los en con para a al y ya hoy todo todos todas grupo salon proyecto por favor luna hola oye mi"
+    "lista cotejo rubrica escala valorativa proyecto califica calificar calificame evalua evaluar evaluemos " +
+    "pon poner pones ponle ponles ponme marca marcar marcales registra registrar llena llenar abre abrir haz usa aplica aplicar " +
+    "voy vamos quiero necesito puedes me mi lo la el los en con para a al y ya de del hoy por favor " +
+    "luna hola oye gracias buenos buenas dias tardes noches todo todos todas grupo salon clase alumnos ninos"
   ).split(" "),
 );
 
@@ -426,16 +430,23 @@ const FULL_MARKS_WORDS = new Set(
  * Alumnos de «todo en sí, menos…». `null` si la frase dice algo más («para las niñas», «Kevin pendiente»):
  * calificaría a todo el grupo sin que lo pidiera.
  */
-function exceptions(text: string, state: GroupState): GivenMention[] | null {
+function exceptions(text: string, state: GroupState, instrument: Instrument | null): GivenMention[] | null {
   const said = normalizeText(text);
   const all = /\btodo en si\b/.exec(said);
   if (!all) return [];
-  // Un nombre sólo se acepta fuera de la excepción si es parte del título («Reyes Magos»).
-  const titles = new Set(
-    state.instruments.flatMap((i) => normalizeText(`${i.title} ${i.project ?? ""}`).match(/[\p{L}\p{N}]+/gu) ?? []),
+  // Del título sólo valen sus palabras; «a Regina» o «el 2» señalan a alguien aunque el título los incluya.
+  const title = new Set(
+    instrument ? normalizeText(`${instrument.title} ${instrument.project ?? ""}`).match(/[\p{L}\p{N}]+/gu) : [],
   );
-  const understood = (part: string) =>
-    (part.match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => FULL_MARKS_WORDS.has(w) || titles.has(w));
+  const people = new Set(state.students.flatMap((s) => studentTokens(s).allParts));
+  const understood = (part: string) => {
+    const words = part.match(/[\p{L}\p{N}]+/gu) ?? [];
+    return words.every((w, i) => {
+      if (FULL_MARKS_WORDS.has(w)) return true;
+      const pointsAt = (people.has(w) || /\d/.test(w)) && /^(a|al|el|la|equipo)$/.test(words[i - 1] ?? "");
+      return title.has(w) && !pointsAt;
+    });
+  };
   const after = all.index + all[0].length;
   const from = /\b(menos|excepto|salvo|exceptuando|quitando|excepcion de)(?=l?\b)/.exec(said.slice(after));
   const between = from ? said.slice(after, after + from.index) : said.slice(after);

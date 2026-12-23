@@ -372,7 +372,7 @@ export function findAnnexByNumber(state: GroupState, number: number, date?: ISOD
 }
 
 /** Instrumento que nombra la orden; `null` si nombra uno que no existe, para no abrir otro. */
-function orderedInstrument(instruments: Instrument[], query: string, preferred: InstrumentKind): Instrument | null {
+export function orderedInstrument(instruments: Instrument[], query: string, preferred: InstrumentKind): Instrument | null {
   const words = normalizeText(query).split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
   const ofKind = instruments.filter((i) => i.kind === preferred);
   if (!words.length) return ofKind[0] ?? instruments[0] ?? null;

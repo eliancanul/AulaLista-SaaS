@@ -146,7 +146,7 @@ describe("ejecutar la decisión", () => {
 
   it.each([
     "Vinieron todos", "Todo el grupo vino hoy", "Asistencia completa hoy", "No faltó nadie", "Hoy no hubo faltas",
-    "Nadie faltó", "Vinieron los 30", "Luna, hoy sí vinieron todos, gracias", "No faltó ninguno", "Vino todo mundo", "Cero faltas",
+    "Nadie faltó", "Vinieron los 30", "Luna, hoy sí vinieron todos, gracias", "No faltó ninguno", "Vino todo mundo", "Marca que vinieron todos", "No faltó nadie, vinieron todos", "Todos estuvieron presentes", "Cero faltas",
   ])("«%s» es todo el grupo", (text) => {
     const { repo, status, run } = setup();
     repo.setAttendanceStatus(repo.snapshot().students[4]!.id, TODAY, "absent");
@@ -260,7 +260,7 @@ describe("ejecutar la decisión", () => {
     ["Nadie entregó el anexo 1", annex({ alumnos: [] })],
     ["Vinieron todos menos Regina", attendance({ estado: "presente", todos: true, alumnos: [] })],
     ["Vinieron todos menos el 5", attendance({ estado: "presente", todos: true, alumnos: [] })],
-    ...["Vinieron todas las niñas", "Vinieron todos, Kevin no", "Vinieron todos quitando a Kevin", "Nadie vino", "Faltaron todos", "Todos llegaron tarde", "Vinieron los 12", "Todos los que vinieron llegaron a tiempo", "¿Vinieron todos?", "No faltaron todos"].map(
+    ...["Vinieron todas las niñas", "Vinieron todos, Kevin no", "Vinieron todos quitando a Kevin", "Nadie vino", "Faltaron todos", "Todos llegaron tarde", "Vinieron los 12", "Todos los que vinieron llegaron a tiempo", "¿Vinieron todos?", "No faltaron todos", "Todos los alumnos que vinieron llegaron a tiempo", "Todos los niños que vinieron llegaron", "Todos los presentes llegaron a tiempo", "No faltaron hoy todos", "Cero asistencia de todos"].map(
       (text): [string, GroupDecision] => [text, attendance({ estado: "presente", todos: true, alumnos: [] })],
     ),
     ...["Todos olvidaron el anexo 44", "Todos deben el anexo 44", "Todas las niñas entregaron el anexo 44", "Todo el equipo rojo entregó el anexo 44", "Anexo 44", "¿Todos entregaron el anexo 44?"].map(
@@ -269,7 +269,9 @@ describe("ejecutar la decisión", () => {
     ["El 14 no trajo el anexo", annex({ numero: 14, alumnos: ["#14"] })],
     ["Regina no trajo el anexo del 14 de octubre", annex({ numero: 14 })],
     ["Regina no trajo los anexos 3 y 4", annex({ numero: 3 })],
-    ["Regina no trajo los anexos 3, 4 y 5", annex({ numero: 3 })],
+    ...["los anexos 3, 4 y 5", "el anexo 3, 4 y 5", "los anexos tres, cuatro y cinco", "los anexos 3 al 5"].map(
+      (which): [string, GroupDecision] => [`Regina no trajo ${which}`, annex({ numero: 3 })],
+    ),
     ["Faltaron los 5 del equipo rojo", attendance({ alumnos: ["#5"] })],
     ["Regina no trajo el anexo 5", attendance({ alumnos: ["#5"] })],
     ["Regina, del 5.º A, no vino", attendance({ alumnos: ["#5"] })],
@@ -304,12 +306,31 @@ describe("ejecutar la decisión", () => {
     expect(run("Anexo 3: no lo hizo Regina", annex({ numero: 3 }))!.turn.payload).toMatchObject({ annexNumber: 3 });
   });
 
-  it.each(["Califica el huerto: todo en sí", "Lista de cotejo del proyecto del huerto, todo en sí para todos"])(
+  it.each([
+    "Califica el huerto: todo en sí", "Lista de cotejo del proyecto del huerto, todo en sí para todos",
+    "Voy a calificar el huerto, todo en sí", "Vamos a calificar el huerto: todo en sí", "Pon todo en sí a los alumnos",
+    "Abre la lista de cotejo del huerto, todo en sí", "Lista de cotejo del huerto: todos los niños todo en sí",
+    "Huerto: todo en sí, gracias", "Buenos días Luna, huerto todo en sí", "Me pones todo en sí en el huerto",
+    "Quiero calificar el huerto, todo en sí menos Regina",
+  ])(
     "«%s» califica al grupo",
     (text) => {
       const { run } = setup();
       const { turn } = run(text, { kind: "calificar", tipo: "cotejo", producto: "huerto" })!;
       expect(turn.payload).toMatchObject({ kind: "instrument", defaultedYes: true });
+    },
+  );
+
+  it.each(["Cotejo de Regina: a Regina todo en sí", "Cotejo de Regina: el equipo 2 todo en sí", "Cotejo de Regina: todo en sí al 2"])(
+    "«%s»: el título no hace grupo a quien se señala",
+    (text) => {
+      const { repo, run } = setup();
+      repo.createInstrument("checklist", "Lista de cotejo: cuento de Regina, equipo 2");
+      const before = structuredClone(repo.snapshot().grades);
+      const decision = { kind: "calificar", tipo: "cotejo", producto: "cuento de Regina" } as const;
+      expect(run(text, decision)!.turn.payload.kind).toBe("limits");
+      expect(repo.snapshot().grades).toEqual(before);
+      expect(run("Cuento de Regina: todo en sí", decision)!.turn.payload).toMatchObject({ defaultedYes: true });
     },
   );
 
