@@ -34,11 +34,13 @@ Base aprobada el 23 de diciembre de 2026: [mockups/0025](mockups/0025), imágene
 | `jarras` | cuartos de litro en cada jarra | escribe cuántos litros hay | 2–3 jarras de 2 litros |
 | `problema` | texto, respuesta y unidad | dibuja cómo lo pensó y completa la respuesta | 1 recuadro |
 
-`silabas` sólo usa el nombre de los dibujos del catálogo. Las preguntas de `votos` (cuál ganó, cuántos más, cuántos en total) las redacta el código.
+`silabas` sólo usa el nombre de los dibujos del catálogo, con su división; otra división («lib-ro») se rechaza con `worksheet_syllables_mismatch`. Las preguntas de `votos` (cuál ganó, cuántos más, cuántos en total) las redacta el código.
 
 ## Catálogo de dibujos
 
-Trazos propios en `worksheet_icons.py`, con nombre, género y plural. Primer catálogo: manzana, naranja, plátano, pera, casa, luna, gato, mesa, barco, libro, sol, flor, árbol, pelota, pez, vaso, más los letreros de la imagen 4 (lavabo, basura, salida). Agregar uno es agregar una entrada.
+![62 dibujos](mockups/0025/12-catalogo-dibujos.png)
+
+Trazos propios en `worksheet_icons.py`, con nombre, género, plural y división silábica. Son 62, los de la lámina. Agregar uno es agregar una entrada con su división silábica.
 
 ## Encaje
 
@@ -49,5 +51,16 @@ Trazos propios en `worksheet_icons.py`, con nombre, género y plural. Primer cat
 ## Cortes
 
 1. Datos, validación, dibujante y hoja de respuestas (este corte; sin IA ni pantallas).
-2. Luna los llena desde el chat y dentro de una planeación; se dibuja la hoja antes de guardarla (que quepa sólo se sabe ahí), se valida la consigna según el grado y la docente puede ver las respuestas. Se mide con temas de 1.º y 3.º.
+2. Más dibujos y división silábica en el catálogo; Luna llena las hojas (abajo). Se mide con temas de 1.º y 3.º.
 3. Más tipos: recortar y clasificar, reloj, dinero, partes de un dibujo.
+
+## Luna llena las hojas
+
+- **Cuándo.** Al pedir ejercicios, una hoja de trabajo o un anexo, y al planear, sólo con grado de primaria reconocido. En lo demás, lo que se manda a la IA no cambia.
+- **Qué devuelve.** `documento` gana `hojas`: de cero a tres, cada una con `titulo` y sus ejercicios. `contenido` puede ir vacío si sólo se pidió la hoja. Los dibujos salen de una lista cerrada. Si ningún tipo sirve para el tema, no hay hoja y el ejercicio va en `contenido`, como hoy.
+- **Qué recibe la docente.** Hasta tres PDF en Documentos: el material, «Hojas: …» (una página por hoja, sin respuestas) y «Respuestas: …». El de respuestas nunca se mezcla con el que se reparte. No cuentan para el límite de documentos y el mensaje sigue costando un crédito.
+- **Se guarda todo o nada.** Cada hoja se valida y se dibuja antes de guardar, en la misma transacción que el turno.
+- **Si una hoja no cuadra o no cabe,** se le devuelve el motivo a la IA una sola vez. Si vuelve a fallar, se entrega lo demás y el mensaje dice que la hoja no salió; nunca se afirma que está lista. Los dos intentos suman en el costo del ámbito.
+- **Correcciones.** «Hazla más fácil» recibe los datos de la hoja anterior y entrega una versión nueva completa.
+- **Por grado.** En 1.º y 2.º las consignas que escribe la IA tienen diez palabras o menos; las fracciones empiezan en 3.º. Se valida, no sólo se pide.
+- **Problemas escritos.** Es la única respuesta que da la IA; el mensaje invita a revisarla.

@@ -8,21 +8,33 @@ código estable (`type` del error de Pydantic); nunca se corrige.
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from itertools import permutations
 from typing import Annotated, Literal, Union
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
-from .worksheet_icons import ICONS
+from .worksheet_icons import ICONS, Icon
 
 VOTES_RULE = "Cada dibujo es un voto."
 JUGS_RULE = "Cada rayita de la jarra vale ¼ de litro."
-_VOWELS = frozenset("aeiouáéíóúü")
 
 
 def _fail(code: str, message: str, **context: object) -> PydanticCustomError:
     return PydanticCustomError(code, message, context)
+
+
+def nfc(value: object) -> object:
+    """Compone las tildes: en NFD la letra y su acento se dibujan por separado."""
+    return unicodedata.normalize("NFC", value) if isinstance(value, str) else value
 
 
 def _printable(value: str) -> str:
@@ -48,7 +60,12 @@ Drawing = Annotated[str, AfterValidator(_drawing)]
 
 
 def _text(max_length: int):
-    return Annotated[str, Field(max_length=max_length), AfterValidator(_printable)]
+    return Annotated[
+        str,
+        Field(max_length=max_length),
+        BeforeValidator(nfc),
+        AfterValidator(_printable),
+    ]
 
 
 Count = Annotated[int, Field(ge=1, le=10)]
@@ -62,6 +79,10 @@ class _Model(BaseModel):
 def _unique(values: list, what: str) -> None:
     if len(set(values)) != len(values):
         raise _fail("worksheet_repeated", "Hay {what} repetidos.", what=what)
+
+
+def _noun(icon: Icon, amount: int) -> str:
+    return icon.nombre if amount == 1 else icon.plural
 
 
 def shuffled(items: list[str], seed: str) -> list[str]:
@@ -91,7 +112,9 @@ class Contar(_Model):
     filas: list[CountRow] = Field(min_length=2, max_length=5)
 
     def answers(self) -> list[list[str]]:
-        return [[f"{ICONS[r.dibujo].plural}: {r.cantidad}" for r in self.filas]]
+        return [
+            [f"{_noun(ICONS[r.dibujo], r.cantidad)}: {r.cantidad}" for r in self.filas]
+        ]
 
 
 class Comparar(_Model):
@@ -135,8 +158,8 @@ class CompletarA(_Model):
     def answers(self) -> list[list[str]]:
         missing = self.meta - self.hay
         icon = ICONS[self.dibujo]
-        verb, noun = ("Falta", icon.nombre) if missing == 1 else ("Faltan", icon.plural)
-        return [[f"{verb} {missing} {noun}."]]
+        verb = "Falta" if missing == 1 else "Faltan"
+        return [[f"{verb} {missing} {_noun(icon, missing)}."]]
 
 
 class Word(_Model):
@@ -146,14 +169,13 @@ class Word(_Model):
 
     @model_validator(mode="after")
     def check(self):
-        name = ICONS[self.dibujo].nombre
-        if "".join(self.silabas).casefold() != name or not all(
-            _VOWELS & set(s.casefold()) for s in self.silabas
-        ):
+        icon = ICONS[self.dibujo]
+        if tuple(s.casefold() for s in self.silabas) != icon.silabas:
             raise _fail(
                 "worksheet_syllables_mismatch",
-                "Las sílabas no forman la palabra «{palabra}».",
-                palabra=name,
+                "La palabra «{palabra}» se divide «{division}».",
+                palabra=icon.nombre,
+                division="-".join(icon.silabas),
             )
         if self.falta >= len(self.silabas):
             raise _fail(
@@ -266,7 +288,10 @@ class Votos(_Model):
             self.winner.votos - self.loser.votos,
             sum(o.votos for o in self.opciones),
         ]
-        graph = [f"{line} cuadritos" for line in counts]
+        graph = [
+            f"{line} {'cuadrito' if o.votos == 1 else 'cuadritos'}"
+            for line, o in zip(counts, self.opciones)
+        ]
         return [counts, graph, [f"{q} {a}" for q, a in zip(self.questions(), results)]]
 
 
@@ -320,7 +345,8 @@ class ColorearFraccion(_Model):
     def answers(self) -> list[list[str]]:
         return [
             [
-                f"{f}: se colorean {f.numerador} de {f.denominador} partes."
+                f"{f}: se {'colorea' if f.numerador == 1 else 'colorean'} "
+                f"{f.numerador} de {f.denominador} partes."
                 for f in self.fracciones
             ]
         ]
@@ -350,7 +376,10 @@ def liters(quarters: int) -> str:
     whole, rest = divmod(quarters, 4)
     fraction = ("", "¼", "½", "¾")[rest]
     number = f"{whole or ''}{fraction}"
-    return f"{number} {'litro' if quarters <= 4 else 'litros'}"
+    if quarters > 4:
+        return f"{number} litros"
+    # «¼ de litro» y «¾ de litro», pero «½ litro» (medio litro) y «1 litro».
+    return f"{number} {'de litro' if quarters % 2 else 'litro'}"
 
 
 class Jarras(_Model):

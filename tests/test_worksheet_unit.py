@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
+import unicodedata
 from io import BytesIO
 
 import pytest
@@ -17,7 +19,14 @@ from aulalista_api.pdf_annex import (
     render_annex_pdf,
     render_answer_sheet_pdf,
 )
-from aulalista_api.pdf_worksheet import _DRAWERS, Sheet, trace_path
+from aulalista_api.pdf_worksheet import (
+    _DRAWERS,
+    Sheet,
+    WorksheetError,
+    render_answer_sheet,
+    render_worksheet,
+    trace_path,
+)
 from aulalista_api.worksheet import Worksheet
 from aulalista_api.worksheet_icons import ICONS
 
@@ -390,7 +399,7 @@ def test_answers_are_calculated():
     )
     assert sheet.answers() == [
         ["Falta 1 gato."],
-        ["1½ litros", "¾ litro", "2 litros"],
+        ["1½ litros", "¾ de litro", "2 litros"],
         ["5/8"],
     ]
 
@@ -410,7 +419,7 @@ def test_answer_sheet_has_the_answers_and_the_student_sheet_does_not():
         "Hay más soles (8 contra 6).",
         "Faltan 7 gatos.",
         "1½ litros",
-        "¾ litro",
+        "¾ de litro",
     ):
         assert answer in answers
         assert answer not in student
@@ -615,6 +624,274 @@ def test_catalog_is_complete_and_stays_in_its_box():
         numbers = [n for call in path.calls for n in call[1:]]
         assert numbers and all(-2 <= n <= 102 for n in numbers), name
         assert icon.genero in "fm"
+
+
+def test_catalog_syllables_names_and_plurals():
+    assert set(ICONS) >= set(
+        "perro conejo pajaro vaca mariposa tortuga pan huevo tomate zanahoria elote "
+        "uva helado lapiz mochila tijera taza silla cama llave reloj puerta camion "
+        "tren avion bicicleta nube estrella hoja gota montana globo zapato camisa "
+        "corazon campana".split()
+    )
+    for name, icon in ICONS.items():
+        assert "".join(icon.silabas) == icon.nombre, name
+        assert all(re.search("[aeiouáéíóú]", part) for part in icon.silabas), name
+        plain = unicodedata.normalize("NFD", icon.nombre).encode("ascii", "ignore")
+        assert plain.decode() == name
+    divisions = {name: "-".join(icon.silabas) for name, icon in ICONS.items()}
+    tricky = {
+        "arbol": "ár-bol",
+        "avion": "a-vión",
+        "camion": "ca-mión",
+        "campana": "cam-pa-na",
+        "estrella": "es-tre-lla",
+        "huevo": "hue-vo",
+        "libro": "li-bro",
+        "llave": "lla-ve",
+        "montana": "mon-ta-ña",
+        "perro": "pe-rro",
+        "puerta": "puer-ta",
+        "reloj": "re-loj",
+        "silla": "si-lla",
+        "zanahoria": "za-na-ho-ria",
+    }
+    assert {name: divisions[name] for name in tricky} == tricky
+    plurals = "pez sol flor lapiz camion corazon reloj tren arbol".split()
+    assert [ICONS[n].plural for n in plurals] == (
+        "peces soles flores lápices camiones corazones relojes trenes árboles".split()
+    )
+    direct = re.compile("([bcdfglmnprstvz][aeiou]){2}")
+    assert sum(bool(direct.fullmatch(i.nombre)) for i in ICONS.values()) >= 14
+
+
+def _syllables_sheet(dibujo, silabas_):
+    # Ningún otro dibujo empieza en «bar» ni en «man»: el banco siempre se revuelve.
+    others = [
+        _word("barco", ["bar", "co"], 0),
+        _word("manzana", ["man", "za", "na"], 0),
+    ]
+    words = [_word(dibujo, silabas_, 0), *others]
+    return Worksheet.model_validate({"ejercicios": [silabas(words)]})
+
+
+def test_syllables_must_be_the_catalog_division():
+    for name, icon in ICONS.items():
+        if len(icon.silabas) > 1 and name not in ("barco", "manzana"):
+            _syllables_sheet(name, [p.upper() for p in icon.silabas])
+    for name, wrong in (
+        ("libro", ["lib", "ro"]),
+        ("perro", ["per", "ro"]),
+        ("silla", ["sil", "la"]),
+        ("estrella", ["est", "re", "lla"]),
+        ("avion", ["av", "ión"]),
+        ("zanahoria", ["za", "na", "ho", "ri"]),
+        ("lapiz", ["la", "piz"]),
+    ):
+        with pytest.raises(ValidationError) as error:
+            _syllables_sheet(name, wrong)
+        assert [e["type"] for e in error.value.errors()] == [
+            "worksheet_syllables_mismatch"
+        ], name
+
+
+# --- Texto
+
+
+def test_titles_with_fractions_and_arrows_print():
+    title = "½ y ¼, ¾ o ⅓ → mitades"
+    data = {**doc(completar()), "title": title}
+    assert title in _text(render_annex_pdf(data))
+    assert title in _text(render_answer_sheet_pdf(data))
+
+
+def _nfd(value):
+    if isinstance(value, str):
+        return unicodedata.normalize("NFD", value)
+    if isinstance(value, list):
+        return [_nfd(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _nfd(v) for k, v in value.items()}
+    return value
+
+
+def test_decomposed_accents_print_composed():
+    data = doc(
+        escribir(consigna="Escribe una canción."),
+        relacionar([*PAIRS[:2], {"dibujo": "arbol", "palabra": "ÁRBOL"}]),
+        silabas([_word("lapiz", ["lá", "piz"], 1), *WORDS[1:3]]),
+        problema(unidad="limónes"),
+        title="La estación",
+        footer="Anexo del niño",
+    )
+    # El nombre del dibujo y el tipo son identificadores, no texto impreso.
+    decomposed = {
+        **data,
+        "title": _nfd(data["title"]),
+        "content": _nfd(data["content"]),
+    }
+    assert decomposed != data
+    for render in (render_annex_pdf, render_answer_sheet_pdf):
+        text = _text(render(decomposed))
+        assert text == _text(render(data))
+        assert unicodedata.is_normalized("NFC", text)
+    assert "Anexo del niño" in _text(render_annex_pdf(decomposed))
+    # El límite cuenta letras, no letras más tildes sueltas.
+    Worksheet.model_validate({"ejercicios": [_nfd(escribir(consigna="é" * 160))]})
+
+
+def test_answers_use_the_singular_and_litres_read_well():
+    sheet = Worksheet.model_validate(
+        {
+            "ejercicios": [
+                contar(("pez", 1), ("sol", 2)),
+                votos(("sol", 3), ("pez", 2), ("flor", 1)),
+                colorear((1, 4), (3, 4)),
+            ]
+        }
+    )
+    answers = sheet.answers()
+    assert answers[0] == ["pez: 1", "soles: 2"]
+    assert answers[2] == [
+        "sol: 3 cuadritos",
+        "pez: 2 cuadritos",
+        "flor: 1 cuadrito",
+    ]
+    assert answers[-1] == [
+        "1/4: se colorea 1 de 4 partes.",
+        "3/4: se colorean 3 de 4 partes.",
+    ]
+    litres = Worksheet.model_validate({"ejercicios": [jarras(1, 2, 3)]}).answers()
+    assert litres == [["¼ de litro", "½ litro", "¾ de litro"]]
+    litres = Worksheet.model_validate({"ejercicios": [jarras(4, 5)]}).answers()
+    assert litres == [["1 litro", "1¼ litros"]]
+
+
+# --- Las dos hojas aceptan lo mismo
+
+
+def _outcome(render, data):
+    try:
+        render(data)
+    except PdfGenerationError as error:
+        return error.code
+    return "ok"
+
+
+# Cabe sin pie y no cabe con un pie de tres renglones.
+_TIGHT = [escribir(4), escribir(4), escribir(3), escribir(1)]
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        (doc(problema(respuesta="🍎")), "worksheet_unprintable_text"),
+        (
+            doc(relacionar([{**p, "palabra": p["palabra"] * 6} for p in PAIRS])),
+            "worksheet_text_too_long",
+        ),
+        (doc(*[escribir(4)] * 4), "worksheet_exceeds_one_page"),
+        (doc(*_TIGHT), "ok"),
+        (doc(*_TIGHT, footer="W" * 240), "worksheet_exceeds_one_page"),
+    ],
+)
+def test_student_and_answer_sheets_accept_the_same_data(data, code):
+    assert _outcome(render_annex_pdf, data) == code
+    assert _outcome(render_answer_sheet_pdf, data) == code
+
+
+def test_the_renderers_reject_the_same_data_without_the_annex_layer():
+    for exercise in (
+        problema(respuesta="🍎"),
+        relacionar([{**p, "palabra": p["palabra"] * 6} for p in PAIRS]),
+    ):
+        worksheet = Worksheet.model_validate({"ejercicios": [exercise]})
+        for render in (render_worksheet, render_answer_sheet):
+            with pytest.raises(WorksheetError):
+                render(worksheet, title="Hoja")
+
+
+# --- Figuras
+
+
+def _calls(monkeypatch, method: str, data: dict) -> list[tuple]:
+    """Argumentos de cada llamada a `Sheet.<method>` al imprimir la hoja."""
+    seen: list[tuple] = []
+    original = getattr(Sheet, method)
+
+    def wrapper(self, *args, **kwargs):
+        seen.append(args)
+        return original(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Sheet, method, wrapper)
+        render_annex_pdf(data)
+    return seen
+
+
+def test_each_circle_is_cut_into_its_parts(monkeypatch):
+    data = doc(leer((2, 1), (4, 3), (8, 5)))
+    circles = [c for c in _calls(monkeypatch, "circle", data) if c[3:] == (2.4,)]
+    assert len(circles) == 3
+    number = r"(-?[\d.]+)"
+    segments = [
+        tuple(map(float, found))
+        for found in re.findall(
+            rf"{number} {number} m {number} {number} l S",
+            _stream(render_annex_pdf(data)),
+        )
+    ]
+    for (cx, cy, r, _), parts in zip(circles, (2, 4, 8)):
+        angles = sorted(
+            round(math.degrees(math.atan2(y2 - y1, x2 - x1))) % 360
+            for x1, y1, x2, y2 in segments
+            if math.dist((x1, y1), (cx, 1056 - cy)) < 0.01
+            and abs(math.dist((x1, y1), (x2, y2)) - r) < 0.01
+        )
+        assert angles == sorted((90 - i * 360 // parts) % 360 for i in range(parts))
+
+
+def test_each_bar_has_as_many_parts_as_its_denominator(monkeypatch):
+    data = doc(colorear((1, 2), (3, 4), (5, 8)))
+    bars: dict[float, list[tuple[float, float]]] = {}
+    for x, y, width, _height in _calls(monkeypatch, "box", data):
+        bars.setdefault(y, []).append((x, width))
+    assert [len(parts) for parts in bars.values()] == [2, 4, 8]
+    for parts in bars.values():
+        widths = {width for _, width in parts}
+        assert widths == {640 / len(parts)}
+        starts = [x for x, _ in parts]
+        assert starts == [starts[0] + i * 640 / len(parts) for i in range(len(parts))]
+
+
+def test_the_number_line_does_not_give_away_the_answer():
+    pdfs = [
+        render_annex_pdf(doc(recta(*values)))
+        for values in ([(1, 8), (3, 8)], [(5, 8), (7, 8)])
+    ]
+    # Fuera del texto, las dos hojas son idénticas, y el texto cae en su sitio.
+    drawings = [re.sub(r"(?s)BT.*?ET", "", _stream(pdf)) for pdf in pdfs]
+    assert drawings[0] == drawings[1]
+    assert _positions(pdfs[0]) == _positions(pdfs[1])
+
+
+def test_the_number_line_answer_is_the_tick_of_each_fraction(monkeypatch):
+    data = doc(recta((1, 2), (1, 4), (7, 8)))
+    sheet = Worksheet.model_validate(data["content"]["worksheet"])
+    expected = [
+        "1/2: rayita 4 de 8, contando desde 0",
+        "1/4: rayita 2 de 8, contando desde 0",
+        "7/8: rayita 7 de 8, contando desde 0",
+    ]
+    assert sheet.answers() == [expected]
+    printed = _text(render_answer_sheet_pdf(data))
+    assert all(answer in printed for answer in expected)
+    # Nueve rayitas parejas: la rayita N de 8 es de verdad N/8.
+    ticks = [
+        a[0]
+        for a in _calls(monkeypatch, "line", data)
+        if len(a) == 5 and a[0] == a[2] and a[4] == 2.4
+    ]
+    assert ticks == [ticks[0] + i * (ticks[-1] - ticks[0]) / 8 for i in range(9)]
 
 
 # --- Lo que no cambia
