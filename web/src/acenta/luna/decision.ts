@@ -96,8 +96,8 @@ export function maskStudents(text: string, students: readonly Student[]): Masked
     const followedByName = adjacent(next) && known.has(words[next + 1]!.key);
     if (MONTHS.has(word.key) && !followedByName && DATE_BEFORE.test(before)) return false;
     // «Luna, …» le habla a la asistente, salvo que haya una alumna Luna.
-    const greeting = /\b(hola|oye|ok|gracias|por favor|buen[oa]s?\s+(d[ií]as?|tardes|noches))[\s,]+$/i.test(before);
-    const calls = /^\s*[¿¡]?\s*$/.test(before) && /^\s*[,:]/.test(text.slice(word.end));
+    const greeting = /\b(hola|oye|ok|gracias|por favor|ey|buen(?:[oa]s)?\s+(d[ií]as?|tardes|noches))[\s,]+$/i.test(before);
+    const calls = /^\s*[¿¡]?\s*$/.test(before) && /^\s*(?:[,:]|(?:anota|apunta|registra|marca|anexo)\b)/i.test(text.slice(word.end));
     return !(word.key === "luna" && !lunaIsStudent && !followedByName && (greeting || calls));
   };
 
@@ -380,7 +380,8 @@ export function runLocalCommand(
   { offline = false }: { offline?: boolean } = {},
 ): LunaExecutionResult {
   const masked = maskStudents(text, repo.snapshot().students);
-  const said = normalizeText(masked.text);
+  // «N.º 5» y «núm. 5» son «#5».
+  const said = normalizeText(masked.text).replace(/(?<!\banexo\s*)(?<!\w)(?:num\.?|n\.?\s*º|no\.)\s*(?=\d)/g, "#");
   // Los números de lista («#5») no llevan marca, pero se cuidan igual que los nombres.
   const refs = [
     ...Object.keys(masked.marks),
@@ -404,7 +405,12 @@ export function runLocalCommand(
             ? "no_entregaron"
             : null;
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
-  const mixed = (claim === "falta" && /\bfalt\w+ .*\b(?:de|por) (?:traer|entregar|hacer) .*\banexo\b/.test(said)) || (claim === "falta" && /\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said));
+  // «A Bruno le faltó completar el anexo 1» tampoco lo es.
+  const mixed =
+    claim === "falta" &&
+    ((/\bles? falt\w+/.test(said) && /\banexo\b/.test(said)) ||
+      /\bfalt\w+ .*\b(?:de|por) (?:traer|entregar|hacer) .*\banexo\b/.test(said) ||
+      (/\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said)));
   // «El anexo 1 sólo lo hizo Regina»: las reglas anotarían que no lo entregó.
   // «Faltó Bruno, Regina no»: anotarían a los dos.
   const spared = (ref: string) => claim !== "no_entregaron" && saidNo(spellOutSame(said), ref);
@@ -417,18 +423,19 @@ export function runLocalCommand(
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
-  if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
+  if (claim && refs.length && (mixed || contrary || restOut || !isStated(said, claim, refs))) return unclear(text, claim);
   // «Nadie hizo el anexo 14», «10 niños hicieron el anexo 14»: sin un nombre, las reglas de texto se lo darían por entregado a todos.
   const everyone = opensAnnex(said) || everyoneDidAnnex(masked.text, repo.snapshot());
-  // «Hola Luna, faltó Bruno»: las reglas de texto tomarían el saludo por alguien de apellido Luna.
-  const marks = Object.values(masked.marks);
-  const plain = text.replace(/\bluna\b/gi, (word, at: number) => (marks.some((m) => at >= m.start && at < m.end) ? word : " ".repeat(word.length)));
-  const { turn, ...result } = runLunaCommand(plain, repo, printer, {
+  // «Faltó Pablo Ruiz», «Hola Luna, faltó Bruno»: quién es ya se sabe; leído palabra por palabra, el apellido sería también de otro.
+  const state = repo.snapshot();
+  const given = refs.flatMap((ref) => (ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref]) ?? []);
+  // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
+  if (claim && given.some((mention) => !mention.candidates.length)) return unclear(text, claim);
+  return runLunaCommand(text, repo, printer, {
     offline,
-    namesSomeone: refs.length > 0,
+    given,
     ...(everyone ? {} : { insteadOfAnnexForAll: () => unclear(text, "no_entregaron") }),
   });
-  return { ...result, turn: { ...turn, userText: text } };
 }
 
 /** «Anexo 14», «abre el anexo 14»: lo abre con todos en «Cumplió», listo para ajustar. */

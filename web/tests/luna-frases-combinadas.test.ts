@@ -435,3 +435,37 @@ describe("sin IA, saludar a «Luna» no nombra a quien se apellida Luna", () => 
     expect(run("Faltó Regina Luna").repo.snapshot().attendance).toEqual(run("Faltó Regina Estrada").repo.snapshot().attendance);
   });
 });
+
+describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
+  const absent = (text: string) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const { turn } = runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+    return { turn, ids: turn.payload.kind === "attendance" || turn.payload.kind === "annex" ? turn.payload.affectedIds : [] };
+  };
+  const students = base.students.filter((s) => !s.name.includes("(")).map((s) => {
+    const [surnames = "", given = ""] = s.name.split(",").map((part) => part.trim());
+    return { id: s.id, short: `${given} ${surnames.split(" ")[0]}`, full: `${given} ${surnames}` };
+  });
+  it.each(["Faltó @", "Sólo faltó @, los demás vinieron", "Todos hicieron el anexo 14 menos @", "@ llegó tarde, los demás a tiempo"])("«%s» para todo el grupo", (phrase) => {
+    const wrong = students.flatMap(({ id, short, full }) => [short, full].flatMap((name) => {
+      const { ids } = absent(phrase.replace("@", name));
+      return ids.length === 1 && ids[0] === id ? [] : [`${name}: ${ids.join(",") || "nadie"}`];
+    }));
+    expect(wrong).toEqual([]);
+  });
+  it("subraya el nombre en su lugar aunque se salude a Luna", () => {
+    expect(absent("Luna, faltó Bruno").turn.mentions.map((m) => [m.raw, m.start])).toEqual([["Bruno", 12]]);
+  });
+  it.each(["Buen día, Luna, Bruno llegó tarde", "Ey Luna, faltó Bruno", "Luna anota que faltó Bruno"])("«%s»: Luna es la asistente", (text) => {
+    expect(absent(text).ids).toHaveLength(1);
+  });
+  it("«A Bruno le faltó completar el anexo 14» no es una inasistencia", () => {
+    expect(absent("A Bruno le faltó completar el anexo 14").turn.payload.kind).toBe("limits");
+  });
+  it("«Faltó el n.º 5» y «Faltó Mateo Rivas», que no está en la lista", () => {
+    expect(absent("Faltó el número 5").ids).toEqual(absent("Faltó #5").ids);
+    expect(absent("Faltó n.º 5").ids).toEqual(absent("Faltó #5").ids);
+    expect(absent("Faltó Mateo Rivas").ids).toEqual([]);
+    expect(absent("Faltaron Bruno y Mateo Rivas").turn.payload.kind).toBe("limits");
+  });
+});
