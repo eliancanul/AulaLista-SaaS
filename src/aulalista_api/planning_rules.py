@@ -26,7 +26,9 @@ _PLANNING_RE = re.compile(
     r"|situacion didactica|aventura de aprendizaje)\b"
 )
 # El modelo a veces la escribe con una sola llave, en negritas, en lista o con punto final.
-_MARK_RE = re.compile(r"[ \t>*-]*\{+\s*PDA\b([^{}]*)\}+[ \t*.]*", re.I)
+_MARK_RE = re.compile(
+    r"[ \t>*-]*\{+\s*(?:PDA\b|(?=[LSEH]\d+\.\d))([^{}]*)\}+[ \t*.]*", re.I
+)
 _KEY_RE = re.compile(r"\b[LSEH]\d+\.\d+\b")
 _TO_CHOOSE = "\n\n____ (elige los contenidos y PDA en el programa de tu grado)\n\n"
 
@@ -93,7 +95,7 @@ def planning_rules(grade_label: str, student_count: int = 0) -> str:
     if grade:
         pda_rule = (
             "Elige de CATÁLOGO los PDA que de verdad se trabajan (de 2 a 5, de uno o más campos) y "
-            "escribe sola, en su propia línea, la marca {{PDA S7.1, L10.2}} con sus claves. El sistema "
+            "escribe sola, en su propia línea, la marca {{PDA S7.1, L10.2}} con sus claves, siempre con la palabra PDA. El sistema "
             "la cambia por la tabla oficial de campo, contenido y PDA, numerada en ese orden. No "
             "escribas tú esa tabla ni el texto de los PDA, ni las claves en otro lugar; en cada sesión "
             "di «PDA 1», «PDA 2». Si corriges una planeación anterior, vuelve a poner la marca."
@@ -116,7 +118,17 @@ Si pide una planeación, un proyecto o una secuencia, el documento lleva SIEMPRE
 4. Contenidos y PDA: {pda_rule}
 5. Ejes articuladores: sólo los que se trabajan, y en qué actividad se nota cada uno. Son: {", ".join(NEM_EJES_ARTICULADORES)}.
 6. Producto: la evidencia concreta que cierra el proceso.
-7. Secuencia de actividades: un ### por sesión con el momento de la metodología. En cada una: tiempo, organización (individual, parejas, equipos o plenaria), PDA que trabaja, Inicio, Desarrollo y Cierre con minutos que sumen la sesión, recursos y evidencia. Escribe qué dice o pregunta la docente y qué hace el alumnado, con cantidades y ejemplos; en matemáticas, da las cuentas resueltas con números del grado.
+7. Secuencia de actividades: cada sesión es un título ### y, justo debajo, una tabla de dos columnas con esta forma exacta, sin nada más entre ellas:
+### Sesión 2 · ¿Cuánto le cabe a una jarra?
+| 50 min · equipos de 4 | Fase: Diseño y desarrollo de la indagación · PDA 1 y 2 |
+|---|---|
+| Inicio 8 min | … |
+| Desarrollo 32 min | 1. …<br>2. …<br>3. … |
+| Cierre 10 min | … |
+| Recursos | … |
+| Evidencia | … |
+| Observa si… | una conducta visible que muestre que lo logró |
+El título es una pregunta o acción, no el nombre de la fase, que va en la tabla. Organización: individual, parejas, equipos o plenaria. Los minutos suman la sesión. Agrega el renglón «Tarea» antes de Recursos sólo si hace falta. Escribe qué dice o pregunta la docente y qué hace el alumnado, con cantidades y ejemplos; en matemáticas, da las cuentas resueltas con números del grado.
 8. Recursos y Libros de Texto Gratuitos: materiales baratos con cantidades. Libros de primaria: Proyectos de Aula, Proyectos Escolares o Proyectos Comunitarios según el escenario, Nuestros saberes y Múltiples lenguajes. No inventes páginas ni títulos de proyectos: pon «pág. ____».
 9. Ajustes razonables: cambios concretos en actividades de esta planeación, no consejos generales.
 10. Evaluación formativa: tabla de criterio observable, momento e instrumento (observación, rúbrica, lista de cotejo o portafolio); después autoevaluación, coevaluación y heteroevaluación con una pregunta o acción de cada una, y qué harás si el grupo no lo logra.

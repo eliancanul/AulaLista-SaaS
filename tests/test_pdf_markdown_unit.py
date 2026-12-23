@@ -344,3 +344,70 @@ def test_line_breaks_per_cell_are_capped():
 
     markup = inline("a<br>" * 100, cell=True)
     assert markup.count("<br/>") == 40 and "&lt;br" not in markup
+
+
+PLAN = """# El puesto de aguas
+
+## Datos de identificación
+
+| Dato | Información |
+|---|---|
+| Escuela | Juárez |
+| Docente | |
+| Fase | Fase 4 |
+| Escenario | Escolar |
+
+## Secuencia de actividades
+
+### Sesión 1 · ¿Cuánto le cabe?
+
+| 50 min · equipos | Fase: Indagación · PDA 1 |
+|---|---|
+| Inicio 8 min | Muestra una jarra. |
+| Desarrollo 32 min | 1. Miden la jarra. 2. Anotan 1.5 litros. 3. Comparan. |
+| Cierre 10 min | Explican. |
+| Recursos | Jarra |
+| Evidencia | Tabla |
+| Observa si… | cuenta cuartos |
+
+### Sesión 2
+
+Texto suelto.
+"""
+
+
+def test_a_session_is_a_card_with_every_moment():
+    lines = _text(render_markdown_pdf(PLAN)).splitlines()
+    text = "\n".join(lines)
+    for piece in (
+        "Sesión 1 · ¿Cuánto le cabe?",
+        "50 min · equipos · Fase: Indagación · PDA 1",
+        "Inicio 8 min",
+        "Muestra una jarra.",
+        "Observa si…",
+        "cuenta cuartos",
+        "Sesión 2",
+        "Texto suelto.",
+        "Juárez",
+        "Escolar",
+        "____",
+    ):
+        assert text.count(piece) == 1, piece
+    # Cada paso en su renglón; un decimal no es un paso.
+    assert {"1. Miden la jarra.", "2. Anotan 1.5 litros.", "3. Comparan."} <= {
+        line.strip() for line in lines
+    }
+
+
+def test_a_session_longer_than_a_page_loses_nothing():
+    long = " ".join(f"paso{n}" for n in range(900))
+    text = _text(render_markdown_pdf(PLAN.replace("Muestra una jarra.", long)))
+    assert "paso0 " in text and "paso899" in text and "cuenta cuartos" in text
+
+
+def test_a_heading_is_not_left_alone_at_the_bottom():
+    for filler in range(20, 45):
+        markdown = "# T\n\n" + "línea\n\n" * filler + "## Suelto\n\ncuerpo final"
+        pages = PdfReader(BytesIO(render_markdown_pdf(markdown))).pages
+        [page] = [p.extract_text() for p in pages if "Suelto" in p.extract_text()]
+        assert "cuerpo final" in page

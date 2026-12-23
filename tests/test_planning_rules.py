@@ -59,7 +59,9 @@ def test_planning_receives_every_required_element():
         "Ajustes razonables",
         "Evaluación formativa",
         "autoevaluación, coevaluación y heteroevaluación",
-        "Inicio, Desarrollo y Cierre",
+        "| Inicio 8 min |",
+        "| Desarrollo 32 min |",
+        "| Cierre 10 min |",
         "Fase 4",
         "28 estudiantes",
         *NEM_EJES_ARTICULADORES,
@@ -111,6 +113,7 @@ def test_grade_without_programme_never_gets_another_one():
         "**{{PDA S7.1, L10.1}}**",
         "- {{pda s7.1 y l10.1}}.",
         "{PDA S7.1, X9.9, S7.1, L10.1}",
+        "{{S7.1, L10.1}}",
         "Se trabajan: {{PDA S7.1, L10.1}}",
     ],
 )

@@ -45,6 +45,18 @@ La SEP no obliga a un formato único; estos apartados son los que Luna entrega s
 
 Sólo las órdenes de planear reciben estas reglas y el catálogo de su grado (unos 11,000 tokens). El modelo escribe una marca con claves cortas (`{{PDA S7.1, L10.2}}`) y el código la cambia por la tabla literal. El número de estudiantes sale de la lista del grupo; no viaja ningún nombre. Docente y fechas quedan en blanco si no se dijeron. Secundaria y preescolar aún no tienen catálogo: la tabla queda para llenar y Luna lo avisa.
 
+## A prueba de formatos
+
+Decisión de producto, 23 de diciembre de 2026: hoy se entrega con el formato de Acenta, porque la escuela de la docente que nos orienta no exige uno. Más adelante cada escuela podrá traer el suyo, así que nada debe atarnos a éste:
+
+- **Contenido y formato van separados.** Lo que se planea son los diez elementos de arriba; el PDF es sólo una forma de presentarlos. `planning_rules.py` define el contenido y `pdf_markdown.py` lo dibuja.
+- **Cada elemento se reconoce por su nombre,** no por su lugar en la hoja: así un formato puede reordenarlos, renombrarlos u omitirlos.
+- **Cambiar de formato no gasta IA** ni cambia lo que la docente ya corrigió.
+- **Luna configura el formato por chat.** «Pon la evaluación antes de la secuencia», «llámale intención didáctica al propósito», «usa este formato» con un archivo. Luna propone el cambio, muestra cómo queda, y se guarda sólo cuando la docente lo confirma; se puede deshacer. No hay pantalla de configuración aparte.
+- **Un formato que no se entiende no se adivina:** se muestra qué campo quedó sin correspondencia y se conserva el PDF de Acenta.
+
+Antes de guardar proyectos en su propia tabla (#231) hay que guardar estos elementos por separado, no sólo el Markdown. El trabajo está en [#234](https://github.com/eliancanul/AulaLista-SaaS/issues/234).
+
 ## Catálogo (primer corte)
 
 `src/aulalista_api/data/pda_primaria.json`: 247 contenidos y 1,327 PDA de los Programas Sintéticos de las fases 3, 4 y 5 (SEP, 2025), extraídos por celda de sus tablas, con número y página de origen. Los PDF no se guardan en el repositorio. Donde el panorama y las tablas del programa no coinciden, manda la tabla. Un contenido puede existir en un solo grado de su fase.
