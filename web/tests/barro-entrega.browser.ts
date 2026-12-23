@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 async function mountLuna(page: Page) {
   const identity = {
@@ -38,7 +39,7 @@ async function setTheme(page: Page, theme: "dark" | "light") {
     root.style.colorScheme = t;
   }, theme);
   // Color transitions would otherwise be captured halfway through.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 }
 
 const viewports = [
@@ -49,7 +50,7 @@ const viewports = [
 for (const vp of viewports) {
   for (const theme of ["dark", "light"] as const) {
     test(`Barro Entrega del mes ${vp.width}x${vp.height} ${theme}`, async ({ page }, testInfo) => {
-      // Se carga ya al ancho final: el menú lateral es de escritorio o de celular desde el inicio.
+      // Se carga ya al ancho final.
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await mountLuna(page);
       await setTheme(page, theme);
@@ -63,21 +64,12 @@ for (const vp of viewports) {
         expect(sw).toBeLessThanOrEqual(cw);
       };
 
-      if (mobile) await page.getByRole("button", { name: "Abrir menú" }).click();
-      await page
-        .getByRole("navigation", { name: "Secciones" })
-        .getByRole("button", { name: "Entrega del mes", exact: true })
-        .click();
+      await openSection(page, "Entrega del mes");
       await expect(page.getByRole("region", { name: "Entrega del mes" })).toBeVisible();
-      if (mobile) {
-        // El menú se cierra solo al elegir; esperamos a que termine de deslizarse.
-        const nav = page.getByRole("navigation", { name: "Secciones" });
-        await expect.poll(async () => (await nav.boundingBox())!.x + (await nav.boundingBox())!.width).toBeLessThanOrEqual(0);
-      }
       await expect(page.getByRole("heading", { name: /^Entrega de /, level: 1 })).toBeVisible();
       if (!mobile) {
-        // El selector de mes vive en la barra superior de Barro, sin migas de pan ni «Guardado».
-        await expect(page.locator(".barro-topbar").getByLabel("Mes de la entrega")).toBeVisible();
+        // El selector de mes vive en la barra de la vista, sin migas de pan ni «Guardado».
+        await expect(page.locator(".barro-viewbar").getByLabel("Mes de la entrega")).toBeVisible();
       }
       await expect(page.getByText("Entrega del mes ›")).toHaveCount(0);
       await expect(page.getByText("✓ Guardado")).toHaveCount(0);

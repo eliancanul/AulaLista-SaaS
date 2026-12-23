@@ -6,7 +6,8 @@ import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
-import { HomeSuggestions, LunaAvatar, TodayCards, buildTodayCards, greetingFor, homeDateLine } from "./ChatHome";
+import { LunaAvatar, NextSteps, buildTodayCards, greetingFor } from "./ChatHome";
+import { SchoolSwitcher } from "./SchoolSwitcher";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
 import type { GroupNavTarget } from "./grupo/shared";
 import { DocumentFieldDebouncer } from "./luna/document-persistence";
@@ -25,11 +26,13 @@ import {
   type PrinterPrefs,
   type QuickToolAction,
 } from "./luna";
+import { appendTurn, canReplay, replayPendingTurns } from "./luna/retry";
 import "./chat.css";
 import "./luna/luna.css";
 
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 type DemoImportModule = typeof import("./luna/demo-import");
+const NO_LUNA_TURNS: LunaTurn[] = [];
 let demoImportCache: DemoImportModule | null = null;
 const demoImportPromise: Promise<DemoImportModule> | null = IS_DEMO
   ? import("./luna/demo-import").then((mod) => {
@@ -247,6 +250,7 @@ export function Chat({
   groupRepo,
   groupMemory,
   topbarSlot = null,
+  onAddSchool,
 }: {
   controller: AcentaController;
   onPlan: () => void;
@@ -258,6 +262,8 @@ export function Chat({
   groupMemory?: Map<string, unknown>;
   /** Barra superior del shell Barro: el encabezado del chat se proyecta ahí en lugar de abrir otra barra. */
   topbarSlot?: HTMLElement | null;
+  /** Con él, el compositor muestra el selector de escuela y grupo; el menú original trae el suyo. */
+  onAddSchool?: () => void;
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
@@ -295,7 +301,15 @@ export function Chat({
   const [isMultiline, setIsMultiline] = useState(false);
 
   // Luna local cards, printer prefs, autocomplete & side-by-side split pane (strictly in memory)
-  const [lunaTurns, setLunaTurns] = useState<LunaTurn[]>([]);
+  // Cada grupo tiene los suyos: un turno pendiente de 4.º A nunca se reintenta ni se deshace en 3.º B.
+  const [lunaTurnsByGroup, setLunaTurnsByGroup] = useState<Record<string, LunaTurn[]>>({});
+  const lunaGroupId = activeSchool.id;
+  const lunaTurns = lunaTurnsByGroup[lunaGroupId] ?? NO_LUNA_TURNS;
+  const setLunaTurns = (next: LunaTurn[] | ((prev: LunaTurn[]) => LunaTurn[])) =>
+    setLunaTurnsByGroup((all) => ({
+      ...all,
+      [lunaGroupId]: typeof next === "function" ? next(all[lunaGroupId] ?? NO_LUNA_TURNS) : next,
+    }));
   const lunaTurnsRef = useRef<LunaTurn[]>(lunaTurns);
   lunaTurnsRef.current = lunaTurns;
   const [printerPrefs, setPrinterPrefs] = useState<PrinterPrefs>(() => ({ ...DEFAULT_PRINTER_PREFS }));
@@ -371,7 +385,9 @@ export function Chat({
     el.style.height = "24px";
     const natural = el.scrollHeight;
     const nextMultiline = raw.includes("\n") || natural > 30;
-    setIsMultiline(nextMultiline);
+    // Una vez en varias líneas se queda ahí hasta vaciarse: el texto puede caber a lo ancho
+    // y no caber junto al selector, y volver atrás alternaría sin fin.
+    if (nextMultiline) setIsMultiline(true);
     const clamped = Math.max(24, Math.min(144, natural));
     el.style.height = `${clamped}px`;
     el.style.overflowY = natural > 144 ? "auto" : "hidden";
@@ -411,45 +427,43 @@ export function Chat({
     };
   }, [overflowOpen, plusOpen, splitPane]);
 
+  const groupLoaded = groupSaveState?.loaded !== false;
+  const replayPending = (onlyId?: string) => {
+    if (!canReplay(groupRepo, navigator.onLine)) return;
+    const result = replayPendingTurns(lunaTurnsRef.current, groupRepo, printerPrefs, onlyId);
+    if (result.printer !== printerPrefs) setPrinterPrefs(result.printer);
+    if (result.turns.every((turn, i) => turn === lunaTurnsRef.current[i])) return;
+    lunaTurnsRef.current = result.turns;
+    setLunaTurns(result.turns);
+    if (result.announcements.length) {
+      setLunaAnnouncement(`Guardado al recuperar conexión: ${result.announcements.join(" ")}`);
+    }
+  };
+
   const retryPendingTurn = (turnId: string) => {
-    if (!groupRepo) return;
+    if (navigator.onLine) {
+      if (!groupLoaded && groupSaveState?.phase === "error") void groupRepo?.load?.();
+      replayPending(turnId);
+      return;
+    }
     setLunaTurns((prev) =>
-      prev.map((t) => {
-        if (t.id !== turnId || t.status !== "pending") return t;
-        if (t.payload.kind === "import" && t.payload.scenario === "unreadable") return t;
-        if (!navigator.onLine) {
-          return { ...t, retryCount: (t.retryCount ?? 1) + 1 };
-        }
-        // Re-execute stored user text against groupRepo now that connection is back
-        if (t.userText) {
-          const res = runLunaCommand(t.userText, groupRepo, printerPrefs, { offline: false });
-          if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
-          setLunaAnnouncement(`Guardado tras reconectar: ${res.turn.assistantText}`);
-          return { ...res.turn, id: t.id };
-        }
-        return { ...t, status: "saved" };
-      }),
+      prev.map((t) => (t.id === turnId && t.status === "pending" ? { ...t, retryCount: (t.retryCount ?? 1) + 1 } : t)),
     );
   };
 
-  // Automatic retry when browser returns online (in-memory queue, zero localStorage)
+  // Lo pendiente se envía solo al volver la red o al terminar de cargar su grupo (cola en memoria).
   useEffect(() => {
     if (!groupRepo) return;
+    replayPending();
     const onOnline = () => {
-      setLunaTurns((prev) =>
-        prev.map((t) => {
-          if (t.status !== "pending" || !t.userText) return t;
-          if (t.payload.kind === "import" && t.payload.scenario === "unreadable") return t;
-          const res = runLunaCommand(t.userText, groupRepo, printerPrefs, { offline: false });
-          if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
-          setLunaAnnouncement(`Guardado al recuperar conexión: ${res.turn.assistantText}`);
-          return { ...res.turn, id: t.id };
-        }),
-      );
+      // Sin la primera carga no hay contra qué aplicar: al terminar, este efecto corre de nuevo.
+      if (groupLoaded) replayPending();
+      else void groupRepo.load?.();
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
-  }, [groupRepo, printerPrefs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupRepo, lunaGroupId, groupLoaded, printerPrefs]);
 
   const busy = activeStatus === "sending" || activeStatus === "loading";
   const canClearContext = useAgentChat
@@ -475,6 +489,7 @@ export function Chat({
     ? !busy
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
+  const [waitingGroup, setWaitingGroup] = useState<string | null>(null);
   const [emptyGroupNotice, setEmptyGroupNotice] = useState<string | null>(null);
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
@@ -500,17 +515,19 @@ export function Chat({
 
   const appendLunaResult = (res: ReturnType<typeof runLunaCommand>) => {
     if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
-    setLunaTurns((prev) => {
-      const updated = res.replacesKind
-        ? prev.map((t) =>
-            t.payload.kind === res.replacesKind && t.status !== "replaced"
-              ? { ...t, status: "replaced" as const }
-              : t,
-          )
-        : prev;
-      return [...updated, res.turn];
-    });
+    setLunaTurns((prev) => appendTurn(prev, res));
     setLunaAnnouncement(res.turn.assistantText);
+  };
+
+  /** Falso, con aviso visible, mientras el grupo no haya cargado: sin sus datos la orden se perdería. */
+  const groupReady = () => {
+    if (groupLoaded) {
+      setWaitingGroup(null);
+      return true;
+    }
+    if (groupSaveState?.phase === "error") void groupRepo?.load?.();
+    setWaitingGroup(lunaGroupId);
+    return false;
   };
 
   const runLocalPrompt = (promptText: string) => {
@@ -531,6 +548,7 @@ export function Chat({
   const triggerQuickTool = (action: QuickToolAction) => {
     if (!groupRepo) return;
     setPlusOpen(false);
+    if (!groupReady()) return;
     const res = runQuickTool(action, groupRepo, printerPrefs);
     appendLunaResult(res);
   };
@@ -558,6 +576,7 @@ export function Chat({
     }
     setEmptyGroupNotice(null);
     if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
+      if (!groupReady()) return;
       runLocalPrompt(trimmed);
       setDraftValue("");
       return;
@@ -782,7 +801,7 @@ export function Chat({
     ? "Pide una planeación, actividad o material…"
     : groupRepo
       ? isHome
-        ? "Escribe o dicta, por ejemplo «faltaron Mateo y Ximena» o «califica el periódico mural»"
+        ? "Pide una planeación o pasa lista: «hoy faltaron Mateo y Ximena»"
         : "Responde a Luna…"
       : `Pide una planeación, actividad o material para ${activeSchool.grade}…`;
   const contextChipLabel = groupRepo
@@ -822,8 +841,6 @@ export function Chat({
           </>
         ) : hasMessages ? (
           <h1 id="chat-title" className="chat-bar-title">Luna</h1>
-        ) : groupRepo && groupState ? (
-          <p className="chat-bar-date">{homeDateLine(groupState)}</p>
         ) : (
           <span className="chat-topbar-spacer" aria-hidden="true" />
         )}
@@ -835,7 +852,7 @@ export function Chat({
           </button>
         ) : (
           <>
-            {hasMessages && (hasGroup || Boolean(groupRepo)) && (
+            {!onAddSchool && hasMessages && (hasGroup || Boolean(groupRepo)) && (
               <span className="chat-context-chip">
                 <i aria-hidden="true" />
                 {contextChipLabel}
@@ -916,7 +933,7 @@ export function Chat({
     aria-labelledby="chat-title"
   >
     <div className="chat-history-area">
-      {topbarSlot
+      {topbarSlot && !archive
         ? createPortal(<div className={`chat-bar${isHome ? " is-home" : ""}`}>{topbar}</div>, topbarSlot)
         : <header className="chat-topbar">{topbar}</header>}
 
@@ -924,16 +941,15 @@ export function Chat({
         <div className="chat-greeting-block">
           {groupRepo ? (
             <>
-              <LunaAvatar size="lg" />
               <h1 id="chat-title" className="chat-greeting-title">
                 {greetingFor(new Date().getHours())}
                 <br />
-                ¿Qué pasó hoy en {activeGroupLabel}?
+                ¿Qué preparamos hoy?
               </h1>
             </>
           ) : (
             <>
-              {hasGroup && (
+              {hasGroup && !onAddSchool && (
                 <p className="chat-greeting-context">
                   {activeSchool.shortName} · {activeSchool.grade}
                 </p>
@@ -1057,13 +1073,22 @@ export function Chat({
                 <span className="sr-only">Luna</span>
               </h2>
               <p>{lt.assistantText}</p>
-              <LunaCard
-                turn={lt}
-                state={groupState}
-                repo={groupRepo}
-                activeSplitTurnId={splitPane?.turnId ?? null}
-                handlers={lunaHandlers}
-              />
+              {groupLoaded ? (
+                <LunaCard
+                  turn={lt}
+                  state={groupState}
+                  repo={groupRepo}
+                  activeSplitTurnId={splitPane?.turnId ?? null}
+                  handlers={lunaHandlers}
+                />
+              ) : (
+                // Sin la lista del grupo la tarjeta no tiene a quién nombrar.
+                <p className="chat-note">
+                  {lt.status === "pending"
+                    ? "Pendiente de enviar: se guarda solo al volver la conexión."
+                    : "El detalle aparece cuando carguen los datos del grupo."}
+                </p>
+              )}
             </article>
           </li>
         ))}
@@ -1081,6 +1106,11 @@ export function Chat({
       </div>
       {(useAgentChat ? agentThread.error : thread.error) && (
         <p role="alert" className="chat-error">{useAgentChat ? agentThread.error : thread.error}</p>
+      )}
+      {waitingGroup === lunaGroupId && !groupLoaded && (
+        <p role="status" className="chat-status">
+          Todavía no cargan los datos de este grupo. Tu mensaje sigue aquí; envíalo en un momento.
+        </p>
       )}
       {groupRepo && groupSaveState && (
         groupSaveState.phase === "pending" ||
@@ -1391,11 +1421,14 @@ export function Chat({
             >
               <UiIcon name="plus" size={17} />
             </button>
-            {isHome && groupRepo && (
-              <span className="chat-context-chip">
-                <i aria-hidden="true" />
-                {contextChipLabel}
-              </span>
+            {onAddSchool && !archive && !onboardingVisible && (
+              <SchoolSwitcher
+                schools={controller.schools.snapshot().schools}
+                active={activeSchool}
+                onSwitch={(id) => controller.schools.switchSchool(id)}
+                onAdd={onAddSchool}
+                direction={isHome ? "down" : "up"}
+              />
             )}
           </div>
           <div className="chat-composer-right">
@@ -1412,20 +1445,14 @@ export function Chat({
           </div>
         </form>
       </div>
-      {isHome && groupRepo && (
-        <HomeSuggestions
-          onSend={runLocalPrompt}
-          onUpload={IS_DEMO ? () => fileInputRef.current?.click() : undefined}
-        />
-      )}
       {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>
       </div>}
       {!groupRepo && !useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
-      {isHome && groupRepo && groupState && (
+      {isHome && groupRepo && groupState && groupSaveState?.loaded !== false && (
         <>
-          <TodayCards cards={buildTodayCards(groupState)} onNavigate={goToday} />
+          <NextSteps cards={buildTodayCards(groupState)} onNavigate={goToday} />
           {IS_DEMO && <p className="chat-home-note">Luna en modo de ejemplo: entiende frases cortas y no usa IA.</p>}
         </>
       )}
@@ -1454,6 +1481,7 @@ export function Chat({
         </div>
         <div className="luna-side-pane-body">
           <GroupWorkspaceView
+            key={lunaGroupId}
             view={splitPane.view}
             repo={groupRepo}
             memory={groupMemory ?? new Map()}

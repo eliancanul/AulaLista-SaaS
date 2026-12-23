@@ -38,7 +38,7 @@ async function setTheme(page: Page, theme: "dark" | "light") {
     root.style.colorScheme = t;
   }, theme);
   // Color transitions would otherwise be captured halfway through.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 }
 
 const viewports = [
@@ -64,23 +64,12 @@ for (const vp of viewports) {
 
       // Inicio
       await expect(page.getByRole("heading", { level: 1 })).toContainText(/Buen(os días|as tardes|as noches)\./);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(/¿Qué pasó hoy en .+\?/);
-      for (const chip of ["¿Quién lleva más faltas?", "Califica el periódico mural", "Arma la ficha de grupo", "Sube tu planeación"]) {
-        await expect(page.getByRole("button", { name: chip })).toBeVisible();
-      }
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(/¿Qué preparamos hoy\?/);
+      const next = page.getByRole("region", { name: "Lo que sigue" });
+      await expect(next.getByRole("button", { name: "Pasar lista" })).toBeVisible();
       await expect(page.getByText("Luna en modo de ejemplo: entiende frases cortas y no usa IA.")).toBeVisible();
       await noOverflow();
       await page.screenshot({ path: testInfo.outputPath(`inicio-${vp.width}-${theme}.png`) });
-
-      if (vp.width >= 1440) {
-        const navButtons = page.locator(".barro-nav-item");
-        const count = await navButtons.count();
-        expect(count).toBeGreaterThanOrEqual(6);
-        for (let i = 0; i < count; i++) {
-          const box = await navButtons.nth(i).boundingBox();
-          expect(box?.width ?? 0).toBeGreaterThanOrEqual(180);
-        }
-      }
 
       // Conversación
       const composer = page.locator("#chat-message");

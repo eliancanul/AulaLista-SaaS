@@ -1,4 +1,5 @@
 /** Production UI + real cookies/CSRF/HTTP/PostgreSQL; no page.route or model calls. */
+import { openSection } from "./barro-nav";
 import { expect, test, type Page } from "@playwright/test";
 import type { ChatDocument } from "../src/acenta/chat-contracts";
 import { chatMenu, openChatMenuItem } from "./chat-menu";
@@ -90,7 +91,7 @@ test("private multi-turn chat survives reload and account changes without new ge
 
   await input.fill("Borrador privado nunca enviado");
   await input.evaluate(node => node.setAttribute("data-composer-retained", "yes"));
-  await page.getByRole("button", {name: "Documentos", exact: true}).click();
+  await openSection(page, "Documentos");
   await page.getByRole("button", {name: "Mis recursos", exact: true}).click();
   await expect(page.getByRole("region", {name: "Mis recursos", exact: true})).toBeVisible();
   await expect(input).toHaveValue("Borrador privado nunca enviado");
