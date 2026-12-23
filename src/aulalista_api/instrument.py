@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-LEVELS = ("solo", "logra", "camino", "apoyo")
+LEVELS = ("nivel_4", "nivel_3", "nivel_2", "nivel_1")
 
 
 def _text(limit: int) -> Any:
@@ -21,15 +21,15 @@ class _Model(BaseModel):
 
 
 class Niveles(_Model):
-    solo: _text(110)
-    logra: _text(110)
-    camino: _text(110)
-    apoyo: _text(110)
+    nivel_4: _text(130)
+    nivel_3: _text(130)
+    nivel_2: _text(130)
+    nivel_1: _text(130)
 
 
 class Criterio(_Model):
-    corto: _text(12)
-    criterio: _text(60)
+    corto: _text(16)
+    criterio: _text(80)
     niveles: Niveles
 
 
@@ -42,8 +42,8 @@ class Rubrica(_Model):
 
 
 class Indicador(_Model):
-    corto: _text(12)
-    indicador: _text(100)
+    corto: _text(16)
+    indicador: _text(120)
 
 
 class Cotejo(_Model):

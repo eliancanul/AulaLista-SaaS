@@ -26,19 +26,20 @@ def _maximal(kind):
             "tipo": "cotejo",
             "titulo": _full(80),
             "indicadores": [
-                {"corto": f"Comunicació{n}", "indicador": _full(100)} for n in range(8)
+                {"corto": f"Correspondencia{n}", "indicador": _full(120)}
+                for n in range(8)
             ],
             "si_en_camino": _full(220),
         }
     levels = {
-        name: f"{name} {_full(110)}"[:110]
-        for name in ("solo", "logra", "camino", "apoyo")
+        name: f"{name} {_full(130)}"[:130]
+        for name in ("nivel_4", "nivel_3", "nivel_2", "nivel_1")
     }
     return {
         "tipo": "rubrica",
         "titulo": _full(80),
         "criterios": [
-            {"corto": f"Organizació{n}", "criterio": _full(60), "niveles": levels}
+            {"corto": f"Correspondencia{n}", "criterio": _full(80), "niveles": levels}
             for n in range(5)
         ],
         "si_en_camino": _full(220),
@@ -119,7 +120,18 @@ def test_what_cannot_fit_on_the_first_page_is_rejected():
         criterion["criterio"] = "W" * 60
         criterion["niveles"] = {
             name: f"{name} " + "W" * 100
-            for name in ("solo", "logra", "camino", "apoyo")
+            for name in ("nivel_4", "nivel_3", "nivel_2", "nivel_1")
         }
     with pytest.raises(InstrumentError, match="primera página"):
         build_instrument(raw)
+
+
+def test_a_whole_group_fits_on_one_checklist_page():
+    raw = deepcopy(COTEJO)
+    raw["indicadores"] = [
+        {"corto": f"Conteo{n}", "indicador": "Cuenta hasta 10 objetos sin repetir."}
+        for n in range(6)
+    ]
+    assert len(_pages(raw, _group(28))) == 1
+    # Con más renglones de los que caben no se aprietan: pasan a otra hoja.
+    assert len(_pages(raw, _group(45))) == 2

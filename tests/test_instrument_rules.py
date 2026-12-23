@@ -23,10 +23,10 @@ from aulalista_api.openai_agent_chat import (
 )
 
 LEVELS = {
-    "solo": "Cuenta hasta 10 tocando cada objeto y dice el total.",
-    "logra": "Cuenta hasta 10 con ayuda de la tira numérica.",
-    "camino": "Cuenta hasta 5 sin saltarse objetos.",
-    "apoyo": "Señala los objetos mientras la docente cuenta.",
+    "nivel_4": "Cuenta hasta 10 tocando cada objeto y dice el total.",
+    "nivel_3": "Cuenta hasta 10 con ayuda de la tira numérica.",
+    "nivel_2": "Cuenta hasta 5 sin saltarse objetos.",
+    "nivel_1": "Señala los objetos mientras la docente cuenta.",
 }
 RUBRIC = {
     "tipo": "rubrica",
@@ -49,7 +49,7 @@ COTEJO = {
 }
 # Niveles repetidos: se rechaza.
 REPEATED = deepcopy(RUBRIC)
-REPEATED["criterios"][0]["niveles"]["logra"] = LEVELS["solo"]
+REPEATED["criterios"][0]["niveles"]["nivel_3"] = LEVELS["nivel_4"]
 
 
 def reply(
@@ -174,7 +174,7 @@ def test_schema_is_strict_and_the_instrument_goes_between_sheets_and_content():
         if node.get("type") == "object":
             assert node["additionalProperties"] is False
             assert node["required"] == list(node["properties"])
-    assert "minLength" not in json.dumps(schema)
+    assert "Length" not in json.dumps(options)
     assert "INSTRUMENTO PARA EVALUAR" in payload["instructions"]
     assert "prefiere la lista" not in payload["instructions"]
     assert "prefiere la lista" in _payload("1.º A", "Hazme una rúbrica")["instructions"]
@@ -198,13 +198,13 @@ def _change(raw, path, value):
     "raw",
     [
         REPEATED,
-        _change(RUBRIC, ["criterios", 0, "niveles", "solo"], "Excelente"),
-        _change(RUBRIC, ["criterios", 0, "niveles", "camino"], "En camino: regular."),
-        _change(RUBRIC, ["criterios", 1, "niveles", "apoyo"], "Muy bueno"),
+        _change(RUBRIC, ["criterios", 0, "niveles", "nivel_4"], "Excelente"),
+        _change(RUBRIC, ["criterios", 0, "niveles", "nivel_2"], "En camino: regular."),
+        _change(RUBRIC, ["criterios", 1, "niveles", "nivel_1"], "Muy bueno"),
         # «Muy» no hace un nivel distinto.
         _change(
             RUBRIC,
-            ["criterios", 0, "niveles", "solo"],
+            ["criterios", 0, "niveles", "nivel_4"],
             "Cuenta muy seguro hasta 10 con ayuda de la tira numérica.",
         )
         | {
@@ -213,8 +213,8 @@ def _change(raw, path, value):
                     **RUBRIC["criterios"][0],
                     "niveles": {
                         **LEVELS,
-                        "solo": "Cuenta muy seguro hasta 10.",
-                        "logra": "Cuenta seguro hasta 10.",
+                        "nivel_4": "Cuenta muy seguro hasta 10.",
+                        "nivel_3": "Cuenta seguro hasta 10.",
                     },
                 },
                 *RUBRIC["criterios"][1:],
@@ -222,9 +222,9 @@ def _change(raw, path, value):
         },
         _change(RUBRIC, ["criterios", 0, "corto"], "ordena"),
         _change(RUBRIC, ["criterios", 0, "corto"], "Dos palabras"),
-        _change(RUBRIC, ["criterios", 0, "corto"], "x" * 13),
-        _change(RUBRIC, ["criterios", 0, "criterio"], "x" * 61),
-        _change(RUBRIC, ["criterios", 0, "niveles", "solo"], "x " * 56),
+        _change(RUBRIC, ["criterios", 0, "corto"], "x" * 17),
+        _change(RUBRIC, ["criterios", 0, "criterio"], "x" * 81),
+        _change(RUBRIC, ["criterios", 0, "niveles", "nivel_4"], "x " * 70),
         _change(RUBRIC, ["criterios"], RUBRIC["criterios"][:2]),
         _change(RUBRIC, ["criterios"], RUBRIC["criterios"] * 2),
         _change(RUBRIC, ["titulo"], " "),
@@ -232,7 +232,7 @@ def _change(raw, path, value):
         _change(RUBRIC, ["reto"], "Uno\x00dos"),
         _change(RUBRIC, ["si_en_camino"], "x" * 221),
         _change(COTEJO, ["indicadores"], COTEJO["indicadores"][:3]),
-        _change(COTEJO, ["indicadores", 0, "indicador"], "x" * 101),
+        _change(COTEJO, ["indicadores", 0, "indicador"], "x" * 121),
         _change(COTEJO, ["indicadores", 0, "corto"], "Ordena"),
         _change(COTEJO, ["tipo"], "escala"),
         "rubrica",

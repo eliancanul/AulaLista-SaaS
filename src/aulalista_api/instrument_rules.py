@@ -91,8 +91,8 @@ def _schema_text() -> str:
     text = json.dumps(
         {"instrumento": {"anyOf": [*options, {"type": "null"}]}, "$defs": defs}
     )
-    # Las hojas, ya probadas con el modelo, no usan «minLength»; lo exige la validación.
-    return text.replace('"minLength": 1, ', "")
+    # Los largos los exige la validación: en el esquema cortan el texto a media frase.
+    return re.sub(r'"(?:min|max)Length": \d+, ', "", text)
 
 
 def instrument_schema() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -111,9 +111,9 @@ def instrument_instructions(grade: int | None) -> str:
     return f"""INSTRUMENTO PARA EVALUAR
 La rúbrica o la lista de cotejo va en «documento.instrumento», no en «contenido» ni en «mensaje»; el sistema arma el PDF con un renglón por estudiante, así que nunca pongas nombres. Llénalo si el docente pide rúbrica, lista de cotejo o instrumento, o si planeas (uno, el que convenga al producto). Si sólo pregunta o pide otra cosa, va null.
 Si sólo pidió el instrumento (aunque sea «para el proyecto»), no es una planeación: «contenido» y «pda» van vacíos. Al planear, la Evaluación formativa lo cita por su título, sin copiar sus criterios. Si corrige uno, devuélvelo completo a partir de [Instrumento entregado].
-- rubrica: 3 o 4 criterios. «corto» es una sola palabra de hasta 12 letras, distinta en cada criterio. Cada nivel es una frase breve sobre lo que se ve en este trabajo, nunca sólo «excelente», «bueno» o «regular». De un nivel a otro cambia lo que se ve (cantidad, apoyo o explicación): «solo» no es «logra» con «muy».
-- cotejo: 4 a 8 indicadores de sí o no; cada uno empieza con un verbo en presente («Cuenta…», «Escribe…»).
-«si_en_camino»: qué hacer si varios quedaron en camino. «reto»: para quien ya lo logra.{early}"""
+- rubrica: 3 o 4 criterios de hasta 8 palabras, con «corto»: una sola palabra de hasta 12 letras, distinta en cada uno. Cada nivel, en 8 a 15 palabras, dice qué hace el estudiante en este trabajo, con sus cantidades, materiales o palabras. nivel_4: lo logra solo y además explica o comprueba (es el mejor). nivel_3: lo logra. nivel_2: lo hace en parte; di qué le falta. nivel_1: apenas empieza; di qué sí hace y qué ayuda necesita. Entre niveles cambia lo que se ve, no el adjetivo: evita «con claridad», «adecuadamente», «con precisión» y «necesita acompañamiento». Ejemplo, «Resuelve cuántas jarras faltan»: nivel_4 «Llega a 4 jarras y explica por qué 3 no alcanzan»; nivel_3 «Llega a 4 jarras y muestra su cuenta o dibujo»; nivel_2 «Reparte vasos en jarras, con un error al contar»; nivel_1 «Llena una jarra, pero necesita que le digan qué operación hacer».
+- cotejo: 4 a 8 indicadores de sí o no; cada uno, de hasta 15 palabras, empieza con un verbo en presente («Cuenta…», «Escribe…») y se puede ver. «corto» como en la rúbrica.
+«si_en_camino»: una actividad concreta para repasar si varios quedaron en camino. «reto»: un problema concreto para quien ya lo logra. Hasta 30 palabras cada uno.{early}"""
 
 
 # --- Validación
@@ -184,6 +184,8 @@ def build_instrument(raw: Any) -> Instrument:
     shorts = [column.corto for column in columns]
     if any(" " in short for short in shorts):
         raise InstrumentError("Cada «corto» es una sola palabra.")
+    if rubric and "total" in map(_fold, shorts):
+        raise InstrumentError("«Total» ya es una columna de la rúbrica.")
     if len({_fold(short) for short in shorts}) < len(shorts):
         raise InstrumentError("Cada «corto» debe ser distinto.")
     if rubric:

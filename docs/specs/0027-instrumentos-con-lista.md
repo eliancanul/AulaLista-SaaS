@@ -24,8 +24,10 @@ Un PDF listo para imprimir con los criterios de ese trabajo y una fila por cada 
 
 `documento.instrumento` (o `null`), unión cerrada por `tipo`:
 
-- `rubrica`: `titulo` (≤ 80), `criterios` [3–5]: `corto` (una palabra ≤ 12, encabezado del registro, distinta de las otras), `criterio` (≤ 60), `niveles` {`solo`, `logra`, `camino`, `apoyo`} (≤ 110 cada uno); `si_en_camino` (≤ 220) y `reto` (≤ 220).
-- `cotejo`: `titulo`, `indicadores` [4–8]: `corto` (≤ 12), `indicador` (≤ 100, empieza con verbo en presente); `si_en_camino` (≤ 220).
+- `rubrica`: `titulo` (≤ 80), `criterios` [3–5]: `corto` (una palabra ≤ 16, encabezado del registro, distinta de las otras), `criterio` (≤ 80), `niveles` {`nivel_4` (lo logra sin ayuda), `nivel_3`, `nivel_2`, `nivel_1` (necesita apoyo)} (≤ 130 cada uno); `si_en_camino` (≤ 220) y `reto` (≤ 220).
+- `cotejo`: `titulo`, `indicadores` [4–8]: `corto` (≤ 16), `indicador` (≤ 120, empieza con verbo en presente); `si_en_camino` (≤ 220).
+- Los largos se piden en las instrucciones y los comprueba la validación; no viajan en el esquema, porque ahí la API corta el texto a media frase.
+- Si apretando los renglones todo cabe en una hoja, se aprieta (28 alumnos con un instrumento corto).
 
 En el esquema el campo va después de `hojas` y antes de `contenido`, para que la planeación cite un instrumento que ya existe.
 

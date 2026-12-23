@@ -105,7 +105,9 @@ class _Vertical(Flowable):
         canvas.restoreState()
 
 
-def _grid(data, widths, *, repeat: int = 1, padding: float = 5) -> Table:
+def _grid(
+    data, widths, *, repeat: int = 1, padding: float = 5, above: float = 4
+) -> Table:
     table = Table(data, colWidths=widths, repeatRows=repeat)
     table.setStyle(
         TableStyle(
@@ -115,15 +117,15 @@ def _grid(data, widths, *, repeat: int = 1, padding: float = 5) -> Table:
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), padding),
                 ("RIGHTPADDING", (0, 0), (-1, -1), padding),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), above),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), above + 1),
             ]
         )
     )
     return table
 
 
-def _criteria(instrument: Instrument, size: float) -> Table:
+def _criteria(instrument: Instrument, size: float, above: float = 4) -> Table:
     head = _style("ihead", size, font=BOLD)
     cell = _style("icell", size)
     if isinstance(instrument, Rubrica):
@@ -137,15 +139,17 @@ def _criteria(instrument: Instrument, size: float) -> Table:
             for c in instrument.criterios
         ]
         first = 92
-        return _grid(data, [first] + [(_WIDTH - first) / 4] * 4)
+        return _grid(data, [first] + [(_WIDTH - first) / 4] * 4, above=above)
     data = [[_para("En el registro", head), _para("Qué se observa", head)]]
     data += [
         [_para(i.corto, head), _para(i.indicador, cell)] for i in instrument.indicadores
     ]
-    return _grid(data, [88, _WIDTH - 88])
+    return _grid(data, [88, _WIDTH - 88], above=above)
 
 
-def _registry(instrument: Instrument, students: Sequence[tuple[int, str]]) -> Table:
+def _registry(
+    instrument: Instrument, students: Sequence[tuple[int, str]], above: float = 4
+) -> Table:
     head = _style("rhead", _HEAD_SIZE, font=BOLD)
     cell = _style("rcell", 9)
     rubric = isinstance(instrument, Rubrica)
@@ -177,7 +181,23 @@ def _registry(instrument: Instrument, students: Sequence[tuple[int, str]]) -> Ta
         data,
         [_NUMBER, name_width, *widths, *(width for _, width in extras)],
         padding=4,
+        above=above,
     )
+
+
+def _one_page(
+    instrument: Instrument, students: Sequence[tuple[int, str]], size: float
+) -> float:
+    """Aprieta los renglones sólo si así todo queda en una hoja."""
+    for above in (4, 3, 2, 1.4, 0.7):
+        page = [
+            *_top(instrument, size, above),
+            _registry(instrument, students, above),
+            *_boxes(instrument),
+        ]
+        if _height(page) <= _HEIGHT:
+            return above
+    return 4
 
 
 def _box(title: str, text: str) -> list:
@@ -187,7 +207,7 @@ def _box(title: str, text: str) -> list:
     ]
 
 
-def _boxes(instrument: Instrument) -> Flowable:
+def _boxes(instrument: Instrument) -> list[Flowable]:
     if isinstance(instrument, Rubrica):
         gap = 12
         half = (_WIDTH - gap) / 2
@@ -215,10 +235,10 @@ def _boxes(instrument: Instrument) -> Flowable:
             ]
         )
     )
-    return KeepTogether([Spacer(1, 10), table])
+    return [Spacer(1, 10), table]
 
 
-def _top(instrument: Instrument, size: float) -> list[Flowable]:
+def _top(instrument: Instrument, size: float, above: float = 4) -> list[Flowable]:
     """Lo que va antes del registro: título, explicación, criterios y su encabezado."""
     font = (
         TITLE if all(ord(ch) in _fonts()[TITLE] for ch in instrument.titulo) else BOLD
@@ -229,12 +249,12 @@ def _top(instrument: Instrument, size: float) -> list[Flowable]:
     note = (
         "Cada nivel describe algo que se puede ver en este trabajo."
         if isinstance(instrument, Rubrica)
-        else "Cada indicador se responde con sí o no."
+        else "Marca lo que observes en cada estudiante."
     )
     return [
         _para(instrument.titulo, title),
         _para(note, _styles()["meta"]),
-        _criteria(instrument, size),
+        _criteria(instrument, size, above),
         _para(
             "Registro del grupo",
             _style(
@@ -276,6 +296,7 @@ def render_instrument_pdf(
     with _RENDER_LOCK:
         _fonts()
         size = _size_that_fits(instrument)
+        above = _one_page(instrument, students, size)
         label = kind_label(instrument)
         head = _drop_unsupported(context_line)
         date = created_at.strftime("%d/%m/%Y") if created_at else ""
@@ -319,9 +340,9 @@ def render_instrument_pdf(
 
             doc.build(
                 [
-                    *_top(instrument, size),
-                    _registry(instrument, students),
-                    _boxes(instrument),
+                    *_top(instrument, size, above),
+                    _registry(instrument, students, above),
+                    KeepTogether(_boxes(instrument)),
                 ],
                 onFirstPage=on_page,
                 onLaterPages=on_page,
