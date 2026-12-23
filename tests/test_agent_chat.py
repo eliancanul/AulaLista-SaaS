@@ -6,12 +6,14 @@ import base64
 import json
 import os
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
 
 import pytest
 from pypdf import PdfReader
+from sqlalchemy.orm import Session
 from test_auth_integration import ORIGIN, login
 from test_auth_integration import auth_factory as auth_factory
 from test_school_spaces import make_group
@@ -22,6 +24,7 @@ from aulalista_api.agent_chat import (
     AgentTurnRequest,
     _with_title,
 )
+from aulalista_api.group_records import Student
 from aulalista_api.materials import MaterialError
 from aulalista_api.openai_agent_chat import (
     NO_SIMULATED_ACTIONS_RULE,
@@ -48,6 +51,42 @@ def test_agent_chat_is_fail_closed_and_never_reads_api_key_when_disabled(monkeyp
     monkeypatch.setattr(type(os.environ), "__getitem__", guarded)
     provider = load_agent_chat_provider_from_env()
     assert provider.is_configured is False
+
+
+def test_luna_knows_how_many_students_the_group_has_now(runtime_database, actors):
+    actor, scope = actors[0]
+    fake = FakeAgentChatProvider()
+    service = AgentChatService(runtime_database, provider=fake)
+    group = make_group(runtime_database, actor, scope)["id"]
+    now = datetime.now(UTC)
+    with Session(runtime_database) as session, session.begin():
+        for number, gone in enumerate(({}, {}, {"left_on": now.date()}), start=1):
+            session.add(
+                Student(
+                    id=uuid4(),
+                    scope_id=scope,
+                    group_id=group,
+                    list_number=number,
+                    name=f"Estudiante {number}",
+                    joined_on=now.date() - timedelta(days=1),
+                    **gone,
+                )
+            )
+    service.send_turn(
+        actor,
+        scope,
+        f"orchestrator:{group}",
+        uuid4(),
+        AgentTurnRequest(
+            text="Hazme un proyecto de plantas",
+            expected_version=0,
+            agent_kind="orchestrator",
+            group_id=group,
+        ),
+    )
+    context, messages = fake.calls[-1]
+    assert context.student_count == 2
+    assert "Estudiante" not in json.dumps(messages)
 
 
 def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(

@@ -14,6 +14,12 @@ import pytest
 from pypdf import PdfReader
 
 from aulalista_api.pdf_markdown import (
+    MIN_COLUMN_WIDTH,
+    Block,
+    _column_widths,
+    _is_session,
+    _session,
+    _styles,
     document_title,
     normalize_math,
     parse_blocks,
@@ -344,3 +350,128 @@ def test_line_breaks_per_cell_are_capped():
 
     markup = inline("a<br>" * 100, cell=True)
     assert markup.count("<br/>") == 40 and "&lt;br" not in markup
+
+
+PLAN = """# El puesto de aguas
+
+## Datos de identificación
+
+| Dato | Información |
+|---|---|
+| Escuela | Juárez |
+| Docente | |
+| Fase | Fase 4 |
+| Escenario | Escolar |
+
+## Secuencia de actividades
+
+### Sesión 1 · ¿Cuánto le cabe?
+
+| 50 min · equipos | Fase: Indagación · PDA 1 |
+|---|---|
+| Inicio 8 min | Muestra una jarra. |
+| Desarrollo 32 min | 1. Miden la jarra. 2. Anotan 1.5 litros. 3. Comparan. |
+| Cierre 10 min | Explican. |
+| Recursos | Jarra |
+| Evidencia | Tabla |
+| Observa si… | cuenta cuartos |
+
+### Sesión 2
+
+Texto suelto.
+"""
+
+
+def test_a_session_is_a_card_with_every_moment():
+    lines = _text(render_markdown_pdf(PLAN)).splitlines()
+    text = "\n".join(lines)
+    for piece in (
+        "Sesión 1 · ¿Cuánto le cabe?",
+        "50 min · equipos · Fase: Indagación · PDA 1",
+        "Inicio 8 min",
+        "Muestra una jarra.",
+        "Observa si…",
+        "cuenta cuartos",
+        "Sesión 2",
+        "Texto suelto.",
+        "Juárez",
+        "Escolar",
+        "____",
+    ):
+        assert text.count(piece) == 1, piece
+    # Cada paso en su renglón; un decimal no es un paso.
+    assert {"1. Miden la jarra.", "2. Anotan 1.5 litros.", "3. Comparan."} <= {
+        line.strip() for line in lines
+    }
+
+
+def test_a_session_longer_than_a_page_loses_nothing():
+    long = " ".join(f"paso{n}" for n in range(900))
+    text = _text(render_markdown_pdf(PLAN.replace("Muestra una jarra.", long)))
+    assert "paso0 " in text and "paso899" in text and "cuenta cuartos" in text
+
+
+def test_a_heading_is_not_left_alone_at_the_bottom():
+    for filler in range(20, 45):
+        markdown = "# T\n\n" + "línea\n\n" * filler + "## Suelto\n\ncuerpo final"
+        pages = PdfReader(BytesIO(render_markdown_pdf(markdown))).pages
+        [page] = [p.extract_text() for p in pages if "Suelto" in p.extract_text()]
+        assert "cuerpo final" in page
+
+
+def _tables(markdown: str) -> str:
+    return _text(render_markdown_pdf(markdown))
+
+
+def test_identification_keeps_its_first_row_as_data():
+    def facts(heading, header):
+        return _tables(
+            f"# T\n\n## {heading}\n\n| {header} |\n|---|---|\n| Fase | Fase 4 |"
+        )
+
+    for heading in ("Datos de identificación", "1. Identificación", "Datos generales"):
+        text = facts(heading, "Escuela | Benito Juárez")
+        assert "Escuela" in text and "Benito Juárez" in text and "Fase 4" in text
+        assert "Información" not in facts(heading, "Dato | Información")
+    # Otro tema que sólo comparte la palabra conserva su tabla con encabezado.
+    assert "Descripción" in facts("Identificación de animales", "Animal | Descripción")
+
+
+def test_only_a_table_with_moments_is_a_session():
+    heading = Block("heading", level=2, lines=["Día 1"])
+    exam = Block("table", rows=[["Pregunta", "Respuesta"], ["1", "a"], ["2", "b"]])
+    moments = Block(
+        "table", rows=[["50 min", "Fase"], ["**Inicio**", "a"], ["Cierre", "b"]]
+    )
+    assert not _is_session(heading, exam)
+    assert _is_session(heading, moments)
+
+
+def test_a_card_stays_whole_and_with_its_section_title():
+    moved = 0
+    for filler in range(8, 40):
+        markdown = "# T\n\n" + "línea\n\n" * filler + PLAN[PLAN.index("## Secuencia") :]
+        texts = [
+            page.extract_text()
+            for page in PdfReader(BytesIO(render_markdown_pdf(markdown))).pages
+        ]
+        [page] = [text for text in texts if "Secuencia de actividades" in text]
+        assert "Inicio 8 min" in page and "cuenta cuartos" in page
+        moved += page is not texts[0]
+    assert moved
+
+
+def test_a_card_foot_has_at_most_three_columns():
+    foot = [
+        [name, "x"] for name in ("Materiales", "Recursos", "Evidencia", "Observa si…")
+    ]
+    rows = [["50 min", ""], ["Inicio", "a"], ["Cierre", "b"], *foot]
+    card = _session("Sesión 1", rows, 500, _styles())[0]._content[-1]._cellvalues
+    assert len(card) == 5  # banda, tres renglones (con Materiales) y pie
+    assert len(card[-1][0]._cellvalues[0]) == 3
+
+
+def test_column_widths_follow_the_text_within_limits():
+    widths = _column_widths([["n", "texto"], ["1", "x" * 300]], 500)
+    assert sum(widths) == pytest.approx(500)
+    assert widths[1] > widths[0] >= MIN_COLUMN_WIDTH

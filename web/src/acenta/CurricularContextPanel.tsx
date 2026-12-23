@@ -3,6 +3,8 @@ import type { AcentaApi } from "./api";
 import {
   getCurriculumCatalog,
   listCurricularProfiles,
+  phaseFor,
+  primaryGrade,
   saveCurricularProfile,
   type CurricularProfile,
   type CurriculumCatalog,
@@ -27,7 +29,8 @@ export function CurricularContextPanel({
   onSaved?: (profile: CurricularProfile) => void;
 }) {
   const [catalog, setCatalog] = useState<CurriculumCatalog | null>(null);
-  const [phase, setPhase] = useState("Fase 4");
+  const gradeNumber = primaryGrade(grade, schoolName);
+  const [phase, setPhase] = useState(phaseFor(gradeNumber));
   const [campo, setCampo] = useState("Saberes y Pensamiento Científico");
   const [selectedEjes, setSelectedEjes] = useState<string[]>([]);
   const [selectedPdas, setSelectedPdas] = useState<PdaItem[]>([]);
@@ -41,7 +44,7 @@ export function CurricularContextPanel({
     void (async () => {
       try {
         const [cat, profiles] = await Promise.all([
-          getCurriculumCatalog(api),
+          getCurriculumCatalog(api, gradeNumber),
           listCurricularProfiles(api),
         ]);
         if (!active) return;
@@ -50,12 +53,13 @@ export function CurricularContextPanel({
           profiles.find((p) => p.group_id === schoolId && p.subject_id === subjectId) ??
           profiles.find((p) => p.group_id === schoolId && p.subject_id === "__school__");
         if (match) {
-          setPhase(match.phase || "Fase 4");
+          setPhase(phaseFor(gradeNumber, match.phase));
           setCampo(match.campo_formativo || "");
           setSelectedEjes(match.ejes_articuladores || []);
           setSelectedPdas(match.pdas || []);
           setNotes(match.notes || "");
         } else {
+          setPhase(phaseFor(gradeNumber));
           setSelectedEjes([]);
           setSelectedPdas([]);
           setNotes("");
@@ -67,7 +71,7 @@ export function CurricularContextPanel({
     return () => {
       active = false;
     };
-  }, [api, schoolId, subjectId]);
+  }, [api, schoolId, subjectId, gradeNumber]);
 
   function toggleEje(eje: string) {
     setSelectedEjes((prev) =>
@@ -132,9 +136,14 @@ export function CurricularContextPanel({
     }
   }
 
-  const visibleCatalogPdas = (catalog?.pdas ?? []).filter(
-    (p) => (!phase || p.phase === phase) && (!campo || p.campo_formativo === campo),
+  const suggested = (catalog?.pdas ?? []).filter(
+    (p) => p.phase === phase && (!campo || p.campo_formativo === campo),
   );
+  // Lo elegido siempre se ve, aunque sea propio, de otro campo o de un catálogo anterior: así puede quitarse.
+  const visibleCatalogPdas = [
+    ...selectedPdas.filter((p) => !suggested.some((s) => s.id === p.id)),
+    ...suggested,
+  ];
 
   return (
     <section className="curricular-nem-panel" aria-label="Contexto curricular SEP/NEM">
@@ -149,6 +158,7 @@ export function CurricularContextPanel({
         <label className="curricular-field">
           <span>Fase NEM</span>
           <select value={phase} onChange={(e) => setPhase(e.target.value)}>
+            {!phase && <option value="">Elige la fase</option>}
             {(catalog?.phases ?? [
               { id: "Fase 3", grades: [] },
               { id: "Fase 4", grades: [] },
@@ -156,7 +166,7 @@ export function CurricularContextPanel({
               { id: "Fase 6", grades: [] },
             ]).map((ph) => (
               <option key={ph.id} value={ph.id}>
-                {ph.id}
+                {[ph.id, ...ph.grades].join(" · ")}
               </option>
             ))}
           </select>
@@ -201,7 +211,7 @@ export function CurricularContextPanel({
 
       <div className="curricular-block">
         <span className="curricular-label">
-          PDA sugeridos ({visibleCatalogPdas.length}) · Seleccionados ({selectedPdas.length})
+          PDA oficiales ({suggested.length}) · Seleccionados ({selectedPdas.length})
         </span>
         <div className="curricular-pda-list">
           {visibleCatalogPdas.map((pda) => {
@@ -215,6 +225,7 @@ export function CurricularContextPanel({
                 />
                 <span>
                   <strong>[{pda.code}]</strong> {pda.title}
+                  {pda.description && <><br />{pda.description}</>}
                 </span>
               </label>
             );
