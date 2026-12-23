@@ -308,6 +308,7 @@ describe("números de lista con el grupo", () => {
     ["Sólo faltaron 7, 9 y 11", ["#7", "#9", "#11"], "falta"],
     ["Vinieron todos, faltaron 7, 9 y 11", ["#7", "#9", "#11"], "falta"],
     ["7 y 14 no vinieron, todos los demás sí", ["#7", "#14"], "falta"],
+    ["Llegaron tarde 5 y 8, los demás a tiempo", ["#5", "#8"], "retardo"],
     ["Vinieron todos menos 5 y 8", ["#5", "#8"], "falta"],
     ["Regina llegó tarde, 8 y 20, los demás a tiempo", ["#8", "#20"], null],
     ["Vinieron 20 y 5 faltaron", ["#5", "#20"], null],
@@ -336,6 +337,8 @@ describe("números de lista con el grupo", () => {
 
 it.each(["5 y 8 no trajeron el anexo 1", "Todos trajeron el anexo 1, 5 y 8 no lo trajeron", "8 y Regina no vinieron", "Faltaron Regina y 8", "Faltaron 8 y Regina", "5 no terminó el anexo 14", "A 5 y 8 les falta el anexo 14", "Anexo 14: 5 y 8 no",
   "5 y 8 no han entregado el anexo 14", "Regina no terminó el anexo 1, 5 tampoco", "5 y 8 no hicieron los ejercicios del anexo 14",
+  "Todos hicieron los ejercicios del anexo 14, 5 y 8 no", "Sólo 5 y 8 hicieron los ejercicios del anexo 14", "Nadie hizo los ejercicios del anexo 14, sólo 5 y 8", "Ni 5 ni 8 trajeron las copias del anexo 14",
+  "Quienes no trajeron el anexo 14: 5 y 8", "Lista de los que no trajeron el anexo 14: 5, 8 y 12", "Quienes deben el anexo 14 son 5 y 8",
   "5 y 8 no trajeron las copias del anexo 14", "Todos hicieron los ejercicios del anexo 14 menos 5 y 8", "Regina y 8 no hicieron los ejercicios del anexo 14", "Retardo: Regina y 5"])(
   "sin IA, «%s»: el número sin «#» no se da por bueno",
   (text) => {
@@ -373,4 +376,23 @@ it.each(["Faltaron Regina, Bruno y Mateo ayer", "No vinieron Regina, Bruno y Mat
 it.each(["¿Quién lleva 3 o más faltas?", "Lista de alumnos con 5 o más faltas"])("sin IA, «%s» muestra la consulta", (text) => {
   const { payload } = runLocalCommand(text, new MemoryGroupRepository(structuredClone(base)), DEFAULT_PRINTER_PREFS).turn;
   expect(payload.kind).not.toBe("limits");
+});
+
+describe("sin IA, un anexo sin nombres", () => {
+  const local = (text: string) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const before = structuredClone(repo.snapshot());
+    return { kind: runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.payload.kind, repo, before };
+  };
+  it.each(["Nadie hizo el anexo 14", "Ninguno trajo el anexo 14", "La mitad no hizo el anexo 14", "Varios no hicieron el anexo 14", "¿Quién no trajo el anexo 14?", "Casi todos hicieron el anexo 14"])(
+    "«%s» no se da por entregado",
+    (text) => {
+      const { kind, repo, before } = local(text);
+      expect(kind).toBe("limits");
+      expect(repo.snapshot()).toEqual(before);
+    },
+  );
+  it.each(["Todos hicieron el anexo 14", "Todos hicieron los ejercicios del anexo 14"])("«%s» sí", (text) => {
+    expect(local(text).kind).toBe("annex");
+  });
 });

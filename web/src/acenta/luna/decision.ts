@@ -328,11 +328,16 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "No me quedó claro quién sí y quién no, así que no guardé nada.", SAY_IT[claim], SHOW_LIST, "bitacora"),
 });
 
-/** «Imprime 25 copias», «¿quién lleva 3 o más faltas?»: piden algo. «5 y 8 no hicieron los ejercicios» lo cuenta. */
+/** «Imprime 25 copias», «haz 10 preguntas»: pide algo, no cuenta qué pasó. */
+const REQUEST = /\b(?:imprim\w+|dame|haz|hazme|crea|genera|prepara|escribe)\b/;
+/** Alguien no cumplió, o sólo algunos sí. */
+const NOT_ALL =
+  /\b(?:no|nadie|ningun[oa]?|ni|tampoco|solo|solamente|nomas|unic[oa]s?|sin|falt\w+|deben?|pendientes?|olvid\w+|menos|excepto|salvo|mitad|mayoria|algun[oa]s|vari[oa]s|much[oa]s|poc[oa]s|casi|quien(?:es)?|cuant[oa]s|perdi\w+)\b/;
+/** «¿Quién lleva 3 o más faltas?» es una consulta. */
 const ASKS = (said: string) =>
-  /[?¿]|\b(?:quien(?:es)?|cuant[oa]s|lista de)\b/.test(said) ||
-  (/\b(?:imprim\w+|copias?|juegos|dame|haz|hazme|crea|genera|prepara|escribe|ideas?|preguntas?|ejercicios?)\b/.test(said) &&
-    !/\b(?:no (?!falten\b)|tampoco|falto|faltaron|faltan?\b|menos|excepto|salvo|olvid\w+|deben?)/.test(said));
+  REQUEST.test(said) ||
+  (/\bfaltas\b/.test(said) && /[?¿]|\b(?:quien(?:es)?|cuant[oa]s|lista)\b/.test(said) && !/\banexo\b/.test(said)) ||
+  (/\b(?:copias?|juegos|ideas?|preguntas?|ejercicios?)\b/.test(said) && !NOT_ALL.test(said));
 const looseNumber = (said: string) =>
   !ASKS(said) &&
   /\d/.test(
@@ -412,6 +417,8 @@ export function runLocalCommand(
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
+  // «Nadie hizo el anexo 14»: sin un nombre, las reglas de texto dan el anexo por entregado a todos.
+  if (claim === "no_entregaron" && !refs.length && !REQUEST.test(said) && NOT_ALL.test(said)) return unclear(text, claim);
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
   return runLunaCommand(text, repo, printer, { offline });
 }
