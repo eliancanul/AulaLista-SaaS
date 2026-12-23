@@ -15,8 +15,8 @@ export interface GroupPhrase {
 type Verb = Fact | "a_tiempo";
 type Mark =
   | "sep" | "y" | "person" | "all" | "others" | "nobody" | "nobodyElse" | "verb" | "aux" | "fine" | "not" | "yes" | "ya"
-  | "also" | "neither" | "nor" | "except" | "only" | "skip";
-interface Token { mark: Mark; id?: string; verb?: Verb }
+  | "some" | "date" | "also" | "neither" | "nor" | "except" | "only" | "skip";
+interface Token { mark: Mark; id?: string; verb?: Verb; sick?: boolean }
 
 const CAME = "vino|vinieron|llego|llegaron|asistio|asistieron|entro|entraron|aparecio|aparecieron";
 const KIDS = "(?:ninos|alumnos|estudiantes|chicos)";
@@ -25,7 +25,7 @@ const DELAY = "(?:(?:muy|bien|algo|un poco|un poquito|poquito|hoy|ayer|ya|como|m
 /** En orden: gana la primera que coincide. */
 const WORDS: [Mark, string, Verb?][] = [
   ["skip", "pero nadie (?:me )?(?:aviso|dijo nada)"],
-  ["sep", "[,;.:!¡\\n]+|pero|aunque|mientras que|en cambio"],
+  ["sep", "[,;.:!¡\\n]+|pero|aunque(?= (?:llego )?(?:un poco )?tarde)|mientras que|en cambio"],
   ["person", "\\[(a\\d+)\\]|#\\s*(\\d{1,2})|(?:el|la|al|numero)\\s+(?:numero\\s+)?(\\d{1,2})(?!\\s+de\\b|:)"],
   ["skip", "(?:en|por) la (?:tarde|manana)|buen[oa]s (?:dias|tardes)|(?:al|por lo|cuando) menos|(?:el|del|en el|con el|al)?\\s*anexo\\s*(?:numero\\s+)?#?\\d+"],
   ["skip", `de (?:tod[oa]s(?: l[oa]s ${KIDS})?|todo el (?:grupo|salon))|de la gripa|(?:a|de) (?:la )?(?:escuela|clases?)`],
@@ -34,16 +34,17 @@ const WORDS: [Mark, string, Verb?][] = [
   ["nobodyElse", "nadie mas(?! que)|ningun[oa]? mas(?! que)"],
   ["nobody", "nadie|ningun[oa]?"],
   ["others", `(?:a\\s+)?(?:tod[oa]s\\s+)?l[oa]s (?:demas|otr[oa]s)(?: ${KIDS})?(?: tod[oa]s)?|(?:todo\\s+)?el resto(?: del (?:grupo|salon))?`],
-  ["all", `(?:casi )?tod[oa]s(?: (?:los|mis) ${KIDS})?|todit[oa]s|(?:casi )?todo (?:el|mi) (?:grupo|salon)|todo (?:el )?mundo|toda la clase|much[oa]s(?: ${KIDS})?|(?:la mitad|la mayoria)(?: del (?:grupo|salon))?`],
-  ["verb", `(?:${CAME}|llega|llegan)\\s+${DELAY}(?:tarde|con retardo)|se les? hizo ${DELAY}tarde|(?:tuvo|tuvieron|tiene|tienen|con) retardos?(?: de \\d+ minutos)?|retardos?|tarde|tardecito`, "tarde"],
+  ["all", `(?:casi )?tod[oa]s(?: (?:los|mis) ${KIDS})?|todit[oa]s|(?:casi )?todo (?:el|mi) (?:grupo|salon)|todo (?:el )?mundo|toda la clase`],
+  ["some", `(?:much[oa]s|vari[oa]s|algun[oa]s)(?: ${KIDS})?|(?:la mitad|la mayoria)(?: del (?:grupo|salon))?`],
+  ["verb", `(?:${CAME})\\s+${DELAY}(?:tarde|con retardo)|se les? hizo ${DELAY}tarde|(?:tuvo|tuvieron|tiene|tienen|con) retardos?(?: de \\d+ minutos)?|retardos?|tarde|tardecito`, "tarde"],
   ["verb", `(?:(?:${CAME})\\s+)?(?:muy )?(?:a tiempo|temprano|puntual(?:es)?)`, "a_tiempo"],
   ["verb", "falt\\w+ (?:de|por) (?:traer|entregar|hacer)|olvido|olvidaron|debe|deben|les? paso", "debe"],
-  ["verb", "falto|faltaron|falta|faltan|ausentes?|enferm[oa]s?|mal[oa]s|mala|malit[oa]s?", "falto"],
+  ["verb", "(?:falto|faltaron) (?:fue|fueron)|falto|faltaron|falta|faltan|ausentes?|enferm[oa]s?|mal[oa]s|mala|malit[oa]s?", "falto"],
   ["verb", "(?:ha|han|pudo|pudieron|quiso|quisieron)\\s+(?:me\\s+)?(?:venido|llegado|asistido|venir|llegar|asistir)|va a venir|van a venir|se presento|se presentaron", "vino"],
-  ["verb", `${CAME}|llega|llegan|tengo a|presentes?|participo(?: mucho)?|felicite a`, "vino"],
+  ["verb", `${CAME}|(?<=\\bno )llegan?|tengo a|presentes?`, "vino"],
   ["verb", "(?:me\\s+)?(?:ha|han|pudo|pudieron|quiso|quisieron)\\s+(?:entregado|traido|hecho|dado|entregar|traer|hacer|dar)|trajo|trajeron|entrego|entregaron|hizo|hicieron|cumplio|cumplieron|termino|terminaron|acabo|acabaron", "entrego"],
-  ["aux", "esta|estan|estuvo|estuvieron|anda|andan"],
-  ["fine", "bien|sin problemas?|aqui"],
+  ["aux", "(?:esta|estan|estuvo|estuvieron)(?: aqui)?|aqui|anda|andan"],
+  ["fine", "bien|sin problemas?|participo(?: mucho)?|felicite a"],
   ["neither", "tampoco"],
   ["nor", "ni(?: siquiera)?"],
   ["not", "no"],
@@ -52,7 +53,8 @@ const WORDS: [Mark, string, Verb?][] = [
   ["ya", "ya"],
   ["y", "y|e"],
   ["sep", "que"],
-  ["skip", "hoy|ayer|otra vez|a|al|me|lo|la|le|les|se(?! fue\\b)|fue|fueron|con|del?|siempre|todavia|aun|de plano|luna|hola|oye|gracias|por favor|(?:anota|registra|marca)(?: que)?|ponles?|el (?:lunes|martes|miercoles|jueves|viernes)"],
+  ["skip", "otra vez|a|al|me|lo|la|se les?|les?|con|del?|todavia|aun|de plano|luna|hola|oye|gracias|por favor|(?:anota|registra|marca)(?: que)?|ponles?"],
+  ["date", "hoy|ayer|el (?:lunes|martes|miercoles|jueves|viernes)(?: pasado)?"],
 ];
 const LEXER = new RegExp(WORDS.map(([, rule], i) => `(?<w${i}>${/^\[,/.test(rule) ? `[,;.:!¡\\n]+|(?:${rule.slice(rule.indexOf("|") + 1)})\\b` : rule.startsWith("\\[") ? rule : `(?:${rule})\\b`})`).join("|"), "y");
 
@@ -71,7 +73,9 @@ const inOrder = (said: string) =>
 
 function tokens(said: string): Token[] | null {
   // Un motivo que nombra a alguien o dice otra cosa de la asistencia puede cambiar el sentido.
-  for (const [why] of said.matchAll(REASON)) if (/\[|\d|\b(?:tod|nadie|demas|resto|no|tarde|retardo|falt|vin|lleg)/.test(why)) return null;
+  for (const [why] of said.matchAll(REASON)) if (/\[|\d|\b(?:tod|nadie|demas|resto|no|si|tarde|retardo|falt|vin|lleg)/.test(why)) return null;
+  // «No faltó por enfermedad»: ¿vino, o faltó por otra cosa?
+  if (/\bno (?:falt|lleg)\w+/.test(said) && new RegExp(REASON.source).test(said)) return null;
   const text = inOrder(said).replace(REASON, " ").replace(COMPLETE, (m) => (/^complet/.test(m) ? "presentes" : "todos presentes"));
   const found: Token[] = [];
   for (let at = 0; at < text.length; ) {
@@ -82,14 +86,25 @@ function tokens(said: string): Token[] | null {
     at = LEXER.lastIndex;
     const i = WORDS.findIndex((_, n) => m.groups![`w${n}`] !== undefined);
     const [mark, , verb] = WORDS[i]!;
-    if (mark !== "skip") found.push({ mark, verb, id: mark === "person" ? /a?\d+/.exec(m[0])![0] : undefined });
+    // «Ayer faltó Regina, hoy vinieron todos» habla de dos días. Una fecha sólo abre la frase, salvo «Regina faltó hoy, …».
+    if (mark === "date") {
+      if (found.some((t) => t.mark === "sep" || t.mark === "y") || (m[0] !== "hoy" && found.length)) return null;
+      continue;
+    }
+    if (mark !== "skip") found.push({ mark, verb, sick: /^(?:enferm|mal)/.test(m[0]), id: mark === "person" ? /a?\d+/.exec(m[0])![0] : undefined });
   }
   return found;
 }
 
 /** Lo dicho, con su negación: de ahí salen «también», «tampoco», «los demás sí»… */
 interface Said { verb: Verb; not: boolean }
-interface Last extends Said { about: "people" | "group" | "nobodyYet"; ids: string[]; exception?: boolean }
+interface Last extends Said {
+  about: "people" | "group" | "nobodyYet";
+  ids: string[];
+  exception?: boolean;
+  /** «Todos bien»: están, pero lo contrario no es que faltaron. */
+  vague?: boolean;
+}
 const BAD = new Set<Verb>(["falto", "tarde", "debe"]);
 const OPPOSITE = { vino: "falto", falto: "vino", tarde: "vino", entrego: "debe", debe: "entrego" } as const;
 /** «No llegó a tiempo» puede ser tarde o falta. */
@@ -100,6 +115,8 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
   if (annexes.size > 1 || /\banexos\b/.test(said)) return null;
   const annex = annexes.size === 1;
   const good: Verb = annex ? "entrego" : "vino";
+  // «Le falta a Regina» habla de un trabajo.
+  if (!annex && /\bles? falt/.test(said)) return null;
   const list = tokens(said);
   if (!list) return null;
 
@@ -121,6 +138,7 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
   const people = new Map<string, Fact>();
   /** Lo que todavía puede precisarse: «no faltó, llegó tarde», «menos Regina, que llegó tarde». */
   const loose = new Set<string>();
+  const onTime = new Set<string>();
   let rest: Fact | null = null;
   let implied: Fact | null = null;
   let partial = false;
@@ -141,6 +159,9 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
     for (const id of ids) {
       const merged = merge(people.get(id), fact, loose.has(id));
       if (!merged) return false;
+      // «Llegó tarde… llegó a tiempo»: una de las dos es de otro día o de otra persona.
+      if (what.verb === "a_tiempo") onTime.add(id);
+      if (merged === "tarde" && onTime.has(id)) return false;
       people.set(id, merged);
       if (open || (what.not && BAD.has(what.verb))) loose.add(id);
       else loose.delete(id);
@@ -170,6 +191,12 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
     const crowd = (["all", "others", "nobody", "nobodyElse"] as const).filter(has);
     if (who.length > 1 || crowd.length > 1 || crowd.some((c) => count(c) > 1) || count("not") > 1 || count("except") > 1) return null;
 
+    // «Vinieron muchos» no dice quién faltó; «faltaron muchos», que al menos no vinieron todos.
+    const some = has("some");
+    if (some && (who.length || crowd.length || has("not") || has("except") || !items.some((t) => t.verb && BAD.has(t.verb)))) return null;
+    // «No sólo faltó Regina»: faltó ella y alguien más.
+    if (has("not") && has("only") && place("not") < place("only")) return null;
+
     // «menos Regina», «sólo Regina», «no vino más que Regina»
     if (has("except")) {
       const at = place("except");
@@ -184,7 +211,7 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
         if (annex && what.verb === "falto") what.verb = "debe";
         if (last || waiting || !tellRest(what)) return null;
       } else {
-        if (!last || last.exception || partial || waiting || rest === null || rest !== factOf(last)) return null;
+        if (!last || last.exception || last.vague || partial || waiting || rest === null || rest !== factOf(last)) return null;
         what = last;
       }
       const other = except(what);
@@ -214,7 +241,8 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
       if (has("not") && place("not") > firstVerb) return null;
       if (has("yes") && place("yes") > firstVerb) return null;
       if (guessed && who.length && !has("also") && !has("neither") && !has("nor") && place("person") < firstVerb && !(guessed === "y" && by !== "y")) return null;
-      if (crowd.length) {
+      const vague = has("fine");
+      if (crowd.length || some) {
         // «Faltó Regina, Bruno y los demás sí vinieron»: Bruno puede ir con unos o con otros.
         if (guessed && by === "y") return null;
         if (who.length || has("only") || has("nor")) return null;
@@ -224,20 +252,25 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
           if (place("all") < place("not") || BAD.has(verb)) return null;
           partial = true;
         } else if (!tellRest(what)) return null;
-        last = { ...what, about: "group", ids: [] };
+        last = { ...what, about: "group", ids: [], vague };
       } else if (who.length) {
         const ids = [...(waiting?.ids ?? []), ...who];
         if (waiting && waiting.not && !no) return null;
         if (!tell(ids, what)) return null;
+        // «Vinieron todos, Regina anda malita»: pudo venir así.
+        if (items.some((t) => t.sick)) return null;
         if (has("nor") && !waiting) evenOne += 1;
         if (has("only")) implied = factOf(except(what));
-        last = { ...what, about: "people", ids };
+        last = { ...what, about: "people", ids, vague };
       } else if (waiting) {
         if (waiting.not && !no) return null;
         if (!tell(waiting.ids, what)) return null;
         last = { ...what, about: "people", ids: waiting.ids };
       } else if (!last) {
         last = { ...what, about: "nobodyYet", ids: [] };
+      } else if (guessed) {
+        // «Regina: a tiempo, Bruno: tarde»: el verbo es sólo de Bruno.
+        return null;
       } else if (last.about === "people") {
         if (!tell(last.ids, what)) return null;
         last = { ...what, about: "people", ids: last.ids };
@@ -296,6 +329,7 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
       continue;
     }
     const { verb: v, not, about }: Last = last;
+    if (last.vague) return null;
     if (sign === "only") {
       if (about !== "group" || !give(except({ verb: v, not }))) return null;
     } else if (sign === "nobodyElse") {
@@ -310,7 +344,8 @@ export function readGroupPhrase(said: string): GroupPhrase | null {
       // «Faltó Regina, Bruno tampoco» se dice igual.
       if ((!not && v !== "falto" && v !== "debe") || !give({ verb: v, not })) return null;
     } else if (sign === "not") {
-      if (v === "a_tiempo" || (BAD.has(v) && not) || !give({ verb: v, not: true })) return null;
+      // «Regina llegó tarde, Bruno no»: ¿llegó a tiempo o no vino?
+      if (v === "a_tiempo" || (v === "tarde" && !group) || (BAD.has(v) && not) || !give({ verb: v, not: true })) return null;
     } else {
       // «Faltó Regina, los demás sí» es que vinieron; «no faltó Regina, los demás sí», que faltaron.
       if (sign === "ya" && BAD.has(v) && not) return null;

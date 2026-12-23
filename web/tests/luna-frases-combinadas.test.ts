@@ -137,3 +137,53 @@ describe("ninguna frase armada se guarda al revés", () => {
     expect(attendanceStatusOf(repo.snapshot().attendance, idOf("Regina"), TODAY)).toBe(STATUS[regina]);
   });
 });
+
+/** No se sabe quién sí y quién no, o el dato es de otro día: con cualquier decisión, y sin IA, se pregunta. */
+describe("se pregunta siempre", () => {
+  it.each([
+    "Regina siempre llega tarde pero hoy todos a tiempo",
+    "Vinieron todos a tiempo, hasta Regina que siempre llega tarde",
+    "Regina llegó tarde, Regina llegó a tiempo, los demás sí",
+    "Ayer faltó Regina, hoy vinieron todos",
+    "Regina faltó el lunes, hoy vinieron todos",
+    "Ayer llegó tarde Regina, hoy todos a tiempo",
+    "No faltó Regina, fue Bruno, los demás vinieron",
+    "No fue Regina la que faltó, fue Bruno, los demás sí vinieron",
+    "No sólo faltó Regina, Bruno también faltó, los demás sí vinieron",
+    "Regina: a tiempo, Bruno: tarde, los demás a tiempo",
+    "Regina vino, Bruno, tarde, los demás bien",
+    "Vinieron todos menos Regina y Bruno, que llegó tarde",
+    "Hoy todos bien menos Regina",
+    "Todos están bien, Regina no",
+    "Regina llegó tarde, Bruno no, los demás sí vinieron",
+    "Vinieron todos, Bruno llegó tarde, Regina no",
+    "Vinieron todos, faltó Bruno, Regina no",
+    "Vinieron todos, Bruno llegó tarde, Regina sí",
+    "Nadie faltó menos Bruno, Regina tampoco",
+    "Regina no sé, los demás sí vinieron",
+    "Vinieron todos, Regina no participó",
+    "Vinieron todos, Regina y Bruno se fueron tarde",
+    "Vino la mitad del grupo, Regina no vino",
+    "Vinieron todos aunque Regina está enferma",
+    "Vinieron todos pero Regina anda mala",
+    "Vinieron todos, le falta a Regina",
+    "Regina no faltó por enfermedad, los demás sí vinieron",
+    "Regina no vino porque sí, vinieron todos",
+    "Regina vino, Regina no vino, los demás sí",
+    "Faltó Regina, Bruno y los demás vinieron",
+  ])("«%s»", (text) => {
+    const masked = maskStudents(text, base.students);
+    const refs = Object.keys(masked.marks);
+    const sets = refs.length > 1 ? [["A1"], ["A2"], refs] : [refs];
+    const decisions = STATES.flatMap((estado) => sets.map((alumnos): GroupDecision => ({
+      kind: "asistencia", estado, todos: false, fecha: TODAY, alumnos, no_encontrados: [],
+    })));
+    for (const decision of [null, ...decisions]) {
+      const repo = new MemoryGroupRepository(structuredClone(base));
+      const before = structuredClone(repo.snapshot());
+      const result = decision ? runDecision(decision, text, masked, repo, DEFAULT_PRINTER_PREFS)! : runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+      expect(result.turn.payload.kind, JSON.stringify(decision)).toBe("limits");
+      expect(repo.snapshot()).toEqual(before);
+    }
+  });
+});

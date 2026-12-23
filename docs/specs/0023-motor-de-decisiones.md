@@ -52,8 +52,10 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **«Todos».** Marcar al grupo entero exige reconocer la frase completa («vinieron todos», «no faltó
   nadie»). Con una excepción, un subgrupo o una palabra desconocida, el mensaje sigue como conversación.
   En «todo en sí, menos…» no se califica a nadie si la excepción no es clara.
-  Si el mensaje habla del grupo y de alguien («todos vinieron menos Regina»), lo que se guarda de esa persona tiene que estar
-  dicho de ella, o por contraste con un grupo del que se dijo claramente lo contrario. Lo que no se reconoce se pregunta, con y sin IA.
+- **El grupo y alguien.** «Todos vinieron menos Regina» se lee completo con una gramática cerrada
+  (`luna/groupPhrase.ts`), con y sin IA. De esa persona sólo se guarda lo que la frase dice de ella; si al resto le pasó lo
+  mismo, tampoco se guarda, porque quedaría como presente. Una palabra desconocida, dos días distintos o un sujeto dudoso
+  se preguntan. Las frases que sólo hablan de alumnos nombrados no pasan por esta lectura completa.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
 ## Aceptación
