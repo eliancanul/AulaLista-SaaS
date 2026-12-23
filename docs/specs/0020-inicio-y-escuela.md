@@ -26,7 +26,13 @@ desde el avatar.
    mismo estado. Los grupos se listan por escuela.
 4. «Lo que sigue» sólo lista lo pendiente. Sin datos reales, no inventa pasos.
 5. El borrador del compositor se conserva al ir a Escuela y volver.
-6. `?menu=original` conserva el menú anterior para las pruebas existentes. `?menu=riel` se retira.
+6. El Inicio saluda y pregunta; retira la fecha con trimestre, las sugerencias fijas y el avatar grande.
+7. Antes de la primera carga del grupo, o si falla, no se muestran sus conteos ni estados: se dice que
+   está cargando o se ofrece reintentar. «Asistencia» sólo está lista si se pasó lista cada día de clase.
+8. Los turnos que Luna resuelve en la interfaz pertenecen a su grupo: no se muestran, reintentan ni
+   deshacen en otro.
+9. A 320 px de ancho los dos destinos, el menú del chat y la cuenta se pueden pulsar.
+10. `?menu=original` conserva el menú anterior para las pruebas existentes. `?menu=riel` se retira.
 
 ## Siguientes entregas
 

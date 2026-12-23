@@ -8,6 +8,7 @@ import {
   monthName,
   monthlyDelivery,
   type GroupRepository,
+  type GroupSaveState,
   type GroupState,
   type MonthlyDelivery,
 } from "./grupo";
@@ -16,6 +17,8 @@ import { UiIcon } from "./ui";
 import "./school-view.css";
 
 const RECENT_DOCUMENTS = 4;
+const LOADED = { loaded: true, phase: "synced" } as const;
+const ALWAYS_LOADED = () => LOADED;
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -35,9 +38,9 @@ export function deliveryParts(delivery: MonthlyDelivery): DeliveryPart[] {
     {
       id: "attendance",
       title: "Asistencia",
-      detail: count(delivery.attendance.classDays, "día de clase", "días de clase"),
+      detail: `Lista tomada ${delivery.daysTaken} de ${count(delivery.attendance.classDays, "día", "días")}`,
       status: status.attendance,
-      badge: status.attendance === "complete" ? "Lista" : "Sin registros",
+      badge: status.attendance === "complete" ? "Lista" : status.attendance === "partial" ? "Faltan días" : "Sin registros",
     },
     {
       id: "planning",
@@ -100,6 +103,29 @@ function DeliveryCard({ state, onOpen }: { state: GroupState; onOpen: () => void
       <button type="button" className="sc-primary" onClick={onOpen}>
         Revisar entrega
       </button>
+    </section>
+  );
+}
+
+/** Mientras el grupo no cargó no se afirma nada de él: ni conteos ni estados. */
+function DeliveryUnavailable({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return (
+    <section className="sc-card" aria-labelledby="sc-delivery">
+      <header className="sc-card-head">
+        <h2 id="sc-delivery">Entrega del mes</h2>
+      </header>
+      {failed ? (
+        <div className="sc-empty" role="alert">
+          <p>No pudimos cargar este grupo.</p>
+          <button type="button" className="sc-link" onClick={onRetry}>
+            Reintentar
+          </button>
+        </div>
+      ) : (
+        <p className="sc-empty" role="status">
+          Cargando el grupo…
+        </p>
+      )}
     </section>
   );
 }
@@ -188,7 +214,13 @@ export function SchoolView({
   onAddSchool: () => void;
 }) {
   const state = useSyncExternalStore(repo.subscribe, repo.snapshot, repo.snapshot);
-  const { schools } = useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
+  const getSave: () => Pick<GroupSaveState, "loaded" | "phase"> = repo.saveState ?? ALWAYS_LOADED;
+  const save = useSyncExternalStore(repo.subscribe, getSave, getSave);
+  const { schools } = useSyncExternalStore(
+    controller.schools.subscribe,
+    controller.schools.snapshot,
+    controller.schools.snapshot,
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -209,13 +241,17 @@ export function SchoolView({
         />
       </header>
       <div className="sc-grid">
-        <DeliveryCard state={state} onOpen={() => onNavigate("entrega")} />
+        {save.loaded ? (
+          <DeliveryCard state={state} onOpen={() => onNavigate("entrega")} />
+        ) : (
+          <DeliveryUnavailable failed={save.phase === "error"} onRetry={() => void repo.load?.()} />
+        )}
         <div className="sc-col">
           <DocumentsCard controller={controller} onOpen={() => onNavigate("documents")} />
           <button type="button" className="sc-card sc-open" onClick={() => onNavigate("bitacora")}>
             <span>
               <strong>Lista y calificaciones{formatGroupLabel(state.group) && ` de ${formatGroupLabel(state.group)}`}</strong>
-              <small>{count(students, "alumno", "alumnos")}</small>
+              {save.loaded && <small>{count(students, "alumno", "alumnos")}</small>}
             </span>
             <UiIcon name="chevron-right" size={18} />
           </button>

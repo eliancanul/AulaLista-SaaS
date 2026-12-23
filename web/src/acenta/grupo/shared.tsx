@@ -4,6 +4,7 @@ import type { GroupRepository, GroupSaveState } from "./store";
 
 const IDLE_SAVE_STATE: GroupSaveState = {
   phase: "synced",
+  loaded: true,
   pendingCount: 0,
   hasUnsavedChanges: false,
   pending: [],

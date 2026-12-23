@@ -566,6 +566,7 @@ export interface GroupData {
   group: Group;
   students: Student[];
   attendance: Attendance[];
+  attendanceTaken: ISODate[];
   participation: Participation[];
   behavior: BehaviorNote[];
   annexes: Annex[];
@@ -596,6 +597,7 @@ export function monthlyDelivery(data: GroupData, month: MonthKey) {
   const range = clampRange(monthRange(month), schoolYearRange(data.schoolYear));
   const students = data.students.filter((s) => enrolledDuring(s, range)).sort(byList);
   const attendance = attendanceTotals(students, data.attendance, range, data.schoolYear);
+  const daysTaken = classDaysIn(range, data.schoolYear).filter((d) => data.attendanceTaken.includes(d)).length;
   const planning = data.attachments.filter((a) => a.month === month);
   const instruments = data.instruments
     .filter((i) => instrumentAppliedIn(i, data.grades, range))
@@ -609,13 +611,18 @@ export function monthlyDelivery(data: GroupData, month: MonthKey) {
     range,
     students,
     attendance,
+    daysTaken,
     planning,
     instruments,
     annexes,
     weeks,
     behavior,
     status: {
-      attendance: attendance.classDays > 0 ? ("complete" as const) : ("empty" as const),
+      attendance: !daysTaken
+        ? ("empty" as const)
+        : daysTaken < attendance.classDays
+          ? ("partial" as const)
+          : ("complete" as const),
       planning: planning.length ? ("complete" as const) : ("empty" as const),
       instruments: instruments.length
         ? instruments.every((t) => t.graded === students.length)

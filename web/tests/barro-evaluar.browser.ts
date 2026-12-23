@@ -50,7 +50,7 @@ const viewports = [
 for (const vp of viewports) {
   for (const theme of ["dark", "light"] as const) {
     test(`Barro Evaluar ${vp.width}x${vp.height} ${theme}`, async ({ page }, testInfo) => {
-      // Se carga ya al ancho final: el menú lateral es de escritorio o de celular desde el inicio.
+      // Se carga ya al ancho final: la vista es de escritorio o de celular desde el inicio.
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await mountLuna(page);
       await setTheme(page, theme);

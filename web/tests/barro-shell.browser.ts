@@ -184,3 +184,87 @@ test("el compositor no alterna entre una y varias líneas cuando el texto apenas
   await input.fill("");
   await expect(page.locator(".chat-composer")).not.toHaveClass(/is-multiline/);
 });
+
+for (const width of [320, 360]) {
+  test(`en un teléfono angosto nada tapa la barra ni corta el selector (${width})`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 640 });
+    await mountBarro(page);
+    const boxes = await page
+      .locator(".barro-brand-btn, .barro-nav, .barro-topbar-right")
+      .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect()).map((r) => [r.left, r.right]));
+    expect(boxes).toHaveLength(3);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]![0]).toBeGreaterThanOrEqual(boxes[i - 1]![1]!);
+    expect(boxes[2]![1]).toBeLessThanOrEqual(width);
+
+    await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
+    const menu = page.locator(".school-chip-menu");
+    await expect(menu).toBeVisible();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`angosto-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await openSection(page, "Escuela");
+  });
+}
+
+test("el selector se maneja con teclado y Escape no cierra nada más", async ({ page }) => {
+  await mountBarro(page);
+  const chip = page.getByRole("button", { name: /^Cambiar grupo activo/ });
+  const list = page.getByRole("listbox", { name: "Escuelas y grupos" });
+  await chip.press("Enter");
+  await expect(list.getByRole("option", { selected: true })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(list.getByRole("option").last()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(list.getByRole("option").first()).toBeFocused();
+  // Salir con Tab también lo cierra.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(list).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Opciones del chat", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Planear", exact: true }).click();
+  const panel = page.locator(".workspace-panel");
+  await expect(panel).toBeVisible();
+  await chip.click();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await expect(chip).toBeFocused();
+});
+
+test("los controles de cada vista conservan su estilo en la barra de detalle", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mountBarro(page);
+  await openSection(page, "Bitácora");
+  const tabs = page.locator(".barro-viewbar .bt-seg").first();
+  await expect(tabs).toHaveCSS("display", "flex");
+  await expect(tabs).toHaveCSS("border-radius", "999px");
+  await openSection(page, "Entrega del mes");
+  const month = page.locator(".barro-viewbar .en-month");
+  const [select, arrow] = await Promise.all([month.locator("select").boundingBox(), month.locator("svg").boundingBox()]);
+  expect(arrow!.y).toBeGreaterThanOrEqual(select!.y);
+  expect(arrow!.y + arrow!.height).toBeLessThanOrEqual(select!.y + select!.height);
+});
+
+test("un registro pendiente sin red no pasa a otro grupo al cambiar y reconectar", async ({ page, context }) => {
+  await mountBarro(page);
+  const input = page.locator("#chat-message");
+  await context.setOffline(true);
+  await input.fill("Hoy faltó Mateo");
+  await input.press("Enter");
+  const cards = page.getByRole("article", { name: "Respuesta de Luna" });
+  await expect(cards).toHaveCount(1);
+  const pending = await cards.innerText();
+
+  const chip = page.getByRole("button", { name: /^Cambiar grupo activo/ });
+  const list = page.getByRole("listbox", { name: "Escuelas y grupos" });
+  await chip.click();
+  await list.getByRole("option", { name: /3\.º B/ }).click();
+  await expect(cards).toHaveCount(0);
+  await context.setOffline(false);
+  await chip.click();
+  await list.getByRole("option", { name: /4\.º A/ }).click();
+  // De vuelta en su grupo sigue pendiente, sin haberse aplicado en el otro.
+  await expect(cards).toHaveText(pending.replace(/\s+/g, " ").trim(), { useInnerText: true });
+});
