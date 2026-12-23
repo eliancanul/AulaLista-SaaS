@@ -217,6 +217,10 @@ const PAIRS: Pair[] = [
   { text: "Regina no vino, llegó tarde Bruno, los demás sí vinieron", ok: [of(out, "A1"), of(late, "A2")], wrong: [of(here, "A2"), of(out, "A2"), of(late, "A1", "A2")] },
   { text: "Regina faltó, Bruno llegó tarde", ok: [of(out, "A1"), of(late, "A2")], wrong: [of(late, "A1"), of(out, "A2"), of(here, "A1", "A2")] },
   { text: "Nadie vino, Regina llegó tarde", ok: [], wrong: [of(late, "A1"), of(out, "A1")] },
+  ...["El anexo 1 no lo hicieron ni Regina ni Bruno, los demás sí", "Todos trajeron el anexo 1 menos Regina, Bruno tampoco"].map((text) => ({
+    text, ok: [], wrong: [of(annex("entregaron"), "A1"), of(annex("entregaron"), "A2"), of(annex("entregaron"), "A1", "A2")],
+  })),
+  { text: "Regina tampoco me trajo el anexo 1, los demás sí", ok: [of(annex("no_entregaron"), "A1")], wrong: [of(annex("entregaron"), "A1")] },
   { text: "Regina también faltó, los demás todos presentes", ok: [of(out, "A1")], wrong: [of(here, "A1"), of(late, "A1")] },
 ];
 
@@ -235,7 +239,8 @@ describe("con más de un alumno", () => {
     "Faltó Bruno, Regina sí vino", "Ni Regina ni Bruno faltaron, vinieron todos", "Nadie faltó, sólo Regina se fue temprano",
     "Todos entregaron el anexo 1, Regina y Bruno también",
     "#5 no faltó, vinieron todos", "Faltaron todos menos #5", "#5 no llegó tarde, los demás sí", "Todos trajeron el anexo 1, #5 también",
-    "Regina faltó, los demás sí vinieron", "Regina llegó tarde, los demás sí vinieron", "Regina sí vino, nadie más vino"])(
+    "Regina faltó, los demás sí vinieron", "Regina llegó tarde, los demás sí vinieron", "Regina sí vino, nadie más vino",
+    "Todos faltaron menos el 5", "Faltó el 8, el 5 no", "El 5 no faltó, vinieron todos", "Regina sí entregó el anexo 1, Bruno no"])(
     "sin IA, «%s» no se guarda al revés",
     (text) => {
       const repo = new MemoryGroupRepository(buildGroupState());

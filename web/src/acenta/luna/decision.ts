@@ -175,11 +175,11 @@ const EXCEPT = "(?:menos|excepto|salvo|exceptuando|excepcion del?|quitando|sin c
 const BRIEF = "(?:(?:hoy|ayer|ya|si|siempre|tambien|solo|me|lo|la|los|las)\\s+)*";
 const CAME = "(?:vino|vinieron|llego|llegaron|asistio|asistieron)";
 const GAVE = "(?:trajo|trajeron|entrego|entregaron|hizo|hicieron|cumplio|cumplieron|termino|terminaron)";
-const LATE = "\\s+(?:(?!pero\\b|y\\b)[^\\s,;.]+\\s+){0,2}tarde";
+const LATE = "\\s+(?:(?!pero\\b|y\\b)[^\\s,;.]+\\s+){0,4}tarde";
 const DONE: Record<Claim, string> = {
   falta: `(?:falto|faltaron|falta|faltan|no\\s+${BRIEF}${CAME}(?!${LATE}))`,
   retardo: `(?:llego|llegaron|entro|entraron)${LATE}|se\\s+les?\\s+hizo\\s+tarde|(?:tuvo|tiene|con)?\\s*retardo`,
-  si: `(?:${CAME}(?!${LATE})|${GAVE}|si\\b|no\\s+(?:falto|faltaron|(?:se\\s+les?\\s+)?olvid(?:o|aron)|(?:llego|llegaron)${LATE}))`,
+  si: `(?:${CAME}(?!${LATE})|${GAVE}|si(?=\\s*(?:[,;.:]|y\\b|$))|no\\s+(?:falto|faltaron|(?:se\\s+les?\\s+)?olvid(?:o|aron)|(?:llego|llegaron)${LATE}))`,
   no_entregaron: `(?:no\\s+${BRIEF}${GAVE}|olvido|olvidaron|debe|deben|se\\s+les?\\s+(?:olvido|paso))`,
 };
 
@@ -190,7 +190,7 @@ const GROUP =
 /** A quién le pasó lo que se acaba de decir: en «faltó A, B sí vino» sólo a A. */
 const OBJECT = PEOPLE.replace(/\)\*$/, `(?!\\s+(?:si|no|tambien|tampoco|se|con|tuvo|tiene|debe|olvid\\w+|falt\\w+|entro|${CAME.slice(3, -1)}|${GAVE.slice(3, -1)})\\b))*`);
 
-/** «También Regina», «Regina tampoco»: le pasó lo mismo que al grupo. */
+/** «También Regina», «Regina tampoco»: a alguien más le pasó lo mismo; del grupo o de otra persona. */
 const SAME_AS_GROUP = new RegExp(
   `\\b(?:tambien|incluid[oa]s?|incluso|hasta|ni(?:\\s+siquiera)?|tampoco)\\s+(?:a\\s+)?(${PEOPLE})|(${SUBJECT})\\s+(?:tambien|tampoco|incluid[oa]s?)\\b`,
   "g",
@@ -229,7 +229,23 @@ function spellOutSame(said: string): string {
 
 /** «Nadie faltó», «no llegó tarde nadie»: todos vinieron a tiempo, salvo a quien se exceptúe. */
 const NOBODY_OUT =
-  /\b(?:nadie|ningun[oa]) (?:falto|llego tarde)\b|\bno falt(?:o|aron) (?:nadie|ningun[oa])\b|\bno llego (?:nadie tarde|tarde nadie)\b/;
+  /\b(?:nadie|ningun[oa]) (?:falto|llego tarde|olvido)\b|\bno falt(?:o|aron) (?:nadie|ningun[oa])\b|\bno llego (?:nadie tarde|tarde nadie)\b/;
+
+const ENDS_IN_VERB = new RegExp(`\\b(?:falto|faltaron|falta|faltan|tarde|retardo|${CAME.slice(3, -1)}|${GAVE.slice(3, -1)})\\s+(?:hoy\\s+|ayer\\s+|a\\s+)?$`);
+
+/** Un «tarde» que no es del grupo, ni de otra persona, ni negado: puede ser de quien se guarda como presente. */
+function lateIsLoose(said: string, refs: string[]): boolean {
+  const others = [...new Set(idsIn(said.replace(/\banexo\s*#?\d+/g, "")))].filter((id) => !refs.some((ref) => idOf(ref) === id));
+  return said
+    .replace(NOBODY_OUT, " ")
+    .replace(new RegExp(`\\bno\\s+(?:llego|llegaron|se\\s+les?\\s+hizo)${LATE}`, "g"), " ")
+    .split(/\b(?:pero|aunque|menos|excepto|salvo|y)\b|[,;.:\n]/)
+    .some((part) => /\b(?:tarde|retardo)\b/.test(part) && !GROUP.test(part) && !others.some((id) => saysOf(part, "retardo", [id])));
+}
+
+/** «Faltó Bruno, Regina no», «Faltó Bruno, no Regina»: de Regina se dijo que no. */
+const saidNo = (said: string, ref: string) =>
+  new RegExp(`(?:\\[|#|\\b)${idOf(ref)}\\]?\\s+(?:tampoco|no)\\s*(?:[,;.:]|y\\b|pero\\b|$)|(?:^|[,;.:]|\\bpero|\\by)\\s*(?:no|tampoco)\\s+(?:a\\s+)?(?:\\[|#)?${idOf(ref)}\\b`).test(said);
 
 /** «Faltó [A1]», «[A1] y [A2] no vinieron»: lo dice de ellos, sin tener que deducirlo del grupo. */
 function saysOf(said: string, claim: Claim, refs: string[]): boolean {
@@ -243,7 +259,13 @@ function saysOf(said: string, claim: Claim, refs: string[]): boolean {
   const led = claim === "no_entregaron" ? `no\\s+${BRIEF}${GAVE}|olvidaron|olvido|me\\s+faltan?` : claim === "falta" ? `falto(?:\\s+fue)?|faltaron(?:\\s+fueron)?|falta|faltan|no\\s+${BRIEF}${CAME}` : verb;
   const before = new RegExp(`${notLed}\\b(?:${led})${object}\\s+(?:(?:hoy|ayer|a|solo)\\s+)*(${OBJECT})`, "g");
   const named = new Set(
-    [after, which, before].flatMap((rule) => [...said.matchAll(rule)].flatMap((m) => idsIn(m[1]!))),
+    [after, which, before].flatMap((rule) =>
+      [...said.matchAll(rule)].flatMap((m) => {
+        const ids = idsIn(m[1]!);
+        // «Faltó Regina y Bruno sí vino»: vino Bruno; Regina es de quien se habló antes.
+        return rule === after && ENDS_IN_VERB.test(said.slice(0, m.index)) ? ids.slice(-1) : ids;
+      }),
+    ),
   );
   return refs.every((ref) => named.has(idOf(ref)));
 }
@@ -300,20 +322,38 @@ function isStated(masked: string, claim: Claim, refs: string[]): boolean {
   // En un anexo, «sólo faltó Regina» es que no lo entregó.
   const direct = (["falta", "retardo", "si", "no_entregaron"] as const).filter((c) => !(claim === "no_entregaron" && c === "falta"));
   // De alguien se dijo otra cosa: la decisión lo leyó al revés.
-  const opposed = refs.some((ref) => !saysOf(said, claim, [ref]) && direct.some((other) => saysOf(said, other, [ref])));
-  if (opposed) return false;
+  // «Regina no faltó, llegó tarde»: vino, y es un retardo.
+  const opposed = refs.some(
+    (ref) =>
+      !saysOf(said, claim, [ref]) &&
+      direct.some((other) => !(claim === "retardo" && other === "si" && lateIsLoose(said, [ref])) && saysOf(said, other, [ref])),
+  );
+  if (opposed || /\bno es (?:cierto|verdad)\b/.test(said)) return false;
+  if (claim === "si" && lateIsLoose(said, refs)) return false;
+  // «Regina no faltó, Bruno sí»: ese «sí» es que Bruno faltó.
+  const yes = (ref: string) => new RegExp(`\\bno (?:falto|faltaron|llego tarde)[^,;.]*[,;.]?\\s*(?:y |pero )?(?:\\[|#)?${idOf(ref)}\\]?\\s+si\\s*(?:[,;.:]|$)`).test(said);
+  if (claim === "si" && refs.some(yes)) return false;
+  // «Faltaron Regina y Bruno, Mateo no».
+  const someoneDid = new RegExp(`(?<!\\bno )\\b(?:falto|faltaron|llego${LATE}|llegaron${LATE})\\b`).test(said);
+  if ((claim === "falta" || claim === "retardo") && someoneDid && refs.some((ref) => saidNo(said, ref)) && saysOfGroup(said) !== "si") return false;
   if (!GROUP.test(said)) return true;
   // Guardar que alguien faltó deja al resto como presente: si al resto le pasó lo mismo, se pregunta.
   if (claim !== "si" && restDenied(said)) return false;
   if (saysOf(said, claim, refs)) return true;
+  // «Vinieron todos, Regina también pero tarde»: si sólo se nombra a una persona, ese «tarde» es suyo.
+  const named = new Set(idsIn(said.replace(/\banexo\s*#?\d+|\b\d+ (?:minuto|hora)s?/g, "")));
+  if (claim === "retardo" && named.size === 1 && lateIsLoose(said, refs)) return true;
   // El contraste sólo vale para quien no tiene nada dicho directamente.
   if (refs.some((ref) => saysOf(said, claim, [ref]))) return false;
   const same = new Set([...said.matchAll(SAME_AS_GROUP)].flatMap((m) => idsIn(m[1] ?? m[2]!)));
   if (refs.some((ref) => same.has(idOf(ref)))) {
-    // «Regina no vino, … Bruno también»: si de alguien se dijo que no, «también» puede ser eso.
-    const someoneOut = [...new Set(idsIn(said.replace(/\banexo\s*#?\d+/g, "")))].some((id) =>
-      (["falta", "retardo", "no_entregaron"] as const).some((out) => saysOf(said, out, [id])));
-    return claim === "si" && !someoneOut && saysOfGroup(said) === "si" && refs.every((ref) => same.has(idOf(ref)));
+    // Sólo «vinieron todos, Regina también», sin que nadie haya faltado: si no, puede ser «también faltó».
+    const plain = said.replace(NOBODY_OUT, " todos vinieron ");
+    const anyoneOut = new RegExp(`\\b(?:no|falt\\w*|olvid\\w*|deb\\w+|tarde|retardo|enferm\\w*|${EXCEPT}|pero|solo|nomas)\\b`).test(plain);
+    const negative = /\b(?:ni|tampoco)\b/.test(said) && !NOBODY_OUT.test(said);
+    if (claim === "si") return !anyoneOut && !negative && saysOfGroup(said) === "si" && refs.every((ref) => same.has(idOf(ref)));
+    // «No llegaron ni Regina ni Bruno, los demás sí»: es contraste con el grupo.
+    if (!negative || /\b(?:tambien|incluid[oa]s?|incluso|hasta)\b/.test(said)) return false;
   }
   if (NOBODY_OUT.test(said)) {
     // «Nadie llegó tarde, felicité a Regina» no la exceptúa; «sólo Regina», sí.
@@ -352,7 +392,10 @@ export function runLocalCommand(
   const masked = maskStudents(text, repo.snapshot().students);
   const said = normalizeText(masked.text);
   // Los números de lista («#5») no llevan marca, pero se cuidan igual que los nombres.
-  const refs = [...Object.keys(masked.marks), ...(said.match(/#\d{1,2}\b/g) ?? []).filter((n) => !new RegExp(`anexo\\s*${n}`).test(said))];
+  const refs = [
+    ...Object.keys(masked.marks),
+    ...[...said.matchAll(/(?<!anexo\s*)#(\d{1,2})\b|\b(?:el|la|al|numero)\s+(\d{1,2})\b(?!\s+de\b|:)/g)].map((m) => `#${m[1] ?? m[2]}`),
+  ];
   const claims = (["falta", "retardo"] as const).some((claim) => refs.length > 0 && saysOf(said, claim, refs));
   if (ALL_YES.test(said) && (!claims || ABOUT_WORK.test(said))) {
     const result = runDecision(fullMarks(text), text, masked, repo, printer, offline);
@@ -374,7 +417,7 @@ export function runLocalCommand(
   const mixed = claim === "falta" && /\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said);
   // «El anexo 1 sólo lo hizo Regina»: las reglas anotarían que no lo entregó.
   // «Faltó Bruno, Regina no»: anotarían a los dos.
-  const spared = (ref: string) => (claim === "falta" || claim === "retardo") && new RegExp(`(?:\\[|#|\\b)${idOf(ref)}\\]?\\s+no\\s*(?:[,;.:]|y\\b|$)|\\bno\\s+(?:a\\s+)?(?:\\[|#)?${idOf(ref)}\\b`).test(said);
+  const spared = (ref: string) => claim !== "no_entregaron" && saidNo(spellOutSame(said), ref);
   const contrary =
     claim &&
     refs.some((ref) => spared(ref) || (!saysOf(said, claim, [ref]) && saysOf(said, claim === "si" ? "falta" : "si", [ref])));
