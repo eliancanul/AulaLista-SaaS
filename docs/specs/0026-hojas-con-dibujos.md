@@ -34,7 +34,7 @@ Base aprobada el 23 de diciembre de 2026: [mockups/0025](mockups/0025), imágene
 | `jarras` | cuartos de litro en cada jarra | escribe cuántos litros hay | 2–3 jarras de 2 litros |
 | `problema` | texto, respuesta y unidad | dibuja cómo lo pensó y completa la respuesta | 1 recuadro |
 
-Las preguntas de `votos` (cuál ganó, cuántos más, cuántos en total) las redacta el código.
+`silabas` sólo usa el nombre de los dibujos del catálogo. Las preguntas de `votos` (cuál ganó, cuántos más, cuántos en total) las redacta el código.
 
 ## Catálogo de dibujos
 
@@ -49,5 +49,5 @@ Trazos propios en `worksheet_icons.py`, con nombre, género y plural. Primer cat
 ## Cortes
 
 1. Datos, validación, dibujante y hoja de respuestas (este corte; sin IA ni pantallas).
-2. Luna los llena desde el chat y dentro de una planeación; se mide con temas de 1.º y 3.º.
+2. Luna los llena desde el chat y dentro de una planeación; se dibuja la hoja antes de guardarla (que quepa sólo se sabe ahí), se valida la consigna según el grado y la docente puede ver las respuestas. Se mide con temas de 1.º y 3.º.
 3. Más tipos: recortar y clasificar, reloj, dinero, partes de un dibujo.
