@@ -11,37 +11,40 @@ El modelo sólo decide qué se pide. El sistema valida, guarda, muestra la tarje
 
 ## Recorrido
 
-1. Al enviar un mensaje con grupo activo, `POST /scopes/{scope_id}/groups/{group_id}/decision` recibe el
-   texto y la fecha local.
-2. El servidor cambia los nombres de la lista del grupo por su número (`#12`; `#1|#26` si coinciden
-   varios) y consulta al modelo con las acciones de la tabla.
-3. La respuesta es una acción validada, o ninguna.
-4. Con acción, la web la ejecuta sobre el repositorio del grupo y muestra su tarjeta, en una sola
-   operación que se puede deshacer. Sin acción, el mensaje sigue a Luna como conversación o material.
+1. Al enviar un mensaje con grupo activo, la web cambia los nombres de la lista por marcas («faltó [A1]»)
+   y manda ese texto con la fecha local a `POST /scopes/{scope_id}/groups/{group_id}/decision`. Mientras
+   tanto se ven los tres puntos.
+2. El servidor consulta al modelo con las acciones de la tabla y devuelve una acción validada, o ninguna.
+3. Con acción, la web la comprueba contra el grupo, la ejecuta en una sola operación que se puede
+   corregir y muestra su tarjeta. Sin acción, el mensaje sigue a Luna como conversación o material.
+4. Si la docente cambió de grupo mientras Luna decidía, no se guarda nada y el mensaje se conserva.
 
 | Acción | Datos |
 |---|---|
-| Asistencia | Alumnos, o todos menos algunos; falta, retardo o presente; fecha |
-| Anexo | Número, alumnos, cumplió o no |
-| Participación | Alumnos y cantidad |
-| Conducta | Alumnos y qué pasó, con las palabras de la docente |
+| Asistencia | Alumnos, o todo el grupo presente; falta, retardo o presente; fecha |
+| Anexo | Número, alumnos, entregaron o no |
 | Calificar | Rúbrica, cotejo o escala, y producto |
 | Consultar faltas | Ninguno |
 | Ficha de grupo | Momento |
 | Informe de rezago | Periodo |
 | Impresora | Copias u hora |
+| Fuera de alcance | Enviar mensajes a familias o convertir niveles en calificación: Luna explica por qué no |
+
+Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella en una entrega aparte.
 
 ## Garantías
 
-- **Nombres.** La lista del grupo no sale hacia el modelo. Un nombre que no está en ella viaja como lo
-  escribió la docente, igual que hoy en el chat. Datos como USAER/BAP nunca se incluyen.
-- **Validación.** Números de lista, anexo, fecha y tipos se comprueban contra el grupo guardado. Una
-  acción inválida no guarda nada: Luna dice qué no encontró.
+- **Nombres.** Para decidir, ningún nombre de la lista sale del navegador, tampoco el de quien ya se dio
+  de baja. Un nombre que no está en ella (un apodo, por ejemplo) viaja como lo escribió la docente. Si el
+  mensaje resulta ser conversación, llega a Luna con las palabras de la docente, como hasta ahora. Datos como USAER/BAP nunca se incluyen.
+- **Validación.** Alumnos, anexo, fecha e instrumento se comprueban contra el grupo guardado. Si algo no
+  existe, no se guarda nada: Luna dice qué no encontró. Una acción que no cumple el contrato se trata
+  como conversación.
 - **Ambigüedad.** Se conserva la decisión 9 de la 0016: se aplica la mejor opción, en ocre y con
   «Cambiar alumno». No se pregunta.
 - **Sin red o sin IA.** Las reglas de texto actuales quedan como respaldo; Luna sigue marcando faltas.
-- **Costo.** Cada consulta ronda 0.0001 USD, se registra y cuenta en el tope del ámbito. Al agotarse,
-  se usa el respaldo.
+- **Costo.** Cada consulta ronda 0.0001 USD, se registra en `usage_ledger_event` (`ai_decision`) y cuenta en
+  el tope del ámbito junto con el chat, también si la respuesta no sirvió. Al agotarse, se usa el respaldo.
 - **Repetir** el envío con la misma clave no vuelve a cobrar ni aplica dos veces.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
@@ -55,6 +58,6 @@ El modelo sólo decide qué se pide. El sistema valida, guarda, muestra la tarje
 
 ## Límites
 
-- Una acción por mensaje. «Faltó Ana y Beto llegó tarde» usa la lista de la misma acción o el respaldo;
+- Una acción por mensaje. Con «Faltó Ana y Beto llegó tarde» se anota una y Luna dice a quién dejó fuera;
   varias acciones distintas a la vez quedan para después.
 - Importar planeaciones, proyectos y plantillas son entregas aparte.

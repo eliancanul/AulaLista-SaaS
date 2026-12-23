@@ -4,6 +4,7 @@ import {
   byList,
   captureDayAtOrBefore,
   enrolledOn,
+  formatLong,
   localTodayISO,
   schoolYearRange,
   type AttendanceStatus,
@@ -11,6 +12,7 @@ import {
   type GroupState,
   type ISODate,
   type Instrument,
+  type InstrumentKind,
   type Student,
 } from "../grupo";
 import type {
@@ -57,7 +59,7 @@ function escapeRegExp(s: string): string {
 }
 
 /** Extrae nombre de pila y apellidos normalizados de "Apellidos, Nombres". */
-function studentTokens(student: Student): {
+export function studentTokens(student: Student): {
   givenFull: string;
   givenParts: string[];
   surnameParts: string[];
@@ -118,6 +120,25 @@ export function extractAutocompleteWord(draft: string): { word: string; start: n
   return { word, start };
 }
 
+/** Mención ya reconocida en el mensaje, con quiénes puede ser. `start` es -1 si no se ubica en el texto. */
+export interface GivenMention {
+  raw: string;
+  start: number;
+  end: number;
+  candidates: string[];
+}
+
+/** Lo que pidió la docente, ya entendido por la IA y comprobado contra el grupo (spec 0023). */
+export type LunaOrder =
+  | { kind: "absent" | "late" | "present"; students: GivenMention[]; date: ISODate }
+  | { kind: "all-present"; date: ISODate }
+  | { kind: "annex-done" | "annex-not-done"; students: GivenMention[]; annexNumber: number }
+  | { kind: "instrument"; query: string; preferred: InstrumentKind; students: GivenMention[] }
+  | { kind: "absences" | "no-messages" | "no-conversion" }
+  | { kind: "ficha"; moment: FichaMomentId }
+  | { kind: "rezago"; period: string }
+  | { kind: "printer"; copies: number | null; time: string | null };
+
 export interface ResolvedStudentResult {
   studentId: string;
   mention: string;
@@ -146,6 +167,8 @@ export function resolveStudentsInText(
     mode: "absent" | "late" | "present" | "annex-not-done" | "annex-done";
     date: ISODate;
     annexId?: string;
+    /** Con menciones ya reconocidas no se interpreta el texto. */
+    given?: readonly GivenMention[];
   },
 ): { resolved: ResolvedStudentResult[]; mentions: StudentMention[] } {
   const active = state.students.filter((s) => enrolledOn(s, context.date)).sort(byList);
@@ -195,6 +218,22 @@ export function resolveStudentsInText(
       reason: `Primera por número de lista (N.º ${first.listNumber})`,
     };
   };
+
+  if (context.given) {
+    for (const mention of context.given) {
+      const matches = active.filter((s) => mention.candidates.includes(s.id));
+      if (!matches.length) continue;
+      const { chosen, reason } = chooseCandidate(matches);
+      if (picked.has(chosen.id)) continue;
+      picked.add(chosen.id);
+      const ambiguous = matches.length > 1;
+      const candidates = matches.map((s) => s.id);
+      resolved.push({ studentId: chosen.id, mention: mention.raw, ambiguous, candidates, reason });
+      if (mention.start >= 0) mentions.push({ ...mention, studentId: chosen.id, ambiguous, candidates });
+    }
+    mentions.sort((a, b) => a.start - b.start);
+    return { resolved, mentions };
+  }
 
   // 1. Explicit list numbers: "#3", "número 19", "n.º 19", "el 3", "la 19"
   const numRegex = /(?:n\.?º|numero|núm\.?|#|el\s+|la\s+)\s*(\d{1,2})\b/gi;
@@ -324,6 +363,28 @@ export function matchesLunaRule(rawText: string): boolean {
   );
 }
 
+/** Anexo guardado con ese número exacto: «Anexo 1» no es «Anexo 10». */
+export function findAnnexByNumber(state: GroupState, number: number, date?: ISODate) {
+  const title = new RegExp(`\\banexo\\s*0*${number}\\b`);
+  return state.annexes.find((a) => (!date || a.date === date) && title.test(normalizeText(a.title)));
+}
+
+/** Instrumento que nombra la orden; `null` si nombra uno que no existe, para no abrir otro. */
+function orderedInstrument(instruments: Instrument[], query: string, preferred: InstrumentKind): Instrument | null {
+  const words = normalizeText(query).split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+  const ofKind = instruments.filter((i) => i.kind === preferred);
+  if (!words.length) return ofKind[0] ?? instruments[0] ?? null;
+  const score = (inst: Instrument) => {
+    const hay = normalizeText(`${inst.title} ${inst.project ?? ""}`);
+    return words.filter((w) => hay.includes(w)).length;
+  };
+  const best = [...ofKind, ...instruments].reduce<Instrument | null>(
+    (top, inst) => (score(inst) > (top ? score(top) : 0) ? inst : top),
+    null,
+  );
+  return best;
+}
+
 /** Busca el instrumento más parecido a una consulta de texto. */
 function findInstrument(
   instruments: Instrument[],
@@ -400,6 +461,28 @@ export function buildAbsencesQueryTurn(
   };
 }
 
+/** Aviso sin cambios en el grupo: qué no se pudo hacer y cómo pedirlo. */
+export function buildNoticeTurn(
+  userText: string,
+  assistantText: string,
+  reason: string,
+  suggestions: { label: string; prompt: string }[],
+  view: "alumnos" | "bitacora" | "evaluar",
+): LunaTurn {
+  const label = { alumnos: "Abrir en Alumnos", bitacora: "Abrir en Bitácora", evaluar: "Abrir en Evaluar" }[view];
+  return {
+    id: nextTurnId(),
+    createdAt: formatClock(),
+    userText,
+    mentions: [],
+    assistantText,
+    status: "query",
+    hasDirectControls: false,
+    openTarget: { view, label },
+    payload: { kind: "limits", reason, suggestions },
+  };
+}
+
 export interface LunaExecutionResult {
   turn: LunaTurn;
   /** Si esta acción corrige una tarjeta previa del mismo tipo y día, id de tipo a atenuar. */
@@ -416,18 +499,23 @@ export function runLunaCommand(
   rawText: string,
   repo: GroupRepository,
   printer: PrinterPrefs,
-  options?: { offline?: boolean },
+  options?: { offline?: boolean; order?: LunaOrder },
 ): LunaExecutionResult {
   const text = rawText.trim();
   const norm = normalizeText(text);
   const before = repo.snapshot();
-  const date = captureDayAtOrBefore(before.today, before.schoolYear) ?? before.today;
+  const order = options?.order;
+  const date =
+    order && "date" in order ? order.date : (captureDayAtOrBefore(before.today, before.schoolYear) ?? before.today);
+  const ofDay = date === before.today ? "de hoy" : `del ${formatLong(date).toLowerCase()}`;
+  const given = order && "students" in order ? order.students : undefined;
+  const annexNumberAsked = order && "annexNumber" in order ? order.annexNumber : undefined;
+  /** Con una orden ya entendida manda la orden; sin ella, las reglas de texto (respaldo). */
+  const asks = (rule: RegExp, ...kinds: LunaOrder["kind"][]) => (order ? kinds.includes(order.kind) : rule.test(norm));
   const offline = Boolean(options?.offline);
 
   // 1. Out-of-scope / limits checks (never send outside Acenta, never auto-convert grades)
-  if (
-    /\b(whatsapp|envia.*correo|manda.*papas|manda.*familias|manda.*mensaje|sms|telegram)\b/.test(norm)
-  ) {
+  if (asks(/\b(whatsapp|envia.*correo|manda.*papas|manda.*familias|manda.*mensaje|sms|telegram)\b/, "no-messages")) {
     return {
       turn: {
         id: nextTurnId(),
@@ -451,7 +539,12 @@ export function runLunaCommand(
     };
   }
 
-  if (/\b(convierte.*calificacion(?:es)?|convierte.*niveles|boleta automatica|pon.*calificacion(?:es)?.*boleta)\b/.test(norm)) {
+  if (
+    asks(
+      /\b(convierte.*calificacion(?:es)?|convierte.*niveles|boleta automatica|pon.*calificacion(?:es)?.*boleta)\b/,
+      "no-conversion",
+    )
+  ) {
     return {
       turn: {
         id: nextTurnId(),
@@ -476,8 +569,10 @@ export function runLunaCommand(
   }
 
   // 2. Printer settings: "{n} copias" and/or "a las {hora}" (instant apply in ochre + Revertir, NO confirmation!)
-  const copiesMatch = norm.match(/\b(\d{1,2})\s*copias?\b/);
-  const timeMatch = norm.match(/\ba las\s*(\d{1,2})(?::(\d{2}))?\b/);
+  const printerText =
+    order?.kind === "printer" ? `${order.copies ?? "-"} copias a las ${order.time ?? "-"}` : order ? "" : norm;
+  const copiesMatch = printerText.match(/\b(\d{1,2})\s*copias?\b/);
+  const timeMatch = printerText.match(/\ba las\s*(\d{1,2})(?::(\d{2}))?\b/);
   if (copiesMatch || timeMatch) {
     const next: PrinterPrefs = { ...printer };
     if (copiesMatch) next.copies = Math.max(1, Math.min(40, Number(copiesMatch[1])));
@@ -515,7 +610,12 @@ export function runLunaCommand(
   }
 
   // 3. Query: "¿quién lleva más faltas?"
-  if (/\b(quien lleva mas faltas|mas faltas|faltas del grupo|asistencia del grupo|asistencia en el ciclo)\b/.test(norm)) {
+  if (
+    asks(
+      /\b(quien lleva mas faltas|mas faltas|faltas del grupo|asistencia del grupo|asistencia en el ciclo)\b/,
+      "absences",
+    )
+  ) {
     return { turn: buildAbsencesQueryTurn(before, text) };
   }
 
@@ -523,8 +623,37 @@ export function runLunaCommand(
   const runCardBatch = (fn: () => void): string | null =>
     repo.runBatch ? repo.runBatch(fn) : (fn(), null);
 
-  if (/\b(si vino|si vinieron|si asistio|si asistieron)\b/.test(norm)) {
-    const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "present", date });
+  if (order?.kind === "all-present") {
+    const active = before.students.filter((s) => enrolledOn(s, date)).sort(byList);
+    const changed = active.filter((s) => attendanceStatusOf(before.attendance, s.id, date) !== "present");
+    const undoOperationId = runCardBatch(() => {
+      for (const s of changed) repo.setAttendanceStatus(s.id, date, "present");
+      repo.completeAttendance(date);
+    });
+    return {
+      replacesKind: "attendance",
+      turn: {
+        id: nextTurnId(),
+        createdAt: formatClock(),
+        userText: text,
+        mentions: [],
+        assistantText: `Pasé la lista ${ofDay}: todo el grupo quedó en «Asistió».`,
+        status: "saved",
+        hasDirectControls: true,
+        undoOperationId,
+        openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
+        payload: {
+          kind: "attendance",
+          date,
+          affectedIds: (changed.length ? changed : active.slice(0, 5)).map((s) => s.id),
+          disambiguations: [],
+        },
+      },
+    };
+  }
+
+  if (asks(/\b(si vino|si vinieron|si asistio|si asistieron)\b/, "present")) {
+    const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "present", date, given });
     if (resolved.length > 0) {
       const target = resolved[0]!;
       const prevStatus = attendanceStatusOf(before.attendance, target.studentId, date);
@@ -570,8 +699,8 @@ export function runLunaCommand(
   }
 
   // 5. Attendance late: "{nombre} llegó tarde" / "retardo"
-  if (/\b(llego tarde|llegaron tarde|retardo)\b/.test(norm)) {
-    const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "late", date });
+  if (asks(/\b(llego tarde|llegaron tarde|retardo)\b/, "late")) {
+    const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "late", date, given });
     if (resolved.length > 0) {
       const undoOperationId = !offline
         ? runCardBatch(() => {
@@ -615,8 +744,8 @@ export function runLunaCommand(
   }
 
   // 6. Attendance absences: "faltaron / no vinieron / no vino {nombres}"
-  if (/\b(faltaron|falto|no vinieron|no vino)\b/.test(norm)) {
-    const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "absent", date });
+  if (asks(/\b(faltaron|falto|no vinieron|no vino)\b/, "absent")) {
+    const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "absent", date, given });
     if (resolved.length > 0) {
       const undoOperationId = !offline
         ? runCardBatch(() => {
@@ -645,8 +774,8 @@ export function runLunaCommand(
           mentions,
           assistantText:
             disambiguations.length > 0
-              ? `Registré las faltas de hoy (${names}). Hay un nombre repetido en el grupo: apliqué la mejor coincidencia y puedes cambiarla si era otra.`
-              : `Registré las faltas de hoy (${names}). El resto del grupo quedó en «Asistió».`,
+              ? `Registré las faltas ${ofDay} (${names}). Hay un nombre repetido en el grupo: apliqué la mejor coincidencia y puedes cambiarla si era otra.`
+              : `Registré las faltas ${ofDay} (${names}). El resto del grupo quedó en «Asistió».`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "saved",
           hasDirectControls: true,
           undoOperationId,
@@ -665,19 +794,19 @@ export function runLunaCommand(
   }
 
   // 7. Annexes: "{nombre} sí lo entregó" (correction)
-  if (/\b(si lo entrego|si entrego|si lo hizo)\b/.test(norm)) {
-    const annexNumMatch = norm.match(/anexo\s*(\d+)/);
+  if (asks(/\b(si lo entrego|si entrego|si lo hizo)\b/, "annex-done")) {
+    const annexNumber = annexNumberAsked ?? norm.match(/anexo\s*(\d+)/)?.[1];
     const dayAnnexes = before.annexes.filter((a) => a.date === date);
     const targetAnnex =
-      (annexNumMatch
-        ? before.annexes.find((a) => normalizeText(a.title).includes(`anexo ${annexNumMatch[1]}`))
-        : null) ?? dayAnnexes[0] ?? before.annexes[0];
+      (annexNumber ? findAnnexByNumber(before, Number(annexNumber)) : null) ??
+      dayAnnexes[0] ?? before.annexes[0];
 
     if (targetAnnex) {
       const { resolved, mentions } = resolveStudentsInText(text, before, {
         mode: "annex-done",
         date: targetAnnex.date,
         annexId: targetAnnex.id,
+        given,
       });
       if (resolved.length > 0) {
         const undoOperationId = !offline
@@ -731,20 +860,17 @@ export function runLunaCommand(
   }
 
   // 8. Annexes: "el anexo {n} no lo hicieron {nombres}"
-  const annexMatch = norm.match(/\banexo\s*(\d+)\b/);
-  if (annexMatch) {
-    const annexNumber = Number(annexMatch[1]);
-    let targetAnnex = before.annexes.find(
-      (a) => a.date === date && normalizeText(a.title).includes(`anexo ${annexNumber}`),
-    );
-    if (!targetAnnex) {
-      targetAnnex = before.annexes.find((a) => normalizeText(a.title).includes(`anexo ${annexNumber}`));
-    }
+  const annexNumber = order
+    ? order.kind === "annex-not-done" && order.annexNumber
+    : Number(norm.match(/\banexo\s*(\d+)\b/)?.[1]);
+  if (annexNumber) {
+    const targetAnnex = findAnnexByNumber(before, annexNumber, date) ?? findAnnexByNumber(before, annexNumber);
     const baseDate = targetAnnex?.date ?? date;
     const { resolved, mentions } = resolveStudentsInText(text, before, {
       mode: "annex-not-done",
       date: baseDate,
       annexId: targetAnnex?.id,
+      given,
     });
     let annexId = targetAnnex?.id ?? "";
     const undoOperationId = !offline
@@ -809,111 +935,131 @@ export function runLunaCommand(
     }
   }
 
+  const ordered =
+    order?.kind === "instrument" ? orderedInstrument(before.instruments, order.query, order.preferred) : null;
+  if (order?.kind === "instrument" && !ordered) {
+    return {
+      turn: buildNoticeTurn(
+        text,
+        order.query
+          ? `No encontré «${order.query}» entre tus instrumentos.`
+          : "Todavía no tienes instrumentos para calificar.",
+        "Créalo en Evaluar y después dime «Califica…» con su nombre. No cambié ninguna calificación.",
+        [],
+        "evaluar",
+      ),
+    };
+  }
+  /** Instrumento que abre cada tarjeta: el de la orden manda por su tipo real. */
+  const instrumentFor = (rule: RegExp, kind: InstrumentKind) =>
+    order
+      ? ordered?.kind === kind
+        ? ordered
+        : null
+      : rule.test(norm)
+        ? findInstrument(before.instruments, text, kind)
+        : null;
+
   // 9. Instruments in chat (#153): Lista de cotejo
-  if (/\b(lista de cotejo|todo en si)\b/.test(norm)) {
-    const inst = findInstrument(before.instruments, text, "checklist");
-    if (inst) {
-      const defaultedYes = /\btodo en si\b/.test(norm);
-      const firstContent = inst.items[0]?.contentId ?? before.contents[0]!.id;
-      const undoOperationId =
-        defaultedYes && !offline
-          ? runCardBatch(() => {
-              const activeStudents = before.students.filter((s) => enrolledOn(s, date));
-              // Excepciones («menos Diego») reciben No (0) en el primer criterio y se omiten de «todo en sí» (1).
-              const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date });
-              const exceptionIds = new Set(resolved.map((r) => r.studentId));
-              for (const item of inst.items) {
-                for (const st of activeStudents) {
-                  if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
-                  if (item.contentId === firstContent && exceptionIds.has(st.id)) {
-                    repo.setGrade(inst.id, st.id, firstContent, 0, date);
-                    continue;
-                  }
-                  repo.setGrade(inst.id, st.id, item.contentId, 1, date);
+  const checklist = instrumentFor(/\b(lista de cotejo|todo en si)\b/, "checklist");
+  if (checklist) {
+    const defaultedYes = /\btodo en si\b/.test(norm);
+    const firstContent = checklist.items[0]?.contentId ?? before.contents[0]!.id;
+    const undoOperationId =
+      defaultedYes && !offline
+        ? runCardBatch(() => {
+            const activeStudents = before.students.filter((s) => enrolledOn(s, date));
+            // Excepciones («menos Diego») reciben No (0) en el primer criterio y se omiten de «todo en sí» (1).
+            const { resolved } = resolveStudentsInText(text, before, { mode: "annex-not-done", date, given });
+            const exceptionIds = new Set(resolved.map((r) => r.studentId));
+            for (const item of checklist.items) {
+              for (const st of activeStudents) {
+                if (attendanceStatusOf(before.attendance, st.id, date) === "absent") continue;
+                if (item.contentId === firstContent && exceptionIds.has(st.id)) {
+                  repo.setGrade(checklist.id, st.id, firstContent, 0, date);
+                  continue;
                 }
+                repo.setGrade(checklist.id, st.id, item.contentId, 1, date);
               }
-            })
-          : null;
-      return {
-        turn: {
-          id: nextTurnId(),
-          createdAt: formatClock(),
-          userText: text,
-          mentions: [],
-          assistantText: defaultedYes
-            ? `Apliqué «Sí» a los presentes en ${inst.title} y dejé las casillas listas para ajustar de un toque.`
-            : `Abrí ${inst.title}. Toca cualquier casilla para marcar Sí o No; cada toque se guarda al instante.`,
-          status: offline ? "pending" : "saved",
-          hasDirectControls: true,
-          undoOperationId,
-          openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
-          payload: {
-            kind: "instrument",
-            instrumentId: inst.id,
-            instrumentKind: "checklist",
-            activeContentId: firstContent,
-            activeStudentIndex: 0,
-            defaultedYes,
-          },
+            }
+          })
+        : null;
+    return {
+      turn: {
+        id: nextTurnId(),
+        createdAt: formatClock(),
+        userText: text,
+        mentions: [],
+        assistantText: defaultedYes
+          ? `Apliqué «Sí» a los presentes en ${checklist.title} y dejé las casillas listas para ajustar de un toque.`
+          : `Abrí ${checklist.title}. Toca cualquier casilla para marcar Sí o No; cada toque se guarda al instante.`,
+        status: offline ? "pending" : "saved",
+        hasDirectControls: true,
+        undoOperationId,
+        openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
+        payload: {
+          kind: "instrument",
+          instrumentId: checklist.id,
+          instrumentKind: "checklist",
+          activeContentId: firstContent,
+          activeStudentIndex: 0,
+          defaultedYes,
         },
-      };
-    }
+      },
+    };
   }
 
   // 10. Instruments in chat (#153): Escala valorativa
-  if (/\b(escala valorativa|trabajo en equipo|rampa)\b/.test(norm)) {
-    const inst = findInstrument(before.instruments, text, "scale");
-    if (inst) {
-      return {
-        turn: {
-          id: nextTurnId(),
-          createdAt: formatClock(),
-          userText: text,
-          mentions: [],
-          assistantText: `Abrí ${inst.title} (escala valorativa de 4 grados). Usa las teclas 1–4 o toca el grado; quienes faltaron hoy quedan para después.`,
-          status: offline ? "pending" : "saved",
-          hasDirectControls: true,
-          openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
-          payload: {
-            kind: "instrument",
-            instrumentId: inst.id,
-            instrumentKind: "scale",
-            activeContentId: inst.items[0]?.contentId ?? before.contents[0]!.id,
-            activeStudentIndex: 0,
-          },
+  const scale = instrumentFor(/\b(escala valorativa|trabajo en equipo|rampa)\b/, "scale");
+  if (scale) {
+    return {
+      turn: {
+        id: nextTurnId(),
+        createdAt: formatClock(),
+        userText: text,
+        mentions: [],
+        assistantText: `Abrí ${scale.title} (escala valorativa de 4 grados). Usa las teclas 1–4 o toca el grado; quienes faltaron hoy quedan para después.`,
+        status: offline ? "pending" : "saved",
+        hasDirectControls: true,
+        openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
+        payload: {
+          kind: "instrument",
+          instrumentId: scale.id,
+          instrumentKind: "scale",
+          activeContentId: scale.items[0]?.contentId ?? before.contents[0]!.id,
+          activeStudentIndex: 0,
         },
-      };
-    }
+      },
+    };
   }
 
   // 11. Instruments in chat (#153): Rúbrica 4 niveles ("Califica el periódico mural")
-  if (/\b(califica|calificar|rubrica)\b/.test(norm)) {
-    const inst = findInstrument(before.instruments, text, "rubric");
-    if (inst) {
-      return {
-        turn: {
-          id: nextTurnId(),
-          createdAt: formatClock(),
-          userText: text,
-          mentions: [],
-          assistantText: `Vamos con ${inst.title}. Un alumno a la vez con las teclas 1–4; cada nivel se guarda al elegirlo y quienes faltaron quedan pendientes.`,
-          status: offline ? "pending" : "saved",
-          hasDirectControls: true,
-          openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
-          payload: {
-            kind: "instrument",
-            instrumentId: inst.id,
-            instrumentKind: "rubric",
-            activeContentId: inst.items[0]?.contentId ?? before.contents[0]!.id,
-            activeStudentIndex: 0,
-          },
+  const rubric = instrumentFor(/\b(califica|calificar|rubrica)\b/, "rubric");
+  if (rubric) {
+    return {
+      turn: {
+        id: nextTurnId(),
+        createdAt: formatClock(),
+        userText: text,
+        mentions: [],
+        assistantText: `Vamos con ${rubric.title}. Un alumno a la vez con las teclas 1–4; cada nivel se guarda al elegirlo y quienes faltaron quedan pendientes.`,
+        status: offline ? "pending" : "saved",
+        hasDirectControls: true,
+        openTarget: { view: "evaluar", label: "Abrir en Evaluar" },
+        payload: {
+          kind: "instrument",
+          instrumentId: rubric.id,
+          instrumentKind: "rubric",
+          activeContentId: rubric.items[0]?.contentId ?? before.contents[0]!.id,
+          activeStudentIndex: 0,
         },
-      };
-    }
+      },
+    };
   }
 
   // 12. Ficha de grupo de zona (#160): "arma la ficha de grupo"
-  if (/\b(ficha de grupo|arma la ficha)\b/.test(norm)) {
+  if (order?.kind === "ficha") return { turn: buildFichaGrupoTurn(before, order.moment, text) };
+  if (!order && /\b(ficha de grupo|arma la ficha)\b/.test(norm)) {
     const moment: FichaMomentId =
       norm.includes("tercer") || norm.includes("3er") || norm.includes("junio")
         ? "m3"
@@ -924,18 +1070,19 @@ export function runLunaCommand(
   }
 
   // 13. Informe de rezago (#161): "informe de rezago" / "rezago de noviembre" / "rezago del 1er trimestre"
-  if (/\b(informe de rezago|rezago de|rezago del|reporte de rezago)\b/.test(norm)) {
-    const monthMatch = norm.match(
+  if (asks(/\b(informe de rezago|rezago de|rezago del|reporte de rezago)\b/, "rezago")) {
+    const period = order?.kind === "rezago" ? normalizeText(order.period) : norm;
+    const monthMatch = period.match(
       /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/,
     );
-    const trimesterMatch = norm.match(
+    const trimesterMatch = period.match(
       /\b((?:primer|1\.?er|1o|1º|segundo|2\.?o|2\.?º|2o|2º|tercer|3\.?er|3o|3º)\s*trimestre)\b/,
     );
     const periodLabel = monthMatch
       ? monthMatch[1]!
       : trimesterMatch
         ? trimesterMatch[1]!
-        : /\bciclo\b/.test(norm)
+        : /\bciclo\b/.test(period)
           ? "ciclo"
           : defaultRezagoPeriodLabel(before);
     return { turn: buildInformeRezagoTurn(before, periodLabel, text) };

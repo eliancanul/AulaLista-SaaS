@@ -355,8 +355,11 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       new URL(r.url()).pathname.endsWith("/operations") &&
       r.status() === 201,
   );
-  await composer.fill("Bautista llegó tarde");
+  const decisionRequest = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/decision"));
+  // Ninguna regla de texto entiende esta frase: la decide el modelo, que nunca recibe el nombre.
+  await composer.fill("A Bautista se le hizo tarde");
   await composer.press("Enter");
+  expect((await decisionRequest).postDataJSON().text).toBe("A [A1] se le hizo tarde");
   await lunaAttWrite;
   await expect(
     page

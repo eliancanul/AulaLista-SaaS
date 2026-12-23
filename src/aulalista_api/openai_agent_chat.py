@@ -25,6 +25,8 @@ MAX_RESPONSE_BYTES = 131_072
 # Una planeación completa ronda 3 000–5 000 tokens; con menos se cortaría.
 MAX_OUTPUT_TOKENS = 8192
 REQUEST_TIMEOUT = (5, 110)
+# Decidir es corto; si tarda más, la web usa sus reglas de texto.
+DECISION_TIMEOUT = (3, 8)
 # Margen para el título que se antepone: el PDF nunca recorta lo que se guarda.
 MAX_DOCUMENT_CHARS = MAX_MARKDOWN_CHARS - 200
 
@@ -96,6 +98,10 @@ class AgentChatProvider(Protocol):
         context: AgentPromptContext,
         messages: list[dict[str, str]],
     ) -> AgentChatReply: ...
+
+    def decide(
+        self, *, text: str, instructions: str, tools: list[dict[str, Any]]
+    ) -> tuple[str, Any, AgentChatReply]: ...
 
 
 # Las acciones (asistencia, entregas, calificaciones, ajustes, impresión) las hace
@@ -708,7 +714,9 @@ class OpenAIAgentChatProvider:
             payload["reasoning"] = {"effort": "none"}
         return payload
 
-    def _post(self, payload: dict[str, Any]) -> tuple[int, bytes]:
+    def _post(
+        self, payload: dict[str, Any], timeout: tuple[int, int] = REQUEST_TIMEOUT
+    ) -> tuple[int, bytes]:
         url = f"{self._base_url}/responses"
         if self._transport is not None:
             return self._transport(url, payload)
@@ -721,7 +729,7 @@ class OpenAIAgentChatProvider:
                     "Content-Type": "application/json",
                     "Accept": "application/json",
                 },
-                timeout=REQUEST_TIMEOUT,
+                timeout=timeout,
             )
             return response.status_code, response.content[: MAX_RESPONSE_BYTES + 1]
         except requests.Timeout:
@@ -735,10 +743,50 @@ class OpenAIAgentChatProvider:
         context: AgentPromptContext,
         messages: list[dict[str, str]],
     ) -> AgentChatReply:
+        payload = self.build_payload(context=context, messages=messages)
+        body, reply = self._completed(payload)
+        try:
+            text, document = _parse_reply(_extract_response_text(body))
+        except AgentChatProviderError as error:
+            error.reply = reply
+            raise
+        return replace(reply, text=text, document=document)
+
+    def decide(
+        self, *, text: str, instructions: str, tools: list[dict[str, Any]]
+    ) -> tuple[str, Any, AgentChatReply]:
+        """Función elegida, sus argumentos sin validar y el consumo (spec 0023)."""
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "instructions": instructions,
+            "input": [{"role": "user", "content": text}],
+            "tools": tools,
+            "tool_choice": "required",
+            "parallel_tool_calls": False,
+            "max_output_tokens": 800,
+            "store": False,
+        }
+        if self._model.startswith(("gpt-5", "gpt-6")):
+            payload["reasoning"] = {"effort": "none"}
+        body, reply = self._completed(payload, DECISION_TIMEOUT)
+        output = body.get("output")
+        for item in output if isinstance(output, list) else []:
+            if isinstance(item, dict) and item.get("type") == "function_call":
+                try:
+                    return str(item["name"]), json.loads(item["arguments"]), reply
+                except (KeyError, TypeError, ValueError):
+                    break
+        error = AgentChatProviderError("chat_invalid_response", status=502)
+        error.reply = reply
+        raise error
+
+    def _completed(
+        self, payload: dict[str, Any], timeout: tuple[int, int] = REQUEST_TIMEOUT
+    ) -> tuple[dict[str, Any], AgentChatReply]:
+        """Respuesta terminada del modelo y su consumo, aún sin texto."""
         if not self._api_key:
             raise AgentChatProviderError("chat_unavailable", status=503)
-        payload = self.build_payload(context=context, messages=messages)
-        status, raw = self._post(payload)
+        status, raw = self._post(payload, timeout)
         if status in (401, 403):
             raise AgentChatProviderError("chat_authentication_error", status=502)
         if status == 429:
@@ -773,14 +821,11 @@ class OpenAIAgentChatProvider:
             output_tokens=output_tokens,
             estimated_cost_usd=_estimate_cost(input_tokens, output_tokens),
         )
-        try:
-            if body.get("status") != "completed":
-                raise AgentChatProviderError("chat_incomplete", status=502)
-            text, document = _parse_reply(_extract_response_text(body))
-        except AgentChatProviderError as error:
+        if body.get("status") != "completed":
+            error = AgentChatProviderError("chat_incomplete", status=502)
             error.reply = reply
-            raise
-        return replace(reply, text=text, document=document)
+            raise error
+        return body, reply
 
 
 class UnconfiguredAgentChatProvider:
@@ -827,6 +872,9 @@ class FakeAgentChatProvider:
         self._model = model
         self._scope_budget_usd = scope_budget_usd
         self.calls: list[tuple[AgentPromptContext, list[dict[str, str]]]] = []
+        # Texto recibido → (acción, argumentos); lo demás no está disponible.
+        self.decisions: dict[str, tuple[str, dict[str, Any]]] = {}
+        self.decision_calls: list[str] = []
 
     @property
     def is_configured(self) -> bool:
@@ -839,6 +887,25 @@ class FakeAgentChatProvider:
     @property
     def scope_budget_usd(self) -> Decimal:
         return self._scope_budget_usd
+
+    def decide(
+        self, *, text: str, instructions: str, tools: list[dict[str, Any]]
+    ) -> tuple[str, Any, AgentChatReply]:
+        self.decision_calls.append(text)
+        if text not in self.decisions:
+            raise AgentChatProviderError("chat_unavailable", status=503)
+        name, arguments = self.decisions[text]
+        return (
+            name,
+            arguments,
+            AgentChatReply(
+                text="",
+                model=self._model,
+                input_tokens=600,
+                output_tokens=40,
+                estimated_cost_usd=Decimal("0.000080"),
+            ),
+        )
 
     def generate(
         self,

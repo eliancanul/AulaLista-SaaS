@@ -1,6 +1,7 @@
 /** Multi-agent chat controller: Orchestrator -> isolated per-subject Luna agents. */
 
 import { AcentaApi, ApiError } from "./api";
+import type { GroupDecision } from "./luna/decision";
 import { chatContextError, chatErrorMessage, chatTextError } from "./chat-contracts";
 
 export interface AgentChannelSummary {
@@ -83,6 +84,13 @@ export interface ActiveAgentTarget {
   shift: string;
   subjectId: string | null;
   subjectName: string | null;
+}
+
+export interface DecisionStep {
+  /** Mensaje sin nombres de la lista. */
+  text: string;
+  today: string;
+  apply: (decision: GroupDecision | null | undefined) => boolean | string;
 }
 
 export interface AgentChatState {
@@ -344,7 +352,11 @@ export class AgentChatController {
     }
   }
 
-  async submit(target: ActiveAgentTarget): Promise<boolean> {
+  /**
+   * Envía el borrador. Con `decide`, primero se pregunta si es una acción del grupo (spec 0023):
+   * `apply` la guarda y responde `true`, deja el mensaje como conversación (`false`) o explica por qué no.
+   */
+  async submit(target: ActiveAgentTarget, decide?: DecisionStep): Promise<boolean> {
     if (!this.live() || this.state.availability !== "available") return false;
     const { channelKey } = target;
     const current = this.threadFor(channelKey);
@@ -360,6 +372,19 @@ export class AgentChatController {
     const operationId = crypto.randomUUID();
     this.patchThread(channelKey, { status: "sending", sendingText: text, error: "", contextNotice: "" });
     try {
+      if (decide) {
+        const decision = await this.decide(target.schoolId, decide);
+        if (!this.live(epoch)) return false;
+        const applied = decide.apply(decision);
+        if (typeof applied === "string") {
+          this.patchThread(channelKey, { status: "error", sendingText: undefined, error: applied });
+          return false;
+        }
+        if (applied) {
+          this.patchThread(channelKey, { status: "idle", sendingText: undefined, draft: "", error: "" });
+          return true;
+        }
+      }
       const res = (await this.api.scopedJson(
         `agent-chat/channels/${encodeURIComponent(channelKey)}/turns`,
         "POST",
@@ -412,6 +437,22 @@ export class AgentChatController {
         void this.openChannel(channelKey, true);
       }
       return false;
+    }
+  }
+
+  /** Acción decidida, `null` si es conversación, `undefined` si la IA no pudo decidir. */
+  private async decide(groupId: string, { text, today }: DecisionStep): Promise<GroupDecision | null | undefined> {
+    try {
+      const res = (await this.api.scopedJson(
+        `groups/${encodeURIComponent(groupId)}/decision`,
+        "POST",
+        { text, today },
+        12000,
+        crypto.randomUUID(),
+      )) as { decision: GroupDecision | null };
+      return res.decision;
+    } catch {
+      return undefined;
     }
   }
 

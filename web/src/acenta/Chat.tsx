@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import { createPortal } from "react-dom";
 import type { AcentaController, PanelView } from "./controller";
 import type { ChatUsage } from "./chat-contracts";
-import type { ActiveAgentTarget, AgentChatTurn } from "./agent-chat-controller";
+import type { ActiveAgentTarget, AgentChatTurn, DecisionStep } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
@@ -18,7 +18,9 @@ import {
   LunaCard,
   displayFirstName,
   extractAutocompleteWord,
+  maskStudents,
   matchesLunaRule,
+  runDecision,
   runLunaCommand,
   runQuickTool,
   suggestStudents,
@@ -583,7 +585,7 @@ export function Chat({
     !thread.pending &&
     !thread.needsRefresh;
 
-  const canSubmit = Boolean(activeDraft.trim()) && (isLocalRule || backendReady || localFallbackAllowed);
+  const canSubmit = Boolean(activeDraft.trim()) && sendingText === undefined && (isLocalRule || backendReady || localFallbackAllowed);
 
   const showLegacyContextRevision = !useAgentChat && !archive && !!thread.document && thread.document.context.revision > 0;
   const showAgentContextRevision = useAgentChat && !!agentThread.channel && agentThread.channel.context_revision > 0;
@@ -643,6 +645,41 @@ export function Chat({
     if (isHome && composer.current) travelFrom.current = { top: composer.current.getBoundingClientRect().top, at: performance.now() };
   };
 
+  // Al cambiar de grupo o salir del chat, una decisión en camino ya no debe guardar nada.
+  const repoOnScreen = useRef(groupRepo);
+  useEffect(() => {
+    repoOnScreen.current = groupRepo;
+    return () => {
+      repoOnScreen.current = undefined;
+    };
+  }, [groupRepo]);
+
+  /** Con IA, Luna entiende la orden aunque no use las palabras de las reglas; éstas quedan de respaldo. */
+  const decisionStep = (text: string): DecisionStep | undefined => {
+    if (IS_DEMO || !groupRepo || !groupLoaded || !navigator.onLine) return undefined;
+    const { students, today } = groupRepo.snapshot();
+    const masked = maskStudents(text, students);
+    if (masked.text.length > 4096) return undefined;
+    return {
+      text: masked.text,
+      today,
+      apply: (decision) => {
+        if (decision === null) return false;
+        if (repoOnScreen.current !== groupRepo) {
+          return "Cambiaste de grupo antes de que Luna terminara, así que no guardé nada. Tu mensaje sigue aquí.";
+        }
+        if (decision === undefined) {
+          if (!matchesLunaRule(text)) return false;
+          runLocalPrompt(text);
+          return true;
+        }
+        const result = runDecision(decision, text, masked, groupRepo, printerPrefs);
+        if (result) appendLunaResult(result);
+        return Boolean(result);
+      },
+    };
+  };
+
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
@@ -655,6 +692,12 @@ export function Chat({
       return;
     }
     setEmptyGroupNotice(null);
+    const decision = useAgentChat && !busy ? decisionStep(trimmed) : undefined;
+    if (decision) {
+      markSent();
+      void controller.agentChat.submit(activeTarget, decision);
+      return;
+    }
     if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
       if (!groupReady()) return;
       markSent();
