@@ -15,6 +15,7 @@ import {
   rezagoPeriodKey,
   runLunaCommand,
 } from "../src/acenta/luna";
+import { canReplay, replayPendingTurns } from "../src/acenta/luna/retry";
 import { DocumentFieldDebouncer } from "../src/acenta/luna/document-persistence";
 import { json, session } from "./acenta-fixtures";
 import { ChatServer } from "./chat-fixtures";
@@ -354,6 +355,29 @@ function makeValidatingServer(initialDoc = makeDoc()) {
 }
 
 describe("Luna sobre HttpGroupRepository (#190)", () => {
+  it("un turno pendiente espera a que su grupo cargue y entonces se envía una sola vez", async () => {
+    const server = makeValidatingServer();
+    const today = () => "2026-12-03";
+    const before = new HttpGroupRepository(server.api, GROUP_ID, { today });
+    await before.load();
+    const pending = runLunaCommand("Hoy faltó Mateo", before, DEFAULT_PRINTER_PREFS, { offline: true }).turn;
+    expect(pending.status).toBe("pending");
+    before.close();
+
+    // Al volver al grupo hay un repositorio nuevo, todavía vacío: reintentar ahí perdería la falta.
+    const repo = new HttpGroupRepository(server.api, GROUP_ID, { today });
+    expect(canReplay(repo, true)).toBe(false);
+    await repo.load();
+    expect(canReplay(repo, false)).toBe(false);
+    expect(canReplay(repo, true)).toBe(true);
+    const { turns } = replayPendingTurns([pending], repo, DEFAULT_PRINTER_PREFS);
+    expect(turns[0]).toMatchObject({ id: pending.id, status: "saved" });
+    expect(replayPendingTurns(turns, repo, DEFAULT_PRINTER_PREFS).turns[0]).toBe(turns[0]);
+    await repo.flush();
+    expect(server.postedOps.map((op) => op.steps.map((s) => s.type))).toEqual([["attendance.set", "attendance.close"]]);
+    repo.close();
+  });
+
   it("envía operaciones atómicas válidas para asistencia, anexos con excepciones y lista de cotejo «todo en sí»", async () => {
     const server = makeValidatingServer();
     const repo = new HttpGroupRepository(server.api, GROUP_ID, { today: () => "2026-12-03" });

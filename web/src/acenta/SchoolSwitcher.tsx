@@ -51,16 +51,25 @@ export function SchoolSwitcher({
   // El menú cabe siempre en la pantalla, venga de donde venga el botón; el foco entra al grupo activo.
   useLayoutEffect(() => {
     const box = menu.current;
-    const button = trigger.current?.getBoundingClientRect();
-    if (!open || !box || !button) return;
-    const width = Math.min(320, window.innerWidth - 2 * EDGE);
-    const start = align === "end" ? button.right - width : button.left;
-    const left = Math.min(Math.max(start, EDGE), window.innerWidth - EDGE - width);
-    const room = direction === "up" ? button.top - TOPBAR : window.innerHeight - button.bottom;
-    box.style.width = `${width}px`;
-    box.style.left = `${left - button.left}px`;
-    box.style.maxHeight = `${Math.max(160, Math.min(420, room - 8 - EDGE))}px`;
-    box.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.focus({ preventScroll: true });
+    if (!open || !box) return;
+    const place = () => {
+      const button = trigger.current!.getBoundingClientRect();
+      const width = Math.min(320, window.innerWidth - 2 * EDGE);
+      const start = align === "end" ? button.right - width : button.left;
+      const left = Math.min(Math.max(start, EDGE), window.innerWidth - EDGE - width);
+      const room = direction === "up" ? button.top - TOPBAR : window.innerHeight - button.bottom;
+      box.style.width = `${width}px`;
+      box.style.left = `${left - button.left}px`;
+      box.style.maxHeight = `${Math.max(160, Math.min(420, room - 8 - EDGE))}px`;
+    };
+    place();
+    const current = box.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+    if (current) {
+      current.focus({ preventScroll: true });
+      box.scrollTop = current.offsetTop - box.clientHeight / 2;
+    }
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open, align, direction]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

@@ -255,7 +255,7 @@ test("un registro pendiente sin red no pasa a otro grupo al cambiar y reconectar
   await input.press("Enter");
   const cards = page.getByRole("article", { name: "Respuesta de Luna" });
   await expect(cards).toHaveCount(1);
-  const pending = await cards.innerText();
+  await expect(cards.getByText("Pendiente de enviar")).toBeVisible();
 
   const chip = page.getByRole("button", { name: /^Cambiar grupo activo/ });
   const list = page.getByRole("listbox", { name: "Escuelas y grupos" });
@@ -263,8 +263,12 @@ test("un registro pendiente sin red no pasa a otro grupo al cambiar y reconectar
   await list.getByRole("option", { name: /3\.º B/ }).click();
   await expect(cards).toHaveCount(0);
   await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(cards).toHaveCount(0);
   await chip.click();
   await list.getByRole("option", { name: /4\.º A/ }).click();
-  // De vuelta en su grupo sigue pendiente, sin haberse aplicado en el otro.
-  await expect(cards).toHaveText(pending.replace(/\s+/g, " ").trim(), { useInnerText: true });
+  // De vuelta en su grupo, y sólo ahí, se guarda sin pedirlo otra vez.
+  await expect(cards).toHaveCount(1);
+  await expect(cards.getByText("Pendiente de enviar")).toHaveCount(0);
+  await expect(cards).toContainText("Mateo");
 });

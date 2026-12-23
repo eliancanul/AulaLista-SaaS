@@ -37,18 +37,22 @@ describe("Escuela", () => {
       expect(html).not.toMatch(/\d+ de 5|\d+ alumno|Revisar entrega/);
       expect(html).toContain("Abrir documentos");
     }
+    // Una escritura posterior cambia la fase, pero el grupo sigue sin haber cargado.
+    expect(renderSchool({ loaded: false, phase: "synced" })).toContain("Reintentar");
     // Un error al guardar después de cargar no esconde el grupo.
     expect(renderSchool({ loaded: true, phase: "error" })).toContain("5 de 5");
   });
 
   it("la asistencia sólo está lista si se pasó lista cada día de clase", () => {
     const state = buildGroupState();
-    const attendance = (attendanceTaken: string[]) =>
-      deliveryParts(monthlyDelivery({ ...state, attendanceTaken }, "2026-11"))[0]!;
+    const attendance = (attendanceTaken: string[], marks = state.attendance) =>
+      deliveryParts(monthlyDelivery({ ...state, attendance: marks, attendanceTaken }, "2026-11"))[0]!;
     expect(attendance(state.attendanceTaken)).toMatchObject({ status: "complete", badge: "Lista" });
     expect(attendance(["2026-11-03"])).toMatchObject({ status: "partial", badge: "Faltan días" });
     expect(attendance(["2026-11-03"]).detail).toMatch(/^Lista tomada 1 de \d+ días$/);
-    expect(attendance([])).toMatchObject({ status: "empty", badge: "Sin registros" });
+    // Hay faltas anotadas aunque ninguna lista esté cerrada: no son «Sin registros».
+    expect(attendance([])).toMatchObject({ status: "partial", badge: "Faltan días" });
+    expect(attendance([], [])).toMatchObject({ status: "empty", badge: "Sin registros" });
   });
 
   it("reúne los grupos por escuela aunque no lleguen seguidos", () => {

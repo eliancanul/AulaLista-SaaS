@@ -392,6 +392,35 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
     page.getByLabel("1 a 10 · Requiere apoyo", { exact: true }),
   ).toHaveValue("2");
 
+  // Sin red: lo pedido en 4.º A espera, aunque se cambie de grupo, y al reconectar se guarda sólo ahí.
+  const operationPaths: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/operations")) operationPaths.push(new URL(r.url()).pathname);
+  });
+  await context.setOffline(true);
+  await composer.fill("Sofía sí vino");
+  await composer.press("Enter");
+  await expect(page.getByText("Pendiente de enviar").first()).toBeVisible();
+  await switchSchool(page, "Primaria Juárez");
+  await expect(page.getByText("Pendiente de enviar")).toHaveCount(0);
+  await switchSchool(page, "Primaria Reforma");
+  await expect(page.getByText("Pendiente de enviar").first()).toBeVisible();
+  expect(pageErrors).toEqual([]);
+  const replayed = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/operations") && r.status() === 201,
+  );
+  await context.setOffline(false);
+  await replayed;
+  expect(operationPaths).toHaveLength(1);
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await openSection(page, "Bitácora");
+  await expect(
+    bitacoraRegion
+      .getByRole("group", { name: "Asistencia de Alarcón Méndez, Sofía" })
+      .getByRole("button", { name: "Asistió", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
   // ------------------------------------------------------------------ (e) Offline mode («Pendiente de enviar») + beforeunload + recovery
   await openSection(page, "Bitácora");
   await expect(bitacoraRegion).toBeVisible();

@@ -3,12 +3,13 @@ import type { AcentaController, View } from "./controller";
 import { DocumentsClient, type TeacherDocumentItem } from "./documents-api";
 import { fileBadge, formatWhen } from "./DocumentsView";
 import {
+  GroupNotLoaded,
   defaultDeliveryMonth,
   formatGroupLabel,
   monthName,
   monthlyDelivery,
+  useRepoSaveState,
   type GroupRepository,
-  type GroupSaveState,
   type GroupState,
   type MonthlyDelivery,
 } from "./grupo";
@@ -17,8 +18,6 @@ import { UiIcon } from "./ui";
 import "./school-view.css";
 
 const RECENT_DOCUMENTS = 4;
-const LOADED = { loaded: true, phase: "synced" } as const;
-const ALWAYS_LOADED = () => LOADED;
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -107,29 +106,6 @@ function DeliveryCard({ state, onOpen }: { state: GroupState; onOpen: () => void
   );
 }
 
-/** Mientras el grupo no cargó no se afirma nada de él: ni conteos ni estados. */
-function DeliveryUnavailable({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  return (
-    <section className="sc-card" aria-labelledby="sc-delivery">
-      <header className="sc-card-head">
-        <h2 id="sc-delivery">Entrega del mes</h2>
-      </header>
-      {failed ? (
-        <div className="sc-empty" role="alert">
-          <p>No pudimos cargar este grupo.</p>
-          <button type="button" className="sc-link" onClick={onRetry}>
-            Reintentar
-          </button>
-        </div>
-      ) : (
-        <p className="sc-empty" role="status">
-          Cargando el grupo…
-        </p>
-      )}
-    </section>
-  );
-}
-
 function DocumentsCard({ controller, onOpen }: { controller: AcentaController; onOpen: () => void }) {
   const client = useMemo(() => new DocumentsClient(controller.api), [controller.api]);
   const [docs, setDocs] = useState<TeacherDocumentItem[] | null>(null);
@@ -214,8 +190,7 @@ export function SchoolView({
   onAddSchool: () => void;
 }) {
   const state = useSyncExternalStore(repo.subscribe, repo.snapshot, repo.snapshot);
-  const getSave: () => Pick<GroupSaveState, "loaded" | "phase"> = repo.saveState ?? ALWAYS_LOADED;
-  const save = useSyncExternalStore(repo.subscribe, getSave, getSave);
+  const save = useRepoSaveState(repo);
   const { schools } = useSyncExternalStore(
     controller.schools.subscribe,
     controller.schools.snapshot,
@@ -244,7 +219,12 @@ export function SchoolView({
         {save.loaded ? (
           <DeliveryCard state={state} onOpen={() => onNavigate("entrega")} />
         ) : (
-          <DeliveryUnavailable failed={save.phase === "error"} onRetry={() => void repo.load?.()} />
+          <section className="sc-card" aria-labelledby="sc-delivery">
+            <header className="sc-card-head">
+              <h2 id="sc-delivery">Entrega del mes</h2>
+            </header>
+            <GroupNotLoaded failed={save.phase !== "idle" && save.phase !== "loading"} onRetry={() => void repo.load?.()} />
+          </section>
         )}
         <div className="sc-col">
           <DocumentsCard controller={controller} onOpen={() => onNavigate("documents")} />
