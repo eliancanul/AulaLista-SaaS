@@ -75,6 +75,18 @@ test("Bloque 3 (#151–#154 + Importar): tarjetas 6 estados, desambiguación sin
   await page.getByRole("button", { name: "Más opciones" }).click();
   await page.getByRole("menuitem", { name: /Contexto de mi grupo/ }).click();
   await expect(sidePanel.getByRole("tab")).toHaveCount(2);
+  // Pedirlo otra vez con otra pestaña al frente vuelve a la suya.
+  await sidePanel.getByRole("tab", { name: "Bitácora" }).click();
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("menuitem", { name: /Contexto de mi grupo/ }).click();
+  const contextTab = sidePanel.getByRole("tab", { name: "Contexto del chat" });
+  await expect(contextTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#workspace-panel-title")).toBeFocused();
+  // Esc cierra la pestaña que se ve, no la del contexto.
+  await sidePanel.getByRole("tab", { name: "Bitácora" }).click();
+  await page.keyboard.press("Escape");
+  await expect(sidePanel.getByRole("tab")).toHaveText(["Contexto del chat"]);
+  await page.locator(".luna-card").nth(1).getByRole("button", { name: "Abrir en Bitácora" }).click();
   await sidePanel.getByRole("button", { name: "Cerrar panel" }).click();
   await expect(sidePanel.getByRole("tab")).toHaveCount(1);
   await page.keyboard.press("Escape");

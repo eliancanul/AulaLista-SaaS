@@ -524,6 +524,22 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
     await expect(sidePanel.getByRole("tabpanel").getByText(/^Página 1\. .*\S/)).toBeAttached();
   }
   await expect(composer).toBeVisible();
+  // En Escuela, Esc no cierra pestañas que no se ven.
+  await openSection(page, "Escuela");
+  await page.keyboard.press("Escape");
+  await openSection(page, "Inicio");
+  await expect(sidePanel.getByRole("tab")).toHaveCount(2);
+  // En celular el panel cubre el chat, se lee hasta el final y no deja foco detrás.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await expect(page.locator(".chat-panel")).toHaveAttribute("inert", "");
+  const body = sidePanel.getByRole("tabpanel");
+  await expect.poll(() => body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop > 0 && el.getBoundingClientRect().bottom <= innerHeight;
+  })).toBe(true);
+  await expect(body.locator(".pdf-page").last()).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator(".chat-panel")).not.toHaveAttribute("inert");
   await sidePanel.getByRole("tab").first().click();
   await sidePanel.getByRole("button", { name: /^Cerrar (?!todo|panel)/ }).first().click();
   await expect(sidePanel.getByRole("tab")).toHaveCount(1);

@@ -256,12 +256,13 @@ const EMPTY_GROUP_SAVE_STATE = () => null as GroupSaveState | null;
 
 export function Chat({
   controller,
-  onPlan,
-  onContext,
+  onPlan: requestPlan,
+  onContext: requestContext,
   onboardingVisible = false,
   panel,
   panelView = null,
   onPanelClose,
+  visible = true,
   groupRepo,
   groupMemory,
   topbarSlot = null,
@@ -274,6 +275,8 @@ export function Chat({
   panel?: ReactNode;
   panelView?: PanelView | null;
   onPanelClose?: () => void;
+  /** Falso mientras otra sección tapa el chat, que sigue montado para conservar su estado. */
+  visible?: boolean;
   groupRepo?: GroupRepository;
   groupMemory?: Map<string, unknown>;
   /** Barra superior del shell Barro: el encabezado del chat se proyecta ahí en lugar de abrir otra barra. */
@@ -357,9 +360,17 @@ export function Chat({
         : closeTab(cur, WORKSPACE_TAB),
     );
   }, [tabbedPanel, panelView]);
+  // Pedir de nuevo un panel ya abierto lo trae al frente, aunque App no cambie de vista.
+  const openWorkspace = (request: () => void) => () => {
+    request();
+    if (!tabsShown.tabs.some((t) => t.id === WORKSPACE_TAB)) return;
+    setSideTabs((cur) => ({ ...cur, activeId: WORKSPACE_TAB }));
+  };
+  const onContext = openWorkspace(requestContext);
+  const onPlan = openWorkspace(requestPlan);
   const activeTabId = activeTab?.id;
   useEffect(() => {
-    if (!activeTabId || activeTabId === WORKSPACE_TAB) return;
+    if (!activeTabId || !visible) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], [role=menu], [role=listbox]")) return;
       closeSideTab(activeTabId);
@@ -367,7 +378,7 @@ export function Chat({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTabId]);
+  }, [activeTabId, visible, panelView]);
   const [lunaAnnouncement, setLunaAnnouncement] = useState("");
   const [acIndex, setAcIndex] = useState(0);
   const docDebouncerRef = useRef<DocumentFieldDebouncer | null>(null);
@@ -616,6 +627,11 @@ export function Chat({
     });
   };
 
+  const markSent = () => {
+    justSent.current = true;
+    if (isHome && composer.current) travelFrom.current = { top: composer.current.getBoundingClientRect().top, at: performance.now() };
+  };
+
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
@@ -628,15 +644,15 @@ export function Chat({
       return;
     }
     setEmptyGroupNotice(null);
-    justSent.current = true;
-    if (isHome && composer.current) travelFrom.current = { top: composer.current.getBoundingClientRect().top, at: performance.now() };
     if (groupRepo && (matchesLunaRule(trimmed) || isDemoImportMatch(trimmed) || localFallbackAllowed)) {
       if (!groupReady()) return;
+      markSent();
       runLocalPrompt(trimmed);
       setDraftValue("");
       return;
     }
     if (!backendReady) return;
+    markSent();
     if (useAgentChat) {
       void controller.agentChat.submit(activeTarget);
     } else {
@@ -1576,6 +1592,7 @@ export function Chat({
       {tabsShown.tabs.length > 0 && (
         <SidePanel
           state={tabsShown}
+          visible={visible}
           onSelect={(id) => setSideTabs((cur) => ({ ...cur, activeId: id }))}
           onClose={closeSideTab}
           onCloseAll={() => {

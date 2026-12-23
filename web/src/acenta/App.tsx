@@ -746,7 +746,8 @@ function Workspace({
   return (
     <div className={`workspace ${isBarroShell ? `barro-shell` : expanded ? "expanded" : ""} ${conversational ? "conversational-workspace" : ""}`}
       onKeyDown={event => {
-        if (event.key !== "Escape" || event.defaultPrevented || !panelView || document.querySelector("dialog[open]")) return;
+        // Con el menú Barro el panel es una pestaña: Chat decide cuál cierra Esc.
+        if (isBarroShell || event.key !== "Escape" || event.defaultPrevented || !panelView || document.querySelector("dialog[open]")) return;
         event.preventDefault(); event.stopPropagation(); closePanel();
       }}>
       {isBarroShell ? (
@@ -1024,6 +1025,7 @@ function Workspace({
               controller={controller}
               panelView={panelView}
               onPanelClose={closePanel}
+              visible={conversational && !hideChatForOnboardingOrError}
               groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onboardingVisible={onboardingWithComposer}

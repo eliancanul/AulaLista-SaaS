@@ -1,21 +1,47 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { UiIcon } from "../ui";
 import type { SideTab, SideTabs } from "./tabs";
 import "./side-panel.css";
 
+const NARROW = "(max-width: 960px)";
 const MIN_WIDTH = 360;
 const MIN_CHAT = 420;
-const clampWidth = (px: number) => Math.max(MIN_WIDTH, Math.min(px, window.innerWidth - MIN_CHAT));
+const maxWidth = () => Math.max(MIN_WIDTH, window.innerWidth - MIN_CHAT);
+const clampWidth = (px: number) => Math.max(MIN_WIDTH, Math.min(px, maxWidth()));
+
+const watchNarrow = (notify: () => void) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+};
+
+/** Mientras el panel cubre la pantalla, lo que queda detrás no recibe foco ni lectura. */
+function useCover(root: { current: HTMLElement | null }, covering: boolean) {
+  useEffect(() => {
+    if (!covering) return;
+    const covered: Element[] = [];
+    for (let el = root.current; el && el !== document.body; el = el.parentElement) {
+      for (const sibling of el.parentElement?.children ?? []) {
+        if (sibling === el || sibling.hasAttribute("inert")) continue;
+        sibling.setAttribute("inert", "");
+        covered.push(sibling);
+      }
+    }
+    return () => covered.forEach((el) => el.removeAttribute("inert"));
+  }, [root, covering]);
+}
 
 /** Panel derecho de Inicio: cada cosa que se abre queda en su pestaña. */
 export function SidePanel({
   state,
+  visible,
   onSelect,
   onClose,
   onCloseAll,
   render,
 }: {
   state: SideTabs;
+  visible: boolean;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onCloseAll: () => void;
@@ -23,11 +49,16 @@ export function SidePanel({
 }) {
   const [width, setWidth] = useState<number | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const narrow = useSyncExternalStore(watchNarrow, () => window.matchMedia(NARROW).matches);
+  useCover(root, narrow && visible);
   const active = state.tabs.find((t) => t.id === state.activeId);
 
   useEffect(() => {
-    strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [state.activeId]);
+    const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    tab?.closest(".side-tab")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (narrow && !root.current?.contains(document.activeElement)) tab?.focus({ preventScroll: true });
+  }, [state.activeId, narrow]);
 
   const onTabKey = (event: KeyboardEvent, tab: SideTab) => {
     const at = state.tabs.indexOf(tab);
@@ -48,12 +79,15 @@ export function SidePanel({
   };
 
   return (
-    <aside className="side-panel" aria-label="Panel lateral" style={width ? { width } : undefined}>
+    <aside ref={root} className="side-panel" aria-label="Panel lateral" style={width ? { width } : undefined}>
       <div
         className="side-panel-grip"
         role="separator"
         aria-orientation="vertical"
         aria-label="Ancho del panel"
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={maxWidth()}
+        aria-valuenow={Math.round(width ?? Math.min(780, window.innerWidth * 0.46))}
         tabIndex={0}
         onPointerDown={(e) => {
           e.preventDefault();

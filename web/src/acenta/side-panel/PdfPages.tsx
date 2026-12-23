@@ -1,37 +1,76 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+type Pdfjs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+type Reader = { pdfjs: Pdfjs; worker: InstanceType<Pdfjs["PDFWorker"]>; broken: Promise<never> };
+
+/** El motivo dice si tiene caso reintentar. */
+class PdfError extends Error {
+  constructor(readonly reason: "gone" | "session" | "other") {
+    super(reason);
+  }
+}
+
+// Un solo worker para todas las pestañas. Se entrega ya creado: así cerrar un documento no lo destruye.
+let reader: Promise<Reader> | null = null;
+function openReader(): Promise<Reader> {
+  reader ??= import("pdfjs-dist/legacy/build/pdf.mjs").then((pdfjs) => {
+    const port = new Worker(new URL("./pdf-worker.ts", import.meta.url), { type: "module" });
+    const broken = new Promise<never>((_, reject) => {
+      port.addEventListener("error", () => {
+        reader = null;
+        reject(new PdfError("other"));
+      });
+    });
+    broken.catch(() => undefined);
+    return { pdfjs, worker: pdfjs.PDFWorker.create({ port }), broken };
+  });
+  reader.catch(() => {
+    reader = null;
+  });
+  return reader;
+}
+
 // Se dibuja aquí y no con el visor del navegador: en teléfonos y tabletas ese visor no abre dentro de la página.
 async function loadPdf(url: string, signal: AbortSignal): Promise<PDFDocumentProxy> {
-  const [pdfjs, response] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.mjs"),
-    fetch(url, { credentials: "same-origin", signal }),
+  const [{ pdfjs, worker, broken }, data] = await Promise.all([
+    openReader(),
+    fetch(url, { credentials: "same-origin", signal }).then((response) => {
+      if (response.status === 401) throw new PdfError("session");
+      if (response.status === 404 || response.status === 410) throw new PdfError("gone");
+      if (!response.ok) throw new PdfError("other");
+      return response.arrayBuffer();
+    }),
   ]);
-  if (!response.ok) throw new Error(String(response.status));
-  pdfjs.GlobalWorkerOptions.workerPort ??= new Worker(new URL("./pdf-worker.ts", import.meta.url), { type: "module" });
-  return pdfjs.getDocument({ data: await response.arrayBuffer() }).promise;
+  return Promise.race([pdfjs.getDocument({ data, worker }).promise, broken]);
 }
+
+const FAILURES = {
+  gone: "Este documento ya no está en Documentos.",
+  session: "Tu sesión venció. Inicia sesión de nuevo para abrirlo.",
+  other: "No pudimos abrir este documento.",
+};
 
 export function PdfPages({ url, title }: { url: string; title: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<PdfError["reason"] | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const abort = new AbortController();
     let opened: PDFDocumentProxy | null = null;
     setDoc(null);
-    setFailed(false);
+    setFailed(null);
     loadPdf(url, abort.signal).then(
       (next) => {
         opened = next;
         if (abort.signal.aborted) void next.loadingTask.destroy();
         else setDoc(next);
       },
-      () => {
-        if (!abort.signal.aborted) setFailed(true);
+      (error: unknown) => {
+        if (!abort.signal.aborted) setFailed(error instanceof PdfError ? error.reason : "other");
       },
     );
     return () => {
@@ -43,23 +82,33 @@ export function PdfPages({ url, title }: { url: string; title: string }) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    let timer = 0;
     // En una pestaña oculta el ancho es 0: se conserva el último para no redibujar al volver.
+    // Al arrastrar el borde la página se estira y se redibuja nítida al parar.
     const observer = new ResizeObserver(([entry]) => {
       const next = Math.floor(entry!.contentRect.width);
-      if (next > 0) setWidth(next);
+      if (next <= 0) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setWidth(next), 120);
     });
+    setWidth(el.clientWidth);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, []);
 
   return (
     <div className="pdf-pages" ref={box} role="document" aria-label={title}>
       {failed ? (
         <div className="side-panel-message" role="alert">
-          <p>No pudimos abrir este documento.</p>
-          <button type="button" className="luna-export-btn" onClick={() => setAttempt((n) => n + 1)}>
-            Reintentar
-          </button>
+          <p>{FAILURES[failed]}</p>
+          {failed === "other" && (
+            <button type="button" className="luna-export-btn" onClick={() => setAttempt((n) => n + 1)}>
+              Reintentar
+            </button>
+          )}
         </div>
       ) : !doc || !width ? (
         <p className="side-panel-message" role="status">
@@ -115,7 +164,7 @@ function PdfPage({ doc, number, width }: { doc: PDFDocumentProxy; number: number
   }, [doc, number, width, near]);
 
   return (
-    <div className="pdf-page" ref={holder} style={{ height: Math.round(width * ratio) }}>
+    <div className="pdf-page" ref={holder} style={{ aspectRatio: `1 / ${ratio}` }}>
       <canvas ref={canvas} aria-hidden="true" />
       <p className="sr-only">
         Página {number}. {text}
