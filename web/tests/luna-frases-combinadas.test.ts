@@ -475,10 +475,22 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     ["El anexo 14 no lo hicieron Bruno y el 8 de la lista", "El anexo 14 no lo hicieron Bruno y #8"],
     ["Faltó el 8 de la lista", "Faltó #8"],
     ["Faltaron Bruno y el 8 de cuarto A", "Faltaron Bruno y #8"],
+    ["Faltaron Bruno y # 8", "Faltaron Bruno y #8"],
+    ["Bruno y el # 8 llegaron tarde", "Bruno y #8 llegaron tarde"],
+    ["El anexo 14 no lo hicieron Bruno y # 8", "El anexo 14 no lo hicieron Bruno y #8"],
+    ["Faltó # 8", "Faltó #8"],
+    ["Bruno faltó, va al 4 de primaria", "Faltó Bruno"],
+    ["Bruno llegó tarde, a la 1 de la tarde", "Bruno llegó tarde"],
+    ["Bruno faltó, regresa el 8 de enero", "Faltó Bruno"],
+    ["Bruno faltó, regresa el 8 de este mes", "Faltó Bruno"],
   ])("«%s» no pierde a nadie", (text, same) => {
     const ids = absent(same).ids;
     expect(ids.length).toBeGreaterThan(0);
     expect([...absent(text).ids].sort()).toEqual([...ids].sort());
+  });
+  it.each(["Faltó Bruno, lo pasaron al 4 B", "Bruno llegó tarde al 2 bloque", "Bruno faltó al 2 bloque", "Bruno no hizo el anexo 14, pasa al 15"])("«%s» no anota al del número", (text) => {
+    const { turn } = absent(text);
+    expect(turn.payload.kind).toBe("limits");
   });
   it("un número que no se ubica se pregunta; «el 3 de julio» es la fecha", () => {
     expect(["limits", "attendance"]).toContain(absent("Faltaron Bruno y núm.8").turn.payload.kind);

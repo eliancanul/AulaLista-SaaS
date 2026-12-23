@@ -377,6 +377,8 @@ const otherDay = (text: string): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "Eso es de otro día, así que no guardé nada en el de hoy.", "Anótalo en la Bitácora en su fecha, o dime sólo lo de hoy.", SHOW_LIST, "bitacora"),
 });
 
+/** «El 3 de julio», «la 1 de la tarde», «el 4 de primaria»: el número no es de la lista. */
+const NOT_A_LIST = "este|la (?:tarde|manana|noche)|primaria|secundaria|preescolar|kinder|prepa";
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -390,8 +392,11 @@ export function runLocalCommand(
   // Los números de lista («#5») no llevan marca, pero se cuidan igual que los nombres.
   const refs = [
     ...Object.keys(masked.marks),
-    ...[...said.matchAll(new RegExp(`(?<!anexo\\s*)#(\\d{1,2})\\b|\\b(?:el|la|al|numero)\\s+(\\d{1,2})\\b(?!\\s+de\\s+(?:${MONTH})\\b|:\\d)`, "g"))].map((m) => `#${m[1] ?? m[2]}`),
+    ...[...said.matchAll(new RegExp(`(?<!anexo\\s*)#\\s*(\\d{1,2})\\b|\\b(?:el|la|al|numero)\\s+(\\d{1,2})\\b(?!\\s+de\\s+(?:${MONTH}|${NOT_A_LIST})\\b|:\\d)`, "g"))].map((m) => `#${m[1] ?? m[2]}`),
   ];
+  // «Va al 4 B», «llegó tarde al 2 bloque»: «al 8» sólo es de la lista si se dice algo de él, como «al 8 se le olvidó».
+  const elsewhere = (claim: Claim) =>
+    [...said.matchAll(/(\b(?:falto|tarde|llego|vino|asistio|entro)\s+)?\bal\s+(\d{1,2})\b/g)].some((m) => refs.includes(`#${m[2]}`) && (m[1] || !saysOf(said, claim, [`#${m[2]}`])));
   const claims = (["falta", "retardo"] as const).some((claim) => refs.length > 0 && saysOf(said, claim, refs));
   if (ALL_YES.test(said) && (!claims || ABOUT_WORK.test(said))) {
     const result = runDecision(fullMarks(text), text, masked, repo, printer, offline);
@@ -437,7 +442,7 @@ export function runLocalCommand(
   const given = refs.flatMap((ref) => (ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref]) ?? []);
   // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
   // Lo mismo con un número que no se ubica: «Bruno y el 8…» no puede quedar sólo en Bruno.
-  if (claim && (given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
+  if (claim && (elsewhere(claim) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
   return runLunaCommand(text, repo, printer, {
     offline,
     given,
