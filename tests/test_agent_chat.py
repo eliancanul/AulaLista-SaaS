@@ -468,3 +468,68 @@ def test_luna_prompts_forbid_claiming_actions_it_did_not_perform():
         assert NO_SIMULATED_ACTIONS_RULE in instructions
         assert "Nunca digas que ya lo hiciste" in instructions
         assert "registrar asistencia" in instructions
+
+
+def test_agent_turn_pdf_export_is_scoped_and_formatted(auth_factory, runtime_database):
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    factory, sender = auth_factory
+    with factory() as client:
+        client.app.state.agent_chat._explicit_provider = FakeAgentChatProvider()
+        signed = login(client, sender, "teacher-pdf@example.test")
+        scope = signed["scope_id"]
+        headers = {"X-CSRF-Token": signed["csrf_token"], "Origin": ORIGIN}
+        base = f"/scopes/{scope}"
+        school = client.post(
+            f"{base}/schools",
+            json={"name": "Escuela PDF"},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        ).json()
+        group = client.post(
+            f"{base}/groups",
+            json={"school_id": school["id"], "grade": "4.º A", "subjects": ["Mate"]},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        ).json()
+        G, MAT = group["id"], group["subjects"][0]["id"]
+        channel = f"subject:{G}:{MAT}"
+        sent = client.post(
+            f"{base}/agent-chat/channels/{channel}/turns",
+            json={
+                "text": "Planeación de fracciones",
+                "expected_version": 0,
+                "agent_kind": "subject",
+                "group_id": G,
+                "subject_id": MAT,
+            },
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        assert sent.status_code == 201
+        number = sent.json()["turn"]["number"]
+
+        pdf = client.get(f"{base}/agent-chat/channels/{channel}/turns/{number}/pdf")
+        assert pdf.status_code == 200
+        assert pdf.headers["content-type"] == "application/pdf"
+        assert pdf.headers["cache-control"] == "no-store"
+        assert pdf.content.startswith(b"%PDF")
+        text = PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
+        assert "Escuela PDF" in text
+
+        missing = client.get(f"{base}/agent-chat/channels/{channel}/turns/99/pdf")
+        assert missing.status_code == 404
+        for out_of_range in (0, 2_147_483_648):
+            bad = client.get(
+                f"{base}/agent-chat/channels/{channel}/turns/{out_of_range}/pdf"
+            )
+            assert bad.status_code == 422
+        unknown = client.get(
+            f"{base}/agent-chat/channels/subject:{uuid4()}:{MAT}/turns/{number}/pdf"
+        )
+        assert unknown.status_code == 404
+
+        # Otra docente no puede leer el turno, ni siquiera con la ruta exacta.
+        login(client, sender, "intruder-pdf@example.test")
+        foreign = client.get(f"{base}/agent-chat/channels/{channel}/turns/{number}/pdf")
+        assert foreign.status_code in (403, 404)
+        assert not foreign.content.startswith(b"%PDF")

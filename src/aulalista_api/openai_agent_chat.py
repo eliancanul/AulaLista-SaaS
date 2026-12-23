@@ -90,7 +90,17 @@ NO_SIMULATED_ACTIONS_RULE = (
     "ya lo hiciste (por ejemplo, «Listo, registré la falta»). Si el docente te pide "
     "una de esas acciones, dile con claridad que no quedó registrada y que puede "
     "escribirlo de forma directa en este chat, por ejemplo «Mateo faltó hoy», o "
-    "hacerlo en la herramienta correspondiente."
+    "hacerlo en la herramienta correspondiente. Si te pide guardar, descargar o "
+    "imprimir una planeación o material que escribiste, no digas que lo hiciste: "
+    "indícale que debajo de tu respuesta están los botones «Abrir PDF» y "
+    "«Guardar en Documentos»."
+)
+
+# La interfaz muestra Markdown y lo convierte a PDF; LaTeX no se ve bien.
+FORMAT_RULE = (
+    "Usa Markdown sencillo: títulos con #, listas, negritas y tablas cuando ayuden. "
+    "Escribe las fracciones y operaciones como texto (1/2, 3 × 4, 6 ÷ 2, ___ para "
+    "un espacio en blanco), nunca con LaTeX ni con \\( \\)."
 )
 
 
@@ -123,6 +133,7 @@ def build_agent_instructions(context: AgentPromptContext) -> str:
                 "del grupo o tomar decisiones de organización, apóyate en los resúmenes por asignatura."
             ),
             NO_SIMULATED_ACTIONS_RULE,
+            FORMAT_RULE,
         ]
         if context.subject_digests:
             lines.append("")
@@ -172,6 +183,7 @@ def build_agent_instructions(context: AgentPromptContext) -> str:
             "el borrador aquí y recordar que se puede generar en formato Carta listo para imprimir en Anexos."
         ),
         NO_SIMULATED_ACTIONS_RULE,
+        FORMAT_RULE,
     ]
     if context.orchestrator_brief:
         lines.append("")
