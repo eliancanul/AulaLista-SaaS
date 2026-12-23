@@ -677,19 +677,17 @@ def _parse_reply(
             message = _delivered_message(title)
     elif not message or len(message) > 1200:
         message = _delivered_message(document.title)
-    if document is not None and grade is not None:
-        message = cite_by_number(message, pdas)
-        document = replace(document, markdown=fill_pdas(document.markdown, pdas, grade))
+    if grade is not None:
+        message = cite_by_number(message, pdas, grade)
+        if document is not None:
+            filled = fill_pdas(document.markdown, pdas, grade)
+            document = replace(document, markdown=filled)
     if document is not None and len(document.markdown) > MAX_DOCUMENT_CHARS:
         # Recortarlo entregaría un material a medias sin decirlo.
         raise AgentChatProviderError("chat_incomplete", status=502)
     if not message:
         raise AgentChatProviderError("chat_invalid_response", status=502)
     return message[:16000], document
-
-
-def _user_texts(messages: list[dict[str, str]]) -> list[str]:
-    return [m["content"] for m in messages if m["role"] == "user"]
 
 
 class OpenAIAgentChatProvider:
@@ -740,8 +738,7 @@ class OpenAIAgentChatProvider:
                 ),
             }
         instructions = build_agent_instructions(context)
-        asked = _user_texts(messages)
-        if wants_planning(asked):
+        if wants_planning(messages):
             instructions += "\n\n" + planning_rules(
                 context.grade, context.student_count
             )
@@ -754,7 +751,7 @@ class OpenAIAgentChatProvider:
                     "type": "json_schema",
                     "name": "respuesta_luna",
                     "strict": True,
-                    "schema": _reply_schema(catalog_grade(context.grade, asked)),
+                    "schema": _reply_schema(catalog_grade(context.grade, messages)),
                 }
             },
             "max_output_tokens": MAX_OUTPUT_TOKENS,
@@ -798,7 +795,7 @@ class OpenAIAgentChatProvider:
         try:
             text, document = _parse_reply(
                 _extract_response_text(body),
-                catalog_grade(context.grade, _user_texts(messages)),
+                catalog_grade(context.grade, messages),
             )
         except AgentChatProviderError as error:
             error.reply = reply

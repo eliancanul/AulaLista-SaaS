@@ -14,6 +14,11 @@ it.each([
   ["5.º «C»", 5],
   ["Tercer grado", 3],
   ["SEXTO B de primaria", 6],
+  ["3-A", 3],
+  ["3° grupo B", 3],
+  ["3.º grado, grupo A", 3],
+  ["3 A matutino", 3],
+  ["3ero A", 3],
   ["2.º de secundaria", null],
   ["1.º Sec.", null],
   ["2.º de secu", null],
@@ -23,6 +28,7 @@ it.each([
   ["1° y 2°", null],
   ["Multigrado 1-6", null],
   ["1 a 6", null],
+  ["1.º A y B", null],
   ["13", null],
   ["7.º", null],
   ["", null],
@@ -37,5 +43,5 @@ it("la fase guardada sólo vale si no se conoce el grado", () => {
     ["Fase 3", "Fase 3", "Fase 4", "Fase 4", "Fase 5", "Fase 5"],
   );
   expect(phaseFor(null, "Fase 6")).toBe("Fase 6");
-  expect(phaseFor(null)).toBe("Fase 4");
+  expect(phaseFor(null)).toBe("");
 });

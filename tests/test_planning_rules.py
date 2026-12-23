@@ -17,6 +17,7 @@ from aulalista_api.openai_agent_chat import (
 )
 from aulalista_api.planning_rules import (
     MAX_PDAS,
+    cite_by_number,
     fill_pdas,
     pda_keys,
     primary_grade,
@@ -101,6 +102,14 @@ def test_planning_receives_every_required_element():
         ("prepara la clase del lunes", True),
         ("quiero una sesión de sumas", True),
         ("unidad didáctica de agua", True),
+        ("plan de trabajo de la semana", True),
+        ("ayúdame con la clase de mañana", True),
+        ("Prepárame la semana", True),
+        ("Diseña actividades para la semana", True),
+        ("plan para el lunes", True),
+        ("prepárame clases de fracciones", True),
+        ("una secuencia de imágenes", False),
+        ("¿qué dice el plan de estudios?", False),
         ("una secuencia numérica para completar", False),
         ("prepara 5 ejercicios para la clase", False),
         ("Hazme 5 ejercicios de sumas", False),
@@ -108,7 +117,7 @@ def test_planning_receives_every_required_element():
     ],
 )
 def test_only_planning_carries_the_rules(text, expected):
-    assert wants_planning([text]) is expected
+    assert wants_planning([{"role": "user", "content": text}]) is expected
     payload = _payload(text)
     assert ("CATÁLOGO DE PDA" in payload["instructions"]) is expected
     assert ("pda" in _document_fields(payload)) is expected
@@ -133,6 +142,11 @@ def test_corrections_keep_the_rules_for_a_while():
         ("5.º «C»", 5),
         ("Tercer grado", 3),
         ("SEXTO B de primaria", 6),
+        ("3-A", 3),
+        ("3° grupo B", 3),
+        ("3.º grado, grupo A", 3),
+        ("3 A matutino", 3),
+        ("3ero A", 3),
         ("2.º de secundaria", None),
         ("1.º Sec.", None),
         ("2.º de secu", None),
@@ -142,6 +156,7 @@ def test_corrections_keep_the_rules_for_a_while():
         ("1° y 2°", None),
         ("Multigrado 1-6", None),
         ("1 a 6", None),
+        ("1.º A y B", None),
         ("13", None),
         ("7.º", None),
         ("", None),
@@ -150,6 +165,14 @@ def test_corrections_keep_the_rules_for_a_while():
 def test_only_one_primary_grade_has_a_catalogue(label, grade):
     # Los mismos casos están en web/tests/curriculum-grade.test.ts.
     assert primary_grade(label) == grade
+
+
+def test_a_planning_under_correction_keeps_its_catalogue():
+    asked = ["Hazme un proyecto", "cambia la sesión 1", "quita la tarea", "más corta"]
+    messages = [{"role": "user", "content": text} for text in asked]
+    given = {"role": "assistant", "content": "Listo.\n## Contenidos y PDA\n| 1. … |"}
+    assert not wants_planning(messages[1:])
+    assert wants_planning([*messages[:3], given, messages[3]])
 
 
 def test_grade_without_programme_never_gets_another_one():
@@ -185,6 +208,8 @@ WATER, LETTER = BY_ID["f4-saberes-07-3-01"], BY_ID["f4-lenguajes-10-3-01"]
         "**Contenidos y PDA**",
         "## PDA",
         "# Contenidos y PDA",
+        "## Campos formativos, contenidos y PDA",
+        "4. **Contenidos y PDA**",
     ],
 )
 @pytest.mark.parametrize(
@@ -218,17 +243,70 @@ def test_table_finds_its_place_without_the_heading():
     assert fill_pdas("# Hoja\n\n1. 2 + 2", ["S7.1"], 3) == "# Hoja\n\n1. 2 + 2"
 
 
-def test_without_a_choice_the_section_says_so():
-    empty = fill_pdas("## Contenidos y PDA\n| a | b |\n## Producto\nx", [], 3)
-    assert "|" not in empty and "elige los contenidos" in empty
-    assert empty.endswith("## Producto\nx")
+RUBRIC = """## Contenidos, PDA y criterios de evaluación
+| Criterio | PDA | En proceso |
+|---|---|---|
+| Mide la jarra | Usa 4 vasos | Cuenta 3 |
+## Observaciones"""
+
+
+def test_without_a_choice_nothing_is_removed():
+    for text in (
+        RUBRIC,
+        "## Contenidos y PDA\n| Campo | PDA |\n|---|---|\n| a | b |\n\nx",
+    ):
+        assert fill_pdas(text, [], 3) == text
+
+
+def test_only_the_pda_tables_are_replaced():
+    assert fill_pdas(RUBRIC, ["S7.1"], 3) == RUBRIC
+    plan = """## Contenidos y PDA
+| Contenido | PDA |
+|---|---|
+| X | inventado |
+### Adecuación al grupo
+Se queda.
+### Día 1 · ¿Cuánto cabe?
+| 50 min | PDA 1 |
+|---|---|
+| Inicio | Miden |
+### Día 2 · Medimos
+## Matemáticas
+### Contenidos y PDA
+| Campo formativo | Contenido | PDA |
+|---|---|---|
+| Saberes | Fracciones | inventado |
+
+Fin."""
+    filled = fill_pdas(plan, ["S7.1"], 3)
+    assert "inventado" not in filled and filled.count(WATER["description"]) == 1
+    for kept in (
+        "Adecuación",
+        "Se queda.",
+        "Día 1",
+        "| Inicio | Miden |",
+        "Día 2",
+        "Fin.",
+    ):
+        assert kept in filled
+    assert "Están en la tabla oficial" in filled
+
+
+def test_other_uses_of_the_word_are_not_the_section():
+    title = "# Fracciones con PDA de tercero\n\nPara el grupo.\n\n## PDA"
+    assert "Para el grupo." in fill_pdas(title, ["S7.1"], 3)
+    criteria = "| Criterio | Instrumento |\n|---|---|\n| Mide | Rúbrica |"
+    filled = fill_pdas(f"## Contenidos y PDA\ninventado\n{criteria}", ["S7.1"], 3)
+    assert criteria in filled and "inventado" not in filled
 
 
 def test_the_rest_of_the_text_is_untouched():
-    plain = "Conjunto {1, 2}, {PDA} y una nota de PDA. Figura S1.2 " + "{" * 32_000
+    plain = "Conjunto {1, 2}, {PDA} y una nota de PDA. Figura S99.2 " + "{" * 32_000
     assert fill_pdas(plain, ["S7.1"], 3) == plain
     cited = fill_pdas("## PDA\n## Sesión 1\n(PDA L10.1) y S7.1", ["S7.1", "L10.1"], 3)
     assert cited.endswith("(PDA 2) y PDA 1")
+    # Una clave fuera de la tabla se nombra; la docente no conoce las claves.
+    assert WATER["title"].rstrip(".") in cite_by_number("Te sirve S7.1.", [], 3)
 
 
 def test_table_cells_escape_the_column_mark(monkeypatch):

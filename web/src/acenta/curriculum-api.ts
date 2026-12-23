@@ -51,22 +51,33 @@ export interface AnnexRevisionSummary {
 }
 
 const ORDINALS = ["primer", "segundo", "tercer", "cuarto", "quinto", "sexto"];
-const GRADE =
-  /^(?:([1-6])(?:\s?\.?\s?(?:°|(?:o|ro|er|do|to)\b)\.?|\.)?|(primer|segundo|tercer|cuarto|quinto|sexto)o?)(?:\s*grado)?(?:\s*["«]?[a-z]["»]?)?(?:\s*(?:de )?primaria)?(?:\s*["«]?[a-z]["»]?)?$/;
+const ORDINAL = /([1-6])\s*\.?\s*(?:°|(?:o|ero|ro|er|do|to)(?![a-z0-9]))/g;
+const FILLER = new Set(["grado", "grupo", "de", "primaria", "turno", "matutino", "vespertino"]);
 
 /**
  * Grado de primaria (1 a 6) escrito en «3.º A» o «tercer grado». Otro nivel o varios
  * grados dan null, nunca uno parecido. Misma regla que `primary_grade` en el servidor.
  */
 export function primaryGrade(label: string): number | null {
-  const found = label.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").trim().match(GRADE);
-  if (!found) return null;
-  return found[1] ? Number(found[1]) : ORDINALS.indexOf(found[2]!) + 1;
+  let words = label.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(ORDINAL, "$1 ");
+  ORDINALS.forEach((ordinal, index) => {
+    words = words.replace(new RegExp(`\\b${ordinal}o?\\b`, "g"), String(index + 1));
+  });
+  // «3A» y «3-A» son «3 A»; queda un grado y, si acaso, la letra del grupo.
+  const left = words
+    .replace(/\b([1-6])([a-z])\b/g, "$1 $2")
+    .split(/[\s.,«»"'-]+/)
+    .filter((word) => word && !FILLER.has(word));
+  const found = left.join(" ").match(/^([1-6])(?: [a-z])?$/);
+  return found ? Number(found[1]) : null;
 }
 
-/** Con el grado conocido manda su fase: con otra guardada no saldría ningún PDA. */
+/**
+ * Con el grado conocido manda su fase: con otra guardada no saldría ningún PDA. Sin él,
+ * la elige la docente: proponerle una daría PDA de primaria a otro nivel.
+ */
 export function phaseFor(grade: number | null, saved?: string): string {
-  return grade ? `Fase ${Math.ceil(grade / 2) + 2}` : saved || "Fase 4";
+  return grade ? `Fase ${Math.ceil(grade / 2) + 2}` : saved || "";
 }
 
 export async function getCurriculumCatalog(api: AcentaApi, grade: number | null): Promise<CurriculumCatalog> {

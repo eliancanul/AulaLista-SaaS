@@ -137,7 +137,7 @@ export function CurricularContextPanel({
   }
 
   const suggested = (catalog?.pdas ?? []).filter(
-    (p) => (!phase || p.phase === phase) && (!campo || p.campo_formativo === campo),
+    (p) => p.phase === phase && (!campo || p.campo_formativo === campo),
   );
   // Lo elegido siempre se ve, aunque sea propio, de otro campo o de un catálogo anterior: así puede quitarse.
   const visibleCatalogPdas = [
@@ -158,6 +158,7 @@ export function CurricularContextPanel({
         <label className="curricular-field">
           <span>Fase NEM</span>
           <select value={phase} onChange={(e) => setPhase(e.target.value)}>
+            {!phase && <option value="">Elige la fase</option>}
             {(catalog?.phases ?? [
               { id: "Fase 3", grades: [] },
               { id: "Fase 4", grades: [] },
@@ -165,7 +166,7 @@ export function CurricularContextPanel({
               { id: "Fase 6", grades: [] },
             ]).map((ph) => (
               <option key={ph.id} value={ph.id}>
-                {ph.id}
+                {[ph.id, ...ph.grades].join(" · ")}
               </option>
             ))}
           </select>

@@ -43,7 +43,7 @@ La SEP no obliga a un formato único; estos apartados son los que Luna entrega s
 9. Ajustes razonables.
 10. Evaluación formativa: criterios, momentos, instrumentos, auto, co y heteroevaluación, y qué hacer si no se logra.
 
-Sólo las órdenes de planear reciben estas reglas y el catálogo de su grado (unos 11,000 tokens). El modelo devuelve las claves en un campo aparte (`pda`, como mucho ocho, sólo valores del grado) y el código pone la tabla literal en el apartado «Contenidos y PDA», en lugar de lo que hubiera ahí. Las sesiones citan «PDA 1», «PDA 2» por ese orden. El número de estudiantes sale de la lista del grupo; no viaja ningún nombre. Secundaria, preescolar y los grupos con varios grados aún no tienen catálogo: la tabla queda para llenar y Luna lo avisa.
+Sólo las órdenes de planear reciben estas reglas y el catálogo de su grado (unos 11,000 tokens). El modelo devuelve las claves en un campo aparte (`pda`, como mucho ocho, sólo valores del grado) y el código pone la tabla literal en el apartado «Contenidos y PDA» y quita los PDA que haya redactado el modelo: el texto que siga a ese título y las tablas de campo, contenido y PDA. Lo demás del documento no se toca, y nada si no eligió claves. Las sesiones citan «PDA 1», «PDA 2» por ese orden. El número de estudiantes sale de la lista del grupo; no viaja ningún nombre. Secundaria, preescolar y los grupos con varios grados aún no tienen catálogo: la tabla queda para llenar y Luna lo avisa.
 
 ## A prueba de formatos
 
