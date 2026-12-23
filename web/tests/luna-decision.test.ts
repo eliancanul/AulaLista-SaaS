@@ -303,6 +303,26 @@ describe("ejecutar la decisión", () => {
     ["Todos llegaron tarde menos Regina", late],
     ["Todos olvidaron el anexo 1 menos Regina", annex()],
     ["Nadie trajo el anexo 1, sólo Regina", annex()],
+    ["Se enfermaron todos menos Regina", attendance()],
+    ["Hoy todos se quedaron en su casa menos Regina", attendance()],
+    ["Hoy no vino nadie más que Regina", attendance()],
+    ["Faltó el grupo entero menos Regina", attendance()],
+    ["Faltaron toditos menos Regina", attendance()],
+    ["Faltaron las niñas menos Regina", attendance()],
+    ["Todos menos Regina faltaron", attendance()],
+    ["Todos menos Regina no vinieron", attendance()],
+    ["Vino Regina, todos los demás faltaron", attendance()],
+    ["A todos se les pasó el anexo 1 menos a Regina", annex()],
+    ["Todos dejaron en casa el anexo 1 menos Regina", annex()],
+    ["El anexo 1 nadie lo trajo más que Regina", annex()],
+    ["Vinieron todos con la excepción de Regina", came],
+    ["Vinieron todos sin contar a Regina", came],
+    ["Todos vinieron, faltó Regina", came],
+    ["Vino todo el grupo exceptuando a Regina", came],
+    ["Vino todo el mundo fuera de Regina", came],
+    ["Toda la clase vino, únicamente Regina no", came],
+    ["Todos trajeron el anexo 1, a Regina se le olvidó", gave],
+    ["Todos vinieron menos el 5", attendance({ estado: "presente", alumnos: ["#5"] })],
   ])("«%s» con la decisión al revés no se guarda", (text, decision) => {
     const { repo, run } = setup();
     const before = structuredClone(repo.snapshot());
@@ -316,6 +336,16 @@ describe("ejecutar la decisión", () => {
     ["Sólo faltó Regina, nadie más", attendance(), "absent"],
     ["Todos sí vinieron, pero Regina no", attendance(), "absent"],
     ["Todos llegaron a tiempo menos Regina", late, "late"],
+    ["No faltó nadie, sólo Regina", attendance(), "absent"],
+    ["Nadie faltó excepto Regina", attendance(), "absent"],
+    ["Todos menos Regina, que no vino", attendance(), "absent"],
+    ["Todos menos Regina vinieron", attendance(), "absent"],
+    ["Vino todo el grupo menos Regina", attendance(), "absent"],
+    ["Faltó Regina, pero nadie me avisó", attendance(), "absent"],
+    ["Regina no vino, todos los demás sí", attendance(), "absent"],
+    ["Todos vinieron menos el 5", attendance({ alumnos: ["#5"] }), "absent"],
+    ["No faltó nadie, pero Regina llegó tarde", late, "late"],
+    ["Todos faltaron, sólo vino Regina", came, "present"],
     ["Regina sí vino, al menos para el examen de todos", came, "present"],
     ["Todos preguntan, por lo menos Regina ya llegó", came, "present"],
   ])("«%s» bien decidida sí se guarda", (text, decision, expected) => {
@@ -361,6 +391,68 @@ describe("ejecutar la decisión", () => {
         expect(turn.payload).toMatchObject({ instrumentId: "cotejo-0", defaultedYes: true });
       },
     );
+
+    it.each([
+      "Todo en sí menos Regina porque no trajo agua",
+      "Todo en sí menos Regina, que no terminó la lectura",
+      "Lista de cotejo: todo en sí menos Regina porque habla en voz baja",
+      "Todo en sí menos Regina, le faltó la lectura",
+    ])("el motivo no elige la lista: «%s»", (text) => {
+      const { repo, decide, local } = lists(...two);
+      const before = structuredClone(repo.snapshot());
+      expect(decide(text, cotejo("")).turn.assistantText).toContain("¿En cuál");
+      expect(local(text).turn.assistantText).toContain("¿En cuál");
+      expect(repo.snapshot()).toEqual(before);
+    });
+
+    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde"])(
+      "«…menos Regina, %s» habla del trabajo y no toca la asistencia",
+      (why) => {
+        const { repo, decide, local } = lists("Experimento del agua");
+        const { attendance: before } = structuredClone(repo.snapshot());
+        decide(`Todo en sí menos Regina, ${why}`, attendance());
+        local(`Todo en sí menos Regina, ${why}`);
+        expect(repo.snapshot().attendance).toEqual(before);
+      },
+    );
+
+    it.each(["Rúbrica: todo en sí", "Todo en sí en la rúbrica", "Escala valorativa: todo en sí"])(
+      "«%s» no llena la lista de cotejo",
+      (text) => {
+        const { repo, decide, local } = lists("Experimento del agua");
+        const before = structuredClone(repo.snapshot());
+        decide(text, { kind: "calificar", tipo: "rubrica", producto: "" });
+        local(text);
+        expect(repo.snapshot()).toEqual(before);
+      },
+    );
+
+    it("sin IA, la falta dicha junto a «todo en sí» también se guarda", () => {
+      const { repo, local } = lists(...two);
+      local("Hoy faltó Regina y todo en sí en la lista de cotejo");
+      const regina = repo.snapshot().students.find((s) => s.name.includes("Regina"))!.id;
+      expect(attendanceStatusOf(repo.snapshot().attendance, regina, TODAY)).toBe("absent");
+    });
+
+    it.each(["Hoy faltaron todos menos Regina", "Todos llegaron tarde menos Regina", "Nadie trajo el anexo 1, sólo Regina"])(
+      "sin IA, «%s» no se guarda al revés",
+      (text) => {
+        const { repo, local } = lists(...two);
+        const before = structuredClone(repo.snapshot());
+        expect(local(text).turn.assistantText).toContain("no guardé nada");
+        expect(repo.snapshot()).toEqual(before);
+      },
+    );
+
+    it("sin IA, las órdenes claras siguen igual", () => {
+      const { repo, local } = lists(...two);
+      const status = (name: string) =>
+        attendanceStatusOf(repo.snapshot().attendance, repo.snapshot().students.find((s) => s.name.includes(name))!.id, TODAY);
+      local("Vinieron todos, sólo faltó Regina");
+      expect(status("Regina")).toBe("absent");
+      local("Mateo llegó tarde");
+      expect(status("Mateo")).toBe("late");
+    });
 
     it("dos listas con el mismo tema se preguntan", () => {
       const { decide } = lists("Lectura de cuentos", "Lectura en voz alta");
