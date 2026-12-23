@@ -48,8 +48,13 @@ export interface AgentChatTurn {
   };
   /** Material guardado en Documentos con este turno; null si fue sólo conversación. */
   document?: AgentTurnDocument | null;
+  /** Todos los PDF del turno (material, hojas y respuestas); los turnos viejos sólo traen `document`. */
+  documents?: AgentTurnDocument[];
   created_at: string;
 }
+
+export const turnDocuments = (turn: Pick<AgentChatTurn, "document" | "documents">): AgentTurnDocument[] =>
+  turn.documents?.length ? turn.documents : turn.document ? [turn.document] : [];
 
 export interface SubjectDigestSummary {
   subject_id: string;
@@ -341,11 +346,17 @@ export class AgentChatController {
   /** Documentos eliminó el archivo: las tarjetas ya abiertas dejan de ofrecerlo. */
   markDocumentRevoked(documentId: string) {
     for (const [key, thread] of Object.entries(this.state.channels)) {
-      if (!thread.turns.some((turn) => turn.document?.id === documentId)) continue;
+      const holds = (turn: AgentChatTurn) => turnDocuments(turn).some((d) => d.id === documentId);
+      if (!thread.turns.some(holds)) continue;
+      const revoke = (d: AgentTurnDocument) => (d.id === documentId ? { ...d, revoked: true } : d);
       this.patchThread(key, {
         turns: thread.turns.map((turn) =>
-          turn.document?.id === documentId
-            ? { ...turn, document: { ...turn.document, revoked: true } }
+          holds(turn)
+            ? {
+                ...turn,
+                document: turn.document && revoke(turn.document),
+                documents: turn.documents?.map(revoke),
+              }
             : turn,
         ),
       });

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import { createPortal } from "react-dom";
 import type { AcentaController, PanelView } from "./controller";
 import type { ChatUsage } from "./chat-contracts";
-import type { ActiveAgentTarget, AgentChatTurn, DecisionStep } from "./agent-chat-controller";
+import { turnDocuments, type ActiveAgentTarget, type AgentChatTurn, type DecisionStep } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
@@ -31,7 +31,7 @@ import {
   type QuickToolAction,
 } from "./luna";
 import { LunaMarkdown, isExportableReply } from "./luna/markdown";
-import { TurnDocumentCard, TurnPdfLink, type OpenPdf } from "./luna/TurnDocument";
+import { TurnDocumentCards, TurnPdfLink, type OpenPdf } from "./luna/TurnDocument";
 import { PdfPages } from "./side-panel/PdfPages";
 import { SidePanel } from "./side-panel/SidePanel";
 import { NO_TABS, closeTab, openTab, replaceTab, visibleTabs, type SideTab } from "./side-panel/tabs";
@@ -1181,8 +1181,8 @@ export function Chat({
                     {turn.state === "succeeded" ? (
                       <>
                         <LunaMarkdown text={turn.assistant_text ?? ""} />
-                        {turn.document ? (
-                          <TurnDocumentCard api={controller.api} document={turn.document} onOpen={openPdf} />
+                        {turnDocuments(turn).length ? (
+                          <TurnDocumentCards api={controller.api} documents={turnDocuments(turn)} onOpen={openPdf} />
                         ) : turn.assistant_text && isExportableReply(turn.assistant_text) ? (
                           <TurnPdfLink api={controller.api} channelKey={activeTarget.channelKey} turnNumber={turn.number} onOpen={openPdf} />
                         ) : null}
