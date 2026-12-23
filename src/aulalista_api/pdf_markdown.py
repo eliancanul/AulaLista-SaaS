@@ -37,7 +37,7 @@ from reportlab.platypus import (
 )
 
 MAX_MARKDOWN_CHARS = 60_000
-FONT_DIR = Path(__file__).parent / "static" / "acenta" / "fonts"
+FONT_DIR = Path(__file__).parent / "pdf_fonts"
 BODY = "AcentaSans"
 BOLD = "AcentaSans-Semibold"
 TITLE = "AcentaSerif"
