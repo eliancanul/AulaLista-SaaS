@@ -1392,7 +1392,7 @@ export function Chat({
             >
               <UiIcon name="plus" size={17} />
             </button>
-            {onAddSchool && !archive && (
+            {onAddSchool && !archive && !onboardingVisible && (
               <SchoolSwitcher
                 schools={controller.schools.snapshot().schools}
                 active={activeSchool}
