@@ -6,6 +6,8 @@ import { turnDocuments, type ActiveAgentTarget, type AgentChatTurn, type Decisio
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
+import { ProjectsView } from "./ProjectsView";
+import { projectsFor } from "./projects";
 import { LunaAvatar, NextSteps, buildTodayCards, greetingFor } from "./ChatHome";
 import { SchoolSwitcher } from "./SchoolSwitcher";
 import { panelTitles } from "./WorkspacePanels";
@@ -270,6 +272,7 @@ export function Chat({
   groupMemory,
   topbarSlot = null,
   onAddSchool,
+  projectsOpen = false,
 }: {
   controller: AcentaController;
   onPlan: () => void;
@@ -286,6 +289,8 @@ export function Chat({
   topbarSlot?: HTMLElement | null;
   /** Con él, el compositor muestra el selector de escuela y grupo; el menú original trae el suyo. */
   onAddSchool?: () => void;
+  /** Inicio muestra los proyectos del grupo en lugar del chat (spec 0028). */
+  projectsOpen?: boolean;
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
@@ -307,6 +312,8 @@ export function Chat({
   const hasGroup = controller.schools.hasGroups();
   const useAgentChat = !archive && agentState.availability === "available" && hasGroup;
   const activeTarget = buildSchoolChatTarget(activeSchool);
+  const projects = hasGroup && !archive ? projectsFor(activeSchool.grade, activeSchool.shortName) : [];
+  const showProjects = projectsOpen && projects.length > 0;
   const agentThread = controller.agentChat.threadFor(activeTarget.channelKey);
 
   const input = useRef<HTMLTextAreaElement>(null);
@@ -389,7 +396,7 @@ export function Chat({
   const onPlan = openWorkspace(requestPlan);
   const activeTabId = activeTab?.id;
   useEffect(() => {
-    if (!activeTabId || !visible) return;
+    if (!activeTabId || !visible || showProjects) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], [role=menu], [role=listbox]")) return;
       closeSideTab(activeTabId);
@@ -397,7 +404,7 @@ export function Chat({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTabId, visible, panelView]);
+  }, [activeTabId, visible, panelView, showProjects]);
   const [lunaAnnouncement, setLunaAnnouncement] = useState("");
   const [acIndex, setAcIndex] = useState(0);
   const docDebouncerRef = useRef<DocumentFieldDebouncer | null>(null);
@@ -411,13 +418,22 @@ export function Chat({
     };
   }, [groupRepo]);
 
-  const setDraftValue = (value: string) => {
-    if (useAgentChat) {
-      controller.agentChat.setDraft(activeTarget.channelKey, value);
-    } else {
-      controller.chat.setDraft(value);
-    }
-  };
+  const setDraftValue = (value: string) =>
+    useAgentChat ? controller.agentChat.setDraft(activeTarget.channelKey, value) : controller.chat.setDraft(value);
+
+  // El mensaje elegido se escribe ya de vuelta en Inicio: oculto, el cuadro no se puede medir ni enfocar.
+  const picked = useRef<string | null>(null);
+  useEffect(() => {
+    const message = picked.current;
+    if (projectsOpen || message === null) return;
+    // Si el cuadro no admite texto ahora, se suelta: no debe pisar lo que se escriba después.
+    if (activeDraft !== message && setDraftValue(message)) return;
+    picked.current = null;
+    if (activeDraft !== message) return;
+    focusComposer();
+    input.current?.setSelectionRange(message.length, message.length);
+    if (input.current) input.current.scrollTop = input.current.scrollHeight;
+  }, [projectsOpen, activeDraft]);
 
   const autocomplete = useMemo(() => {
     if (!groupState || archive) return null;
@@ -1101,7 +1117,7 @@ export function Chat({
     aria-labelledby="chat-title"
   >
     <div className="chat-history-area">
-      {topbarSlot && !archive
+      {topbarSlot && !archive && !showProjects
         ? createPortal(<div className={`chat-bar${isHome ? " is-home" : ""}`}>{topbar}</div>, topbarSlot)
         : <header className="chat-topbar">{topbar}</header>}
 
@@ -1650,6 +1666,12 @@ export function Chat({
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>
       </div>}
       {!groupRepo && !useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
+      {isHome && projects.length > 0 && !onboardingVisible && (
+        <button type="button" className="chat-ghost-btn projects-entry" data-navigation-focus="projects-entry"
+          onClick={() => controller.navigate("projects")}>
+          Proyectos
+        </button>
+      )}
       {isHome && groupRepo && groupState && groupSaveState?.loaded !== false && (
         <>
           <NextSteps cards={buildTodayCards(groupState)} onNavigate={goToday} />
@@ -1659,8 +1681,22 @@ export function Chat({
     </div>}
   </section>;
 
-  return (
-    <div className={`chat-split${tabsShown.tabs.length ? "" : " is-closed"}`}>
+  return (<>
+    {showProjects && (
+      <ProjectsView
+        key={activeSchool.id}
+        group={activeSchool.grade}
+        projects={projects}
+        draft={activeDraft}
+        onPick={(message) => {
+          if (picked.current !== null) return;
+          picked.current = message;
+          // No con «atrás»: tras suspenderse la pestaña, ese historial es de otra sesión y no regresa.
+          controller.navigate("home");
+        }}
+      />
+    )}
+    <div className={`chat-split${tabsShown.tabs.length ? "" : " is-closed"}`} hidden={showProjects}>
       {chatSection}
       {tabsShown.tabs.length > 0 && (
         <SidePanel
@@ -1692,7 +1728,7 @@ export function Chat({
         />
       )}
     </div>
-  );
+  </>);
 }
 
 export function Conversations({controller}: {controller: AcentaController}) {
