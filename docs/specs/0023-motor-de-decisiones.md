@@ -52,6 +52,8 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **«Todos».** Marcar al grupo entero exige reconocer la frase completa («vinieron todos», «no faltó
   nadie»). Con una excepción, un subgrupo o una palabra desconocida, el mensaje sigue como conversación.
   En «todo en sí, menos…» no se califica a nadie si la excepción no es clara.
+  Si el mensaje habla del grupo y de alguien («todos vinieron menos Regina»), lo que se guarda de esa persona tiene que estar
+  dicho de ella, o por contraste con un grupo del que se dijo claramente lo contrario. Lo que no se reconoce se pregunta, con y sin IA.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
 ## Aceptación
