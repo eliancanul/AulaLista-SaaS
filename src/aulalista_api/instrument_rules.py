@@ -88,9 +88,11 @@ def _schema_text() -> str:
         raw = model.model_json_schema()
         defs.update({k: _strict(v) for k, v in raw.pop("$defs").items()})
         options.append(_strict(raw))
-    return json.dumps(
+    text = json.dumps(
         {"instrumento": {"anyOf": [*options, {"type": "null"}]}, "$defs": defs}
     )
+    # Las hojas, ya probadas con el modelo, no usan «minLength»; lo exige la validación.
+    return text.replace('"minLength": 1, ', "")
 
 
 def instrument_schema() -> tuple[dict[str, Any], dict[str, Any]]:

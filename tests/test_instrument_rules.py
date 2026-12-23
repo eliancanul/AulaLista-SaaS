@@ -174,6 +174,7 @@ def test_schema_is_strict_and_the_instrument_goes_between_sheets_and_content():
         if node.get("type") == "object":
             assert node["additionalProperties"] is False
             assert node["required"] == list(node["properties"])
+    assert "minLength" not in json.dumps(schema)
     assert "INSTRUMENTO PARA EVALUAR" in payload["instructions"]
     assert "prefiere la lista" not in payload["instructions"]
     assert "prefiere la lista" in _payload("1.º A", "Hazme una rúbrica")["instructions"]
