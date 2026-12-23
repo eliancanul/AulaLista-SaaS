@@ -49,5 +49,16 @@ Trazos propios en `worksheet_icons.py`, con nombre, género y plural. Primer cat
 ## Cortes
 
 1. Datos, validación, dibujante y hoja de respuestas (este corte; sin IA ni pantallas).
-2. Luna los llena desde el chat y dentro de una planeación; se dibuja la hoja antes de guardarla (que quepa sólo se sabe ahí), se valida la consigna según el grado y la docente puede ver las respuestas. Se mide con temas de 1.º y 3.º.
+2. Más dibujos y división silábica en el catálogo; Luna llena las hojas (abajo). Se mide con temas de 1.º y 3.º.
 3. Más tipos: recortar y clasificar, reloj, dinero, partes de un dibujo.
+
+## Luna llena las hojas
+
+- **Cuándo.** Al pedir ejercicios, una hoja de trabajo o un anexo, y al planear, sólo con grado de primaria reconocido. En lo demás, lo que se manda a la IA no cambia.
+- **Qué devuelve.** `documento` gana `hojas`: de cero a tres, cada una con `titulo` y sus ejercicios. `contenido` puede ir vacío si sólo se pidió la hoja. Los dibujos salen de una lista cerrada. Si ningún tipo sirve para el tema, no hay hoja y el ejercicio va en `contenido`, como hoy.
+- **Qué recibe la docente.** Hasta tres PDF en Documentos: el material, «Hojas: …» (una página por hoja, sin respuestas) y «Respuestas: …». El de respuestas nunca se mezcla con el que se reparte. No cuentan para el límite de documentos y el mensaje sigue costando un crédito.
+- **Se guarda todo o nada.** Cada hoja se valida y se dibuja antes de guardar, en la misma transacción que el turno.
+- **Si una hoja no cuadra o no cabe,** se le devuelve el motivo a la IA una sola vez. Si vuelve a fallar, se entrega lo demás y el mensaje dice que la hoja no salió; nunca se afirma que está lista. Los dos intentos suman en el costo del ámbito.
+- **Correcciones.** «Hazla más fácil» recibe los datos de la hoja anterior y entrega una versión nueva completa.
+- **Por grado.** En 1.º y 2.º las consignas que escribe la IA tienen diez palabras o menos; las fracciones empiezan en 3.º. Se valida, no sólo se pide.
+- **Problemas escritos.** Es la única respuesta que da la IA; el mensaje invita a revisarla.
