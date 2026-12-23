@@ -125,6 +125,11 @@ _FRAC_RE = re.compile(rf"\\[dt]?frac\s*{_PART}\s*{_PART}")
 # Numerador o denominador que necesita paréntesis al escribirse con «/».
 _OPERATOR_RE = re.compile(r"[-+*/=<>×÷·±−≤≥≠≈→]")
 _WRAPPED_RE = re.compile(r"\([^()]*\)")
+# «1/2x» se leería como un medio de x: el producto de abajo va entre paréntesis.
+_PRODUCT_RE = re.compile(r"[0-9]\s*[A-Za-z(]|\)\s*\(")
+_SCRIPT_RE = re.compile(r"([\^_])\{([^{}]*)\}")
+_SQRT_RE = re.compile(rf"\\sqrt\s*{_PART}")
+_ROOT_RE = re.compile(r"[0-9]+|[A-Za-z]")
 _TEXT_RE = re.compile(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}")
 # El `(?!\d)` deja «$$50 y $$60» como dinero.
 _MATH_DELIMS_RE = re.compile(
@@ -138,25 +143,36 @@ _SYMBOL_RE = re.compile(
 )
 
 
+def _grouped(part: str, needed: bool) -> str:
+    part = part.strip()
+    return f"({part})" if needed and not _WRAPPED_RE.fullmatch(part) else part
+
+
 def _fraction(m: re.Match) -> str:
-    num, den = (
-        f"({part})"
-        if _OPERATOR_RE.search(part) and not _WRAPPED_RE.fullmatch(part)
-        else part
-        for part in (m.group(1).strip(), m.group(2).strip())
-    )
+    num, den = m.group(1), m.group(2)
+    num = _grouped(num, bool(_OPERATOR_RE.search(num)))
+    den = _grouped(den, bool(_OPERATOR_RE.search(den) or _PRODUCT_RE.search(den)))
     # «2\\frac{1}{2}» es un número mixto: «2 1/2», nunca «21/2».
     mixed = m.start() > 0 and m.string[m.start() - 1] in "0123456789}"
     return f"{' ' if mixed else ''}{num}/{den}"
 
 
+def _root(m: re.Match) -> str:
+    return "√" + _grouped(m.group(1), not _ROOT_RE.fullmatch(m.group(1).strip()))
+
+
+def _script(m: re.Match) -> str:
+    return m.group(1) + _grouped(m.group(2), bool(_OPERATOR_RE.search(m.group(2))))
+
+
 def _plain_math(expr: str) -> str:
-    expr = _TEXT_RE.sub(r"\1", expr)
-    # Los símbolos van antes: los operadores deciden los paréntesis.
+    # Los símbolos van antes: los operadores deciden los paréntesis, y «\\times»
+    # debe leerse antes de que un \\text vecino le pegue sus letras.
     expr = _SYMBOL_RE.sub(lambda m: _LATEX_SYMBOLS[m.group(0)], expr)
-    for _ in range(4):  # fracciones anidadas sencillas
-        expr = _FRAC_RE.sub(_fraction, expr)
-    return expr
+    expr = _TEXT_RE.sub(r"\1", expr)
+    for _ in range(4):  # fracciones y raíces anidadas sencillas
+        expr = _SQRT_RE.sub(_root, _FRAC_RE.sub(_fraction, expr))
+    return _SCRIPT_RE.sub(_script, expr)
 
 
 def normalize_math(text: str) -> str:
@@ -691,6 +707,7 @@ def _render(markdown: str, context_line: str, created_at: datetime | None) -> by
     first = next((n for n, b in enumerate(blocks) if b.kind == "heading"), None)
     intro = (
         first == 1
+        and blocks[1].level == 1
         and blocks[0].kind == "paragraph"
         and len(blocks[0].lines) == 1
         and blocks[0].lines[0].rstrip().endswith(":")

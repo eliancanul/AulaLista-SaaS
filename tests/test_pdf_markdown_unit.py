@@ -335,6 +335,11 @@ def test_a_later_title_stays_in_its_place():
     text = _text(render_markdown_pdf("1. ¿2+2?\n\n# Respuestas\n\n1. 4"))
     assert "Material de Luna" in text
     assert text.index("¿2+2?") < text.rindex("Respuestas") < text.index("1. 4")
+    # Una instrucción con «:» no convierte al primer apartado en título del PDF.
+    text = _text(
+        render_markdown_pdf("Lee y responde:\n\n## Parte A\n\nuno\n\n## Parte B\n\ndos")
+    )
+    assert text.index("Lee y responde") < text.rindex("Parte A") < text.index("uno")
     for intro in ("Claro.", "Aquí va:\ny más:"):
         text = _text(render_markdown_pdf(f"{intro}\n\n# Plan\n\ncuerpo"))
         assert "Material de Luna" in text

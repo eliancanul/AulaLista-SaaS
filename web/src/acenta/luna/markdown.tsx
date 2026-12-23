@@ -50,27 +50,39 @@ const SYMBOL_RE = new RegExp(
 const PART = String.raw`\{((?:[^{}\\]|\\(?![dt]?frac)|\{[^{}]*\})*)\}`;
 const FRAC_RE = new RegExp(String.raw`\\[dt]?frac\s*${PART}\s*${PART}`, "g");
 const WRAPPED_RE = /^\([^()]*\)$/;
+// «1/2x» se leería como un medio de x: el producto de abajo va entre paréntesis.
+const PRODUCT_RE = /[0-9]\s*[A-Za-z(]|\)\s*\(/;
+const SCRIPT_RE = /([\^_])\{([^{}]*)\}/g;
+const SQRT_RE = new RegExp(String.raw`\\sqrt\s*${PART}`, "g");
+const ROOT_RE = /^(?:[0-9]+|[A-Za-z])$/;
 // Numerador o denominador que necesita paréntesis al escribirse con «/».
 const OPERATOR_RE = /[-+*/=<>×÷·±−≤≥≠≈→]/;
 const TEXT_RE = /\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}/g;
 // El `(?!\d)` deja «$$50 y $$60» como dinero.
 const MATH_DELIMS_RE = /\\\(([\s\S]{1,1000}?)\\\)|\\\[([\s\S]{1,1000}?)\\\]|\$\$([\s\S]{1,1000}?)\$\$(?!\d)/g;
 
+function grouped(raw: string, needed: boolean): string {
+  const part = raw.trim();
+  return needed && !WRAPPED_RE.test(part) ? `(${part})` : part;
+}
+
 function fraction(_m: string, num: string, den: string, offset: number, source: string): string {
-  const [a, b] = [num, den].map((raw) => {
-    const part = raw.trim();
-    return OPERATOR_RE.test(part) && !WRAPPED_RE.test(part) ? `(${part})` : part;
-  });
+  const a = grouped(num, OPERATOR_RE.test(num));
+  const b = grouped(den, OPERATOR_RE.test(den) || PRODUCT_RE.test(den));
   // «2\frac{1}{2}» es un número mixto: «2 1/2», nunca «21/2».
   const mixed = offset > 0 && /[0-9}]/.test(source[offset - 1]);
   return `${mixed ? " " : ""}${a}/${b}`;
 }
 
 function plainMath(expr: string): string {
-  // Los símbolos van antes que las fracciones: los operadores deciden los paréntesis.
-  let out = expr.replace(TEXT_RE, "$1").replace(SYMBOL_RE, (m) => LATEX_SYMBOLS[m] ?? m);
-  for (let i = 0; i < 4; i++) out = out.replace(FRAC_RE, fraction); // anidadas sencillas
-  return out;
+  // Los símbolos van antes: los operadores deciden los paréntesis, y «\times» debe leerse
+  // antes de que un \text vecino le pegue sus letras.
+  let out = expr.replace(SYMBOL_RE, (m) => LATEX_SYMBOLS[m] ?? m).replace(TEXT_RE, "$1");
+  for (let i = 0; i < 4; i++) {
+    // Fracciones y raíces anidadas sencillas.
+    out = out.replace(FRAC_RE, fraction).replace(SQRT_RE, (_m, part: string) => `√${grouped(part, !ROOT_RE.test(part.trim()))}`);
+  }
+  return out.replace(SCRIPT_RE, (_m, sign: string, part: string) => sign + grouped(part, OPERATOR_RE.test(part)));
 }
 
 /** Convierte LaTeX sencillo (\frac, \square, \times…) en texto legible. */
