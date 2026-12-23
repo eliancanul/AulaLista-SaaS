@@ -158,6 +158,49 @@ function splitRun(
   return parts;
 }
 
+const ALL_YES = /\btodo\s+en\s+si\b/;
+const SAYS_ABSENCE = /\b(falt\w*|ausent\w*|tarde|retardo|no (vin|asist|lleg)\w*)\b/;
+
+const EVERYONE = /\b(tod[oa]s|todo (el|mi) (grupo|salon)|todo (el )?mundo|toda la clase|complet[oa]s?|nadie|ningun[oa])\b/;
+const PERSON = "(?:\\[a\\d+\\]|#?\\d{1,2})";
+const BUT = new RegExp(
+  "\\b(?:menos|excepto|salvo|exceptuando|(?:a|con) excepcion del?|quitando|fuera de|pero|aunque|sol[oa]|solamente|nomas|unicamente)\\b" +
+    `|(?=${PERSON}[\\s,]*\\b(?:no|tampoco)\\b)`,
+);
+
+/**
+ * «Todos… menos X» separa a X del resto. Dice si lo que se afirma de todos es que sí o que no
+ * («faltaron todos menos X»), en cualquier orden y renglón; `null` si la frase no separa a nadie.
+ */
+function allButClause(masked: string): "si" | "no" | null {
+  const said = normalizeText(masked).replace(/\b(?:al|por lo|cuando) menos\b|\bmas o menos\b|\b(?:nadie|ningun[oa]) mas\b/g, " ");
+  if (!EVERYONE.test(said) || !BUT.test(said)) return null;
+  const denies = (part: string) => /\b(no|nadie|ningun[oa]|tampoco|sin|falt\w*|olvid\w*|deb\w+|tarde|retardo|ausent\w*)\b/.test(part);
+  const affirms = (part: string) =>
+    /\b(si|vin\w+|vien\w+|lleg\w+|asist\w+|present\w*|est[au]\w+|entreg\w+|traj\w+|hizo|hicieron|cumpl\w+|termin\w+)\b/.test(part);
+  const clause = said
+    .split(new RegExp(`${BUT.source}|[,;.:\\n]|\\by\\b`))
+    .find((part) => EVERYONE.test(part) && (denies(part) || affirms(part)));
+  // «Todos, menos X, faltaron»: el verbo quedó lejos, así que manda la frase entera.
+  return denies(clause ?? said) ? "no" : "si";
+}
+
+/** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
+export function runLocalCommand(
+  text: string,
+  repo: GroupRepository,
+  printer: PrinterPrefs,
+  { offline = false }: { offline?: boolean } = {},
+): LunaExecutionResult {
+  const said = normalizeText(text);
+  const order: GroupDecision = { kind: "calificar", tipo: "cotejo", producto: "" };
+  const result =
+    ALL_YES.test(said) && !SAYS_ABSENCE.test(said)
+      ? runDecision(order, text, maskStudents(text, repo.snapshot().students), repo, printer, offline)
+      : null;
+  return result ?? runLunaCommand(text, repo, printer, { offline });
+}
+
 const SHOW_LIST = [{ label: "Consultar faltas del ciclo", prompt: "¿Quién lleva más faltas?" }];
 
 /**
@@ -170,9 +213,10 @@ export function runDecision(
   masked: MaskedMessage,
   repo: GroupRepository,
   printer: PrinterPrefs,
+  offline = false,
 ): LunaExecutionResult | null {
   const state = repo.snapshot();
-  const run = (order: LunaOrder) => runLunaCommand(text, repo, printer, { order });
+  const run = (order: LunaOrder) => runLunaCommand(text, repo, printer, { order, offline });
   const notice = (assistantText: string, reason: string, view: "alumnos" | "bitacora" | "evaluar" = "alumnos") => ({
     turn: buildNoticeTurn(text, assistantText, reason, SHOW_LIST, view),
   });
@@ -213,6 +257,35 @@ export function runDecision(
       ),
     };
   };
+
+  // «Todo en sí» sólo existe en una lista de cotejo; tomado como asistencia borraría una falta.
+  const allYes = ALL_YES.test(normalizeText(text));
+  if (allYes && decision.kind === "asistencia") {
+    if (decision.estado === "presente" || !SAYS_ABSENCE.test(normalizeText(text))) {
+      return runDecision({ kind: "calificar", tipo: "cotejo", producto: "" }, text, masked, repo, printer, offline);
+    }
+    // «Faltó Regina y todo en sí…»: la falta es válida; la lista de cotejo va en otro mensaje.
+    const result = runDecision(decision, text.replace(/todo\s+en\s+s[ií]/gi, (m) => " ".repeat(m.length)), masked, repo, printer, offline);
+    if (!result || result.turn.payload.kind === "limits") return result;
+    const assistantText = `${result.turn.assistantText} La lista de cotejo quedó igual; dímelo en otro mensaje.`;
+    return { ...result, turn: { ...result.turn, userText: text, assistantText } };
+  }
+
+  if ("alumnos" in decision && decision.alumnos.length && !("todos" in decision && decision.todos)) {
+    const main = allButClause(masked.text);
+    const sameAsRest =
+      (decision.kind === "asistencia" && decision.estado === "presente") ||
+      (decision.kind === "anexo" && decision.alumnos_son === "entregaron");
+    if (main && (main === "no" || sameAsRest)) {
+      return notice(
+        "No me quedó claro quién sí y quién no, así que no guardé nada.",
+        decision.kind === "anexo"
+          ? `Dime sólo quién no lo entregó, por ejemplo «el anexo ${decision.numero} no lo trajo #5».`
+          : "Dime sólo quién faltó, por ejemplo «hoy faltó #5».",
+        "bitacora",
+      );
+    }
+  }
 
   switch (decision.kind) {
     case "asistencia": {
@@ -275,8 +348,22 @@ export function runDecision(
     }
     case "calificar": {
       const query = unmask(decision.producto);
+      const picked = allYes ? pickChecklist(text, query, state) : null;
+      if (Array.isArray(picked)) {
+        return picked.length
+          ? notice(
+              `¿En cuál lista de cotejo? Tienes ${picked.map((i) => `«${i.title}»`).join(", ")}. No califiqué a nadie.`,
+              "Repite la orden con su nombre, por ejemplo «lista de cotejo de lectura: todo en sí».",
+              "evaluar",
+            )
+          : notice(
+              "Todavía no tienes una lista de cotejo, así que no guardé nada.",
+              "Créala en Evaluar y después dime «todo en sí».",
+              "evaluar",
+            );
+      }
       const preferred = ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo];
-      const instrument = orderedInstrument(state.instruments, query, preferred);
+      const instrument = picked ?? orderedInstrument(state.instruments, query, preferred);
       const students = instrument ? exceptions(text, state, instrument) : [];
       if (!students) {
         return notice(
@@ -285,7 +372,7 @@ export function runDecision(
           "evaluar",
         );
       }
-      return run({ kind: "instrument", query, preferred, students });
+      return run({ kind: "instrument", query, preferred, students, instrumentId: picked?.id });
     }
     case "consultar_faltas":
       return run({ kind: "absences" });
@@ -426,6 +513,28 @@ const FULL_MARKS_WORDS = new Set(
     "luna hola oye ok gracias buenos buenas dias tardes noches todo todos todas grupo salon clase alumnos ninos"
   ).split(" "),
 );
+
+/**
+ * Lista de cotejo de un «todo en sí»: la única que nombró, o la única que hay. Si no se sabe cuál,
+ * devuelve las opciones; `null` si nombró algo que no es una lista de cotejo.
+ */
+function pickChecklist(text: string, query: string, state: GroupState): Instrument | Instrument[] | null {
+  const people = new Set(state.students.flatMap((s) => studentTokens(s).allParts));
+  const useful = (part: string) =>
+    (normalizeText(part).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+      (w) => w.length > 2 && !FULL_MARKS_WORDS.has(w) && !/^(menos|excepto|salvo|excepcion|quitando|instrumento|si)$/.test(w),
+    );
+  const said = new Set([...useful(query), ...useful(text).filter((w) => !people.has(w))]);
+  const lists = state.instruments.filter((i) => i.kind === "checklist");
+  const score = (list: Instrument) => {
+    const title = new Set(useful(`${list.title} ${list.project ?? ""}`));
+    return [...said].filter((w) => title.has(w)).length;
+  };
+  const best = Math.max(0, ...lists.map(score));
+  const top = lists.filter((list) => score(list) === best);
+  if (!best && useful(query).some((w) => !people.has(w))) return null;
+  return top.length === 1 ? top[0]! : top;
+}
 
 /**
  * Alumnos de «todo en sí, menos…». `null` si la frase dice algo más («para las niñas», «Kevin pendiente»):

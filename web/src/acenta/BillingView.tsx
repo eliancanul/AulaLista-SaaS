@@ -366,7 +366,7 @@ export function BillingView({
               icon={<PrinterIcon size={17} />}
             />
             <MeterCard
-              label="Documentos OCR"
+              label="Documentos subidos"
               meter={summary.usage.documents}
               unit="docs"
               tone="ochre"

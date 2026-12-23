@@ -482,6 +482,40 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       .getByRole("button", { name: "Asistió", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 
+  // Una orden enviada antes de que carguen las escuelas no se pierde ni dice que no hay grupo (#230).
+  let releaseSchools = () => {};
+  const schoolsHeld = new Promise<void>((resolve) => { releaseSchools = resolve; });
+  await page.route(/\/scopes\/[^/]+\/schools$/, async (route) => { await schoolsHeld; await route.continue(); });
+  await page.reload();
+  await openSection(page, "Inicio");
+  await composer.fill("Hoy faltó Mateo");
+  await composer.press("Enter");
+  const stillLoading = page.getByText("Todavía no cargan tus grupos. Tu mensaje sigue aquí; envíalo en un momento.");
+  await expect(stillLoading).toBeVisible();
+  await expect(page.getByText(/Todavía no tienes un grupo creado/)).toHaveCount(0);
+  await expect(composer).toHaveValue("Hoy faltó Mateo");
+  releaseSchools();
+  await expect(stillLoading).toHaveCount(0);
+  await expect(composer).toHaveValue("Hoy faltó Mateo");
+  await page.unroute(/\/scopes\/[^/]+\/schools$/);
+
+  // Si esa carga falla, la pantalla lo dice y al reintentar el mensaje sigue escrito.
+  let failSchools = () => {};
+  const schoolsFail = new Promise<void>((resolve) => { failSchools = resolve; });
+  await page.route(/\/scopes\/[^/]+\/schools$/, async (route) => { await schoolsFail; await route.abort("failed"); });
+  await page.reload();
+  await openSection(page, "Inicio");
+  await composer.fill("Hoy faltó Mateo");
+  await composer.press("Enter");
+  await expect(stillLoading).toBeVisible();
+  failSchools();
+  await expect(page.getByRole("heading", { name: "No pudimos cargar tus escuelas" })).toBeVisible();
+  await page.unroute(/\/scopes\/[^/]+\/schools$/);
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(composer).toHaveValue("Hoy faltó Mateo");
+  await expect(stillLoading).toHaveCount(0);
+  await composer.fill("");
+
   // ------------------------------------------------------------------ (e) Offline mode («Pendiente de enviar») + beforeunload + recovery
   await openSection(page, "Bitácora");
   await expect(bitacoraRegion).toBeVisible();

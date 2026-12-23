@@ -6,6 +6,7 @@ import {
   extractAutocompleteWord,
   normalizeText,
   resolveStudentsInText,
+  runLocalCommand,
   runLunaCommand,
   suggestStudents,
 } from "../src/acenta/luna";
@@ -101,7 +102,7 @@ describe("Luna simulada — reglas locales, desambiguación e importación (#151
       expect(rub.turn.payload.instrumentKind).toBe("rubric");
     }
 
-    const chk = runLunaCommand("Lista de cotejo: todo en sí, menos Diego", repo, DEFAULT_PRINTER_PREFS);
+    const chk = runLocalCommand("Lista de cotejo: todo en sí, menos Diego", repo, DEFAULT_PRINTER_PREFS);
     expect(chk.turn.payload.kind).toBe("instrument");
     if (chk.turn.payload.kind === "instrument") {
       expect(chk.turn.payload.instrumentKind).toBe("checklist");

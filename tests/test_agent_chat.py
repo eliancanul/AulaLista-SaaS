@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from dataclasses import replace
@@ -646,6 +647,26 @@ def test_finished_material_is_saved_as_pdf_with_its_turn(auth_factory):
         assert len(client.get(f"{base}/documents").json()["items"]) == 1
         assert client.get(url).json()["turns"][0]["document"] == document
 
+        # El límite de documentos del plan cuenta lo que sube la docente, no lo que hace Luna.
+        def documents_used():
+            return client.get(f"{base}/billing/summary").json()["usage"]["documents"][
+                "used"
+            ]
+
+        assert documents_used() == 0
+        uploaded = client.post(
+            f"{base}/documents",
+            json={
+                "filename": "subido.pdf",
+                "content_base64": base64.b64encode(
+                    client.get(f"{base}/documents/{document['id']}/file").content
+                ).decode("ascii"),
+            },
+            headers=headers,
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        assert documents_used() == 1
+
         file_url = f"{base}/documents/{document['id']}/file"
         opened = client.get(file_url)
         assert opened.headers["content-type"] == "application/pdf"
@@ -705,6 +726,52 @@ def test_failed_pdf_leaves_no_answer_and_no_document(auth_factory, monkeypatch):
             "document_render_error",
         )
         assert client.get(f"{base}/documents").json()["items"] == []
+
+
+def test_writes_that_record_the_actor_work_with_a_real_session(
+    auth_factory, monkeypatch
+):
+    """Con sesión real el actor no es un UUID: guardarlo tal cual contestaba 503."""
+    factory, sender = auth_factory
+    with factory() as client:
+        base, headers = _teacher(client, sender, "teacher-actor@example.test")
+
+        def post(path, body):
+            return client.post(f"{base}/{path}", json=body, headers=headers)
+
+        text = base64.b64encode(b"%PDF-1.4 sintetico").decode("ascii")
+        uploaded = post("documents", {"filename": "a.pdf", "content_base64": text})
+        assert uploaded.status_code == 201, uploaded.text
+        made = post(
+            "annexes/tools/generate",
+            {
+                "tool_id": "sopa-de-letras",
+                "subject": "Español",
+                "grade": "3.º de primaria",
+                "topic": "Verbos",
+            },
+        )
+        assert made.status_code == 201, made.text
+        adapted = post(
+            f"annexes/{made.json()['id']}/adapt", {"adaptation_mode": "lectura_facil"}
+        )
+        assert adapted.status_code == 201, adapted.text
+        switched = post(
+            "billing/checkout", {"plan_id": "docente", "preview_switch": True}
+        )
+        assert switched.status_code == 200, switched.text
+
+        monkeypatch.setenv("AULALISTA_STRIPE_ENABLED", "true")
+        monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_synthetic")
+        monkeypatch.setenv("STRIPE_PRICE_DOCENTE", "price_synthetic")
+        monkeypatch.setattr(
+            "aulalista_api.billing.urlopen",
+            lambda *_args, **_kwargs: BytesIO(
+                b'{"id": "cs_test", "url": "https://stripe.example.test/c"}'
+            ),
+        )
+        paid = post("billing/checkout", {"plan_id": "docente", "preview_switch": False})
+        assert paid.json().get("mode") == "stripe_checkout", paid.text
 
 
 def _teacher_chat(client, sender, email, subjects):

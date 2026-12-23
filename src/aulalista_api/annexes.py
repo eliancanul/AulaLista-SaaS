@@ -538,7 +538,7 @@ class Annexes:
 
         instant = _now()
         with Session(self.engine) as session:
-            authorize(session, actor, scope_id)
+            actor_id = authorize(session, actor, scope_id)
             trace: dict | None = None
             group_id, subject_id = hint_ids(payload.school_id, payload.subject_id)
             if group_id is not None and payload.subject_id:
@@ -561,7 +561,7 @@ class Annexes:
             generated = generate_didactic_tool(payload, curricular_trace=trace)
             row = Annex(
                 scope_id=scope_id,
-                actor_id=actor,
+                actor_id=actor_id,
                 title=generated.title,
                 subject=payload.subject.strip(),
                 grade=payload.grade.strip(),
@@ -599,7 +599,7 @@ class Annexes:
 
         instant = _now()
         with Session(self.engine) as session:
-            authorize(session, actor, scope_id)
+            actor_id = authorize(session, actor, scope_id)
             original = session.scalar(
                 select(Annex).where(Annex.id == annex_id, Annex.scope_id == scope_id)
             )
@@ -609,7 +609,7 @@ class Annexes:
             adapted = adapt_existing_annex(orig_doc, payload)
             row = Annex(
                 scope_id=scope_id,
-                actor_id=actor,
+                actor_id=actor_id,
                 title=adapted.title,
                 subject=original.subject,
                 grade=(payload.target_grade or original.grade).strip(),

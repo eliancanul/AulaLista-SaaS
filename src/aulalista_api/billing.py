@@ -36,7 +36,7 @@ from aulalista_api.agent_chat import AgentChatTurn
 from aulalista_api.annexes import Annex
 from aulalista_api.auth_models import Identity
 from aulalista_api.database import Base, PersonalScope
-from aulalista_api.documents import TeacherDocument
+from aulalista_api.documents import LUNA_DOCUMENT_ENGINE, TeacherDocument
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.print_jobs import PrintJob
 
@@ -518,6 +518,8 @@ class BillingService:
             session.scalar(
                 select(func.count(TeacherDocument.id)).where(
                     TeacherDocument.scope_id == scope_id,
+                    # Sólo los que sube la docente; los PDF de Luna no gastan su límite.
+                    TeacherDocument.ocr_engine != LUNA_DOCUMENT_ENGINE,
                     TeacherDocument.created_at >= month_start,
                     TeacherDocument.created_at < month_end,
                 )
@@ -632,11 +634,11 @@ class BillingService:
             except Exception:
                 raise MaterialError(502, "stripe_checkout_failed") from None
             with Session(self.engine) as session:
-                authorize(session, actor, scope_id)
+                actor_id = authorize(session, actor, scope_id)
                 session.add(
                     UsageLedgerEvent(
                         scope_id=scope_id,
-                        actor_id=actor,
+                        actor_id=actor_id,
                         event_type="checkout_started",
                         metric="plan",
                         quantity=1,
@@ -659,7 +661,7 @@ class BillingService:
         # Safe beta preview plan switch (or downgrade to free)
         now = datetime.now(UTC)
         with Session(self.engine) as session:
-            authorize(session, actor, scope_id)
+            actor_id = authorize(session, actor, scope_id)
             sub = _ensure_subscription(session, scope_id)
             previous_plan = sub.plan_id
             sub.plan_id = payload.plan_id
@@ -672,7 +674,7 @@ class BillingService:
             session.add(
                 UsageLedgerEvent(
                     scope_id=scope_id,
-                    actor_id=actor,
+                    actor_id=actor_id,
                     event_type="plan_changed",
                     metric="plan",
                     quantity=1,
