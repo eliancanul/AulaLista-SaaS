@@ -84,8 +84,8 @@ export function deriveInitials(name: string): string {
   return (words[0] ?? "").slice(0, 2).toUpperCase();
 }
 
-export function expandGradeLong(grade: string): string {
-  const primary = primaryGrade(grade);
+export function expandGradeLong(grade: string, school: string): string {
+  const primary = primaryGrade(grade, school);
   return primary ? `${primary}.º de primaria` : grade.trim();
 }
 
@@ -112,7 +112,7 @@ function toSpace(group: GroupDoc, school: SchoolDoc): SchoolSpace {
     schoolId: school.id,
     shortName: school.name,
     grade,
-    gradeLong: expandGradeLong(group.grade),
+    gradeLong: expandGradeLong(group.grade, school.name),
     shift: school.shift,
     color: school.color,
     initials: deriveInitials(school.name),
@@ -432,7 +432,7 @@ export class SchoolContextStore {
       schoolId,
       shortName,
       grade: fullGrade,
-      gradeLong: expandGradeLong(grade),
+      gradeLong: expandGradeLong(grade, shortName),
       shift,
       color: "#964e3b",
       initials: deriveInitials(shortName),
@@ -533,7 +533,7 @@ export class SchoolContextStore {
         schoolId,
         shortName,
         grade: fullGrade,
-        gradeLong: expandGradeLong(grade),
+        gradeLong: expandGradeLong(grade, shortName),
         shift,
         color: "#964e3b",
         initials: deriveInitials(shortName),
@@ -608,7 +608,7 @@ export class SchoolContextStore {
         schoolId,
         shortName: existing.shortName,
         grade: fullGrade,
-        gradeLong: expandGradeLong(grade),
+        gradeLong: expandGradeLong(grade, existing.shortName),
         shift: existing.shift,
         color: existing.color,
         initials: existing.initials,

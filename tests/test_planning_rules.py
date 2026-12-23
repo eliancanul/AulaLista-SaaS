@@ -25,10 +25,12 @@ from aulalista_api.planning_rules import (
 )
 
 
-def _payload(text: str, *, history=(), grade="3.º A", students=28) -> dict:
+def _payload(
+    text: str, *, history=(), grade="3.º A", students=28, school="Escuela"
+) -> dict:
     context = AgentPromptContext(
         agent_kind="orchestrator",
-        school_name="Escuela",
+        school_name=school,
         shift="matutino",
         grade=grade,
         student_count=students,
@@ -167,6 +169,28 @@ def test_only_one_primary_grade_has_a_catalogue(label, grade):
     assert primary_grade(label) == grade
 
 
+@pytest.mark.parametrize(
+    "school, label, grade",
+    [
+        ("Secundaria Técnica 12", "2.º A", None),
+        ("Telesecundaria Benito Juárez", "1.º B", None),
+        ("Esc. Sec. 45", "3.º A", None),
+        ("Jardín de Niños Rosaura Zapata", "3.º A", None),
+        ("Colegio Preescolar Sol", "2.º", None),
+        ("Colegio Sol (primaria y secundaria)", "2.º A", None),
+        ("Colegio Sol (primaria y secundaria)", "2.º de primaria", 2),
+        ("Primaria Jardines del Bosque", "3.º A", 3),
+        ("Josefina Secades", "3.º A", 3),
+    ],
+)
+def test_the_school_name_tells_another_level(school, label, grade):
+    # Los mismos casos están en web/tests/curriculum-grade.test.ts.
+    assert primary_grade(label, school) == grade
+    payload = _payload("planeación de agua", grade=label, school=school)
+    assert ("pda" in _document_fields(payload)) is (grade is not None)
+    assert ("CATÁLOGO DE PDA" in payload["instructions"]) is (grade is not None)
+
+
 def test_a_planning_under_correction_keeps_its_catalogue():
     asked = ["Hazme un proyecto", "cambia la sesión 1", "quita la tarea", "más corta"]
     messages = [{"role": "user", "content": text} for text in asked]
@@ -290,6 +314,37 @@ Fin."""
     ):
         assert kept in filled
     assert "Están en la tabla oficial" in filled
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "**Ejes articuladores:** Inclusión\n**Inicio (10 min):** Miden. PDA 1",
+        "5. Ejes articuladores: Inclusión.\n6. Producto: una tabla.",
+        "Nota: el PDA 1 se retoma del trimestre pasado.",
+        "| Trimestre | Contenido | PDA | Proyecto |\n|---|---|---|---|\n"
+        "| 1.º | Capacidad | PDA 1 | La jarra |\n| 2.º | Peso | otro | La clase |",
+    ],
+)
+def test_what_follows_the_section_stays_whole(after):
+    filled = fill_pdas(f"## Contenidos y PDA\n- inventado\n\n{after}", ["S7.1"], 3)
+    assert filled.endswith(after) and "inventado" not in filled
+
+
+def test_written_pdas_go_away_whole():
+    table = """| Campo formativo | Contenido | PDA de 3.º | Eje |
+|---|---|---|---|
+| Lenguajes | a | inventado |  |
+| Lenguajes | b | Escribe a su clase, inventado | Inclusión |"""
+    again = "## Contenidos y PDA\n### PDA\n- inventado\n- **Saberes:** inventado"
+    filled = fill_pdas(f"## Contenidos y PDA\n{table}\n{again}\n## Fin", ["S7.1"], 3)
+    assert "inventado" not in filled and filled.endswith("## Fin")
+    assert filled.count("| 1. ") == 1
+    evaluation = (
+        "| PDA | Proceso de evaluación |\n|---|---|\n| PDA 1 | Observo si miden |"
+    )
+    text = f"## PDA\n## Evaluación\n{evaluation}"
+    assert fill_pdas(text, ["S7.1"], 3).endswith(evaluation)
 
 
 def test_other_uses_of_the_word_are_not_the_section():

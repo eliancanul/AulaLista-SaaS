@@ -29,7 +29,7 @@ export function CurricularContextPanel({
   onSaved?: (profile: CurricularProfile) => void;
 }) {
   const [catalog, setCatalog] = useState<CurriculumCatalog | null>(null);
-  const gradeNumber = primaryGrade(grade);
+  const gradeNumber = primaryGrade(grade, schoolName);
   const [phase, setPhase] = useState(phaseFor(gradeNumber));
   const [campo, setCampo] = useState("Saberes y Pensamiento Científico");
   const [selectedEjes, setSelectedEjes] = useState<string[]>([]);

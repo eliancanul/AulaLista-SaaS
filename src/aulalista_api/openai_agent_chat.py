@@ -25,6 +25,7 @@ from aulalista_api.planning_rules import (
     fill_pdas,
     pda_keys,
     planning_rules,
+    primary_grade,
     wants_planning,
 )
 
@@ -740,7 +741,8 @@ class OpenAIAgentChatProvider:
         instructions = build_agent_instructions(context)
         if wants_planning(messages):
             instructions += "\n\n" + planning_rules(
-                context.grade, context.student_count
+                primary_grade(context.grade, context.school_name),
+                context.student_count,
             )
         payload: dict[str, Any] = {
             "model": self._model,
@@ -751,7 +753,9 @@ class OpenAIAgentChatProvider:
                     "type": "json_schema",
                     "name": "respuesta_luna",
                     "strict": True,
-                    "schema": _reply_schema(catalog_grade(context.grade, messages)),
+                    "schema": _reply_schema(
+                        catalog_grade(context.grade, context.school_name, messages)
+                    ),
                 }
             },
             "max_output_tokens": MAX_OUTPUT_TOKENS,
@@ -795,7 +799,7 @@ class OpenAIAgentChatProvider:
         try:
             text, document = _parse_reply(
                 _extract_response_text(body),
-                catalog_grade(context.grade, messages),
+                catalog_grade(context.grade, context.school_name, messages),
             )
         except AgentChatProviderError as error:
             error.reply = reply

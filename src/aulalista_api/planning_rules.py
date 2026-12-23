@@ -38,7 +38,7 @@ _PLANNING_RE = re.compile(
 _ORDINALS = ("primer", "segundo", "tercer", "cuarto", "quinto", "sexto")
 _ORDINAL_RE = re.compile(r"([1-6])\s*\.?\s*(?:°|(?:o|ero|ro|er|do|to)(?![a-z0-9]))")
 _GRADE_FILLER = {"grado", "grupo", "de", "primaria", "turno", "matutino", "vespertino"}
-_KEY_RE = re.compile(r"(?:\bPDA )?\b([LSEH]\d+\.\d+)\b")
+_KEY_RE = re.compile(r"(?:\bPDA:? )?\b([LSEH]\d+\.\d+)\b")
 _CITED_RE = re.compile(r"\bPDA \d")
 _HEADING_RE = re.compile(
     r"(#{1,6})\s+(.*)|(?:\d+[.)]\s*)?\*\*(?:\d+[.)]\s*)?([^*]+)\*\*:?\s*$"
@@ -49,9 +49,25 @@ _PDA_TITLE_RE = re.compile(r"[\d.) *]*(campos?|contenidos?|pda|procesos?)\b")
 _OTHER_TITLE_RE = re.compile(
     r"criterio|evalua|instrumento|rubrica|cotejo|sesion|actividad|\bdia\b|clase|semana|pda \d"
 )
+_PDA_COLUMN = (
+    r"(?:campos?(?: formativos?)?|contenidos?(?: nacional(?:es)?)?|asignaturas?|materias?"
+    r"|pda|procesos? de desarrollo(?: del? aprendizajes?)?|claves?|n\.?o\.?|no\.|#"
+    r"|descripcion|ejes?(?: articulador(?:es)?)?)"
+)
 _PDA_COLUMN_RE = re.compile(
-    r"[\s*]*(campos?|contenidos?|pda|procesos?|claves?|asignaturas?|materias?|n\.?o?|no\.|#)"
-    r"(?![a-z])"
+    rf"{_PDA_COLUMN}(?: (?:y|e|/) {_PDA_COLUMN})*(?: ?\(pda\))?(?: \(?(?:de )?[1-6]\W?.*)?"
+)
+# Etiquetas que abren otro contenido («**Producto:** …», «5. Ejes articuladores: …»).
+_PDA_LABEL = r"(?:campo|contenido|pda|proceso|lenguajes|saberes|etica|de lo humano)"
+_LABEL_RE = re.compile(
+    rf"[-•>\s]*(?:\* +)?(?:\d+[.)]\s*)?(?:\*\*(?!{_PDA_LABEL})[^*]+(?::\*\*|\*\*\s*:)"
+    r"|(?:nota|observacion|ejes|producto|secuencia|sesion|dia|clase|inicio|desarrollo|cierre"
+    r"|recursos|materiales|ajustes|adecuacion|evaluacion|proposito|situacion|metodologia"
+    r"|escenario|pregunta|tarea)\w*\b[^.:|]{0,40}:)"
+)
+_OTHER_LEVEL_RE = re.compile(
+    r"\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos|infantes)|j\.? ?n|kinder\w*"
+    r"|preprimaria|prepa|preparatoria|bachillerato|cbtis|cetis|cobach|conalep|cecyt\w*)\b"
 )
 _SEE_TABLE = "Están en la tabla oficial de contenidos y PDA."
 
@@ -73,11 +89,14 @@ def wants_planning(messages: Sequence[dict[str, str]]) -> bool:
     )
 
 
-def primary_grade(label: str) -> int | None:
+def primary_grade(label: str, school: str = "") -> int | None:
     """«3.º A» → 3. Otro nivel o varios grados no tienen catálogo: None, nunca uno parecido.
 
+    «2.º A» en «Secundaria Técnica 12» no es primaria; sólo el nombre de la escuela lo dice.
     `primaryGrade` (web/src/acenta/curriculum-api.ts) sigue la misma regla.
     """
+    if "primaria" not in _fold(label) and _OTHER_LEVEL_RE.search(_fold(school)):
+        return None
     words = _ORDINAL_RE.sub(r"\1 ", _fold(label))
     for number, ordinal in enumerate(_ORDINALS, start=1):
         words = re.sub(rf"\b{ordinal}o?\b", str(number), words)
@@ -90,9 +109,11 @@ def primary_grade(label: str) -> int | None:
     return int(found[1]) if found else None
 
 
-def catalog_grade(grade_label: str, messages: Sequence[dict[str, str]]) -> int | None:
+def catalog_grade(
+    grade_label: str, school: str, messages: Sequence[dict[str, str]]
+) -> int | None:
     """Grado cuyo catálogo se ofrece en este turno: sólo al planear."""
-    return primary_grade(grade_label) if wants_planning(messages) else None
+    return primary_grade(grade_label, school) if wants_planning(messages) else None
 
 
 def pda_keys(grade: int) -> list[str]:
@@ -134,9 +155,11 @@ def _methodologies() -> str:
     )
 
 
-def planning_rules(grade_label: str, student_count: int = 0) -> str:
-    """Reglas que se suman a las de Luna cuando la docente pide planear."""
-    grade = primary_grade(grade_label)
+def planning_rules(grade: int | None, student_count: int = 0) -> str:
+    """Reglas que se suman a las de Luna cuando la docente pide planear.
+
+    `grade` es el de primaria, o None si no hay catálogo para el grupo.
+    """
     phase = f"Fase {(grade + 1) // 2 + 2}" if grade else "____"
     if grade:
         pda_rule = (
@@ -216,24 +239,20 @@ def fill_pdas(markdown: str, keys: Sequence[str], grade: int) -> str:
     n = 0
     while n < len(lines):
         size = _pda_table(lines, n)
-        if size:
-            if place is None:
-                place = len(out)
-                out += official
-            else:
-                out += ["", _SEE_TABLE, ""]
-            n += size
+        titled = not size and _is_pda_title(lines[n])
+        if not size and not titled:
+            out.append(lines[n])
+            n += 1
             continue
-        out.append(lines[n])
-        n += 1
-        if place is None and _is_pda_title(out[-1]):
+        if titled:
+            out.append(lines[n])
+            n = _skip_written_pdas(lines, n + 1)
+        n += size
+        if place is None:
             place = len(out)
             out += official
-            # Lo que sigue al título son los PDA redactados por el modelo.
-            while n < len(lines) and not _heading(lines[n]):
-                if "|" in lines[n] and _OTHER_TITLE_RE.search(_fold(lines[n])):
-                    break  # una tabla de criterios o de sesiones
-                n += _pda_table(lines, n) or 1
+        else:
+            out += ["", _SEE_TABLE, ""]
     if place is None:
         section = ["## Contenidos y PDA", *official]
         for at, line in enumerate(out):
@@ -277,16 +296,40 @@ def _is_pda_title(line: str) -> bool:
     )
 
 
-def _pda_table(lines: Sequence[str], start: int) -> int:
+def _skip_written_pdas(lines: Sequence[str], n: int) -> int:
+    """Salta los PDA que redactó el modelo bajo el título, hasta donde empieza otra cosa.
+
+    Lo que va después de su tabla ya es un comentario y se conserva.
+    """
+    after_table = False
+    while n < len(lines):
+        if "|" in lines[n]:
+            size = _pda_table(lines, n, titled=True)
+            if not size:
+                break  # de criterios, de sesiones…: se conserva entera
+            n += size
+            after_table = True
+        elif _heading(lines[n]) or _LABEL_RE.match(_fold(lines[n])):
+            break
+        elif after_table and lines[n].strip():
+            break
+        else:
+            n += 1
+    return n
+
+
+def _pda_table(lines: Sequence[str], start: int, titled: bool = False) -> int:
     """Renglones de una tabla que sólo lista campo, contenido y PDA; 0 si es otra cosa.
 
-    Una de «Criterio | PDA | Instrumento» o «Sesión | PDA» no lo es.
+    Una de «Criterio | PDA | Instrumento» o «Sesión | PDA» no lo es: decide el encabezado.
     """
-    cells = _fold(lines[start]).strip().strip("|").split("|")
+    cells = [
+        cell.strip(" *") for cell in _fold(lines[start]).strip().strip("|").split("|")
+    ]
     if (
         len(cells) < 2
-        or not _PDA_RE.search(_fold(lines[start]))
-        or not all(_PDA_COLUMN_RE.match(cell) for cell in cells)
+        or not (titled or _PDA_RE.search(_fold(lines[start])))
+        or not all(_PDA_COLUMN_RE.fullmatch(cell) for cell in cells)
         or start + 1 == len(lines)
         or not re.fullmatch(r"[\s|:-]*-[\s|:-]*", lines[start + 1])
     ):

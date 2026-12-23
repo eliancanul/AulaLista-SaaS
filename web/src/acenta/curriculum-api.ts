@@ -52,14 +52,18 @@ export interface AnnexRevisionSummary {
 
 const ORDINALS = ["primer", "segundo", "tercer", "cuarto", "quinto", "sexto"];
 const ORDINAL = /([1-6])\s*\.?\s*(?:°|(?:o|ero|ro|er|do|to)(?![a-z0-9]))/g;
+const OTHER_LEVEL =
+  /\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos|infantes)|j\.? ?n|kinder\w*|preprimaria|prepa|preparatoria|bachillerato|cbtis|cetis|cobach|conalep|cecyt\w*)\b/;
+const fold = (text: string) => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
 const FILLER = new Set(["grado", "grupo", "de", "primaria", "turno", "matutino", "vespertino"]);
 
 /**
  * Grado de primaria (1 a 6) escrito en «3.º A» o «tercer grado». Otro nivel o varios
- * grados dan null, nunca uno parecido. Misma regla que `primary_grade` en el servidor.
+ * grados dan null, nunca uno parecido; «2.º A» en una secundaria tampoco es primaria. Misma regla que `primary_grade` en el servidor.
  */
-export function primaryGrade(label: string): number | null {
-  let words = label.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(ORDINAL, "$1 ");
+export function primaryGrade(label: string, school = ""): number | null {
+  if (!fold(label).includes("primaria") && OTHER_LEVEL.test(fold(school))) return null;
+  let words = fold(label).replace(ORDINAL, "$1 ");
   ORDINALS.forEach((ordinal, index) => {
     words = words.replace(new RegExp(`\\b${ordinal}o?\\b`, "g"), String(index + 1));
   });

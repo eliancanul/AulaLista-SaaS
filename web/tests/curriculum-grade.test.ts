@@ -35,7 +35,7 @@ it.each([
 ])("el grado de «%s» es %s", (text, grade) => {
   expect(primaryGrade(text)).toBe(grade);
   // El nombre largo no convierte otro nivel en primaria.
-  expect(expandGradeLong(text)).toBe(grade ? `${grade}.º de primaria` : text);
+  expect(expandGradeLong(text, "Benito Juárez")).toBe(grade ? `${grade}.º de primaria` : text);
 });
 
 it("la fase guardada sólo vale si no se conoce el grado", () => {
@@ -44,4 +44,20 @@ it("la fase guardada sólo vale si no se conoce el grado", () => {
   );
   expect(phaseFor(null, "Fase 6")).toBe("Fase 6");
   expect(phaseFor(null)).toBe("");
+});
+
+// Los mismos casos están en tests/test_planning_rules.py.
+it.each([
+  ["Secundaria Técnica 12", "2.º A", null],
+  ["Telesecundaria Benito Juárez", "1.º B", null],
+  ["Esc. Sec. 45", "3.º A", null],
+  ["Jardín de Niños Rosaura Zapata", "3.º A", null],
+  ["Colegio Preescolar Sol", "2.º", null],
+  ["Colegio Sol (primaria y secundaria)", "2.º A", null],
+  ["Colegio Sol (primaria y secundaria)", "2.º de primaria", 2],
+  ["Primaria Jardines del Bosque", "3.º A", 3],
+  ["Josefina Secades", "3.º A", 3],
+])("en «%s», «%s» es %s", (school, label, grade) => {
+  expect(primaryGrade(label, school)).toBe(grade);
+  expect(expandGradeLong(label, school)).toBe(grade ? `${grade}.º de primaria` : label);
 });
