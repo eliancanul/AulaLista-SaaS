@@ -309,6 +309,7 @@ describe("números de lista con el grupo", () => {
     ["Vinieron todos, faltaron 7, 9 y 11", ["#7", "#9", "#11"], "falta"],
     ["7 y 14 no vinieron, todos los demás sí", ["#7", "#14"], "falta"],
     ["Vinieron todos menos 5 y 8", ["#5", "#8"], "falta"],
+    ["Regina llegó tarde, 8 y 20, los demás a tiempo", ["#8", "#20"], null],
     ["Vinieron 20 y 5 faltaron", ["#5", "#20"], null],
     ["#10 y #12 no vinieron, los demás tampoco", ["#10", "#12"], null],
     ["Regina y el 12 no vinieron, los demás tampoco", ["A1", "#12"], null],
@@ -334,7 +335,8 @@ describe("números de lista con el grupo", () => {
 });
 
 it.each(["5 y 8 no trajeron el anexo 1", "Todos trajeron el anexo 1, 5 y 8 no lo trajeron", "8 y Regina no vinieron", "Faltaron Regina y 8", "Faltaron 8 y Regina", "5 no terminó el anexo 14", "A 5 y 8 les falta el anexo 14", "Anexo 14: 5 y 8 no",
-  "5 y 8 no han entregado el anexo 14", "Regina no terminó el anexo 1, 5 tampoco", "Retardo: Regina y 5"])(
+  "5 y 8 no han entregado el anexo 14", "Regina no terminó el anexo 1, 5 tampoco", "5 y 8 no hicieron los ejercicios del anexo 14",
+  "5 y 8 no trajeron las copias del anexo 14", "Todos hicieron los ejercicios del anexo 14 menos 5 y 8", "Regina y 8 no hicieron los ejercicios del anexo 14", "Retardo: Regina y 5"])(
   "sin IA, «%s»: el número sin «#» no se da por bueno",
   (text) => {
     const repo = new MemoryGroupRepository(structuredClone(base));
@@ -354,4 +356,21 @@ it("con IA, «Hoy faltó Regina, ayer no vino» se guarda hoy", () => {
 it("sin IA, «Imprime 25 copias del anexo 1» sigue siendo de la impresora", () => {
   const { payload } = runLocalCommand("Imprime 25 copias del anexo 1", new MemoryGroupRepository(structuredClone(base)), DEFAULT_PRINTER_PREFS).turn;
   expect(payload.kind).toBe("settings");
+});
+
+it.each(["Faltaron Regina, Bruno y Mateo ayer", "No vinieron Regina, Bruno y Mateo ayer", "Faltaron Regina, Bruno y Mateo el 1 de diciembre", "Faltó Regina, Bruno ayer"])(
+  "con IA, «%s» no se guarda con la fecha de hoy",
+  (text) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const before = structuredClone(repo.snapshot());
+    const masked = maskStudents(text, base.students);
+    const decision: GroupDecision = { kind: "asistencia", estado: "falta", todos: false, fecha: TODAY, alumnos: Object.keys(masked.marks), no_encontrados: [] };
+    expect(runDecision(decision, text, masked, repo, DEFAULT_PRINTER_PREFS)!.turn.assistantText).toContain("otro día");
+    expect(repo.snapshot()).toEqual(before);
+  },
+);
+
+it.each(["¿Quién lleva 3 o más faltas?", "Lista de alumnos con 5 o más faltas"])("sin IA, «%s» muestra la consulta", (text) => {
+  const { payload } = runLocalCommand(text, new MemoryGroupRepository(structuredClone(base)), DEFAULT_PRINTER_PREFS).turn;
+  expect(payload.kind).not.toBe("limits");
 });

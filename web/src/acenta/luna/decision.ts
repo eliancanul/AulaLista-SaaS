@@ -328,8 +328,13 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "No me quedó claro quién sí y quién no, así que no guardé nada.", SAY_IT[claim], SHOW_LIST, "bitacora"),
 });
 
+/** «Imprime 25 copias», «¿quién lleva 3 o más faltas?»: piden algo. «5 y 8 no hicieron los ejercicios» lo cuenta. */
+const ASKS = (said: string) =>
+  /[?¿]|\b(?:quien(?:es)?|cuant[oa]s|lista de)\b/.test(said) ||
+  (/\b(?:imprim\w+|copias?|juegos|dame|haz|hazme|crea|genera|prepara|escribe|ideas?|preguntas?|ejercicios?)\b/.test(said) &&
+    !/\b(?:no (?!falten\b)|tampoco|falto|faltaron|faltan?\b|menos|excepto|salvo|olvid\w+|deben?)/.test(said));
 const looseNumber = (said: string) =>
-  !/\b(?:imprim\w+|copias?|juegos|dame|haz|hazme|crea|genera|prepara|escribe|ideas?|preguntas?|ejercicios?)\b/.test(said) &&
+  !ASKS(said) &&
   /\d/.test(
     said
       .replace(new RegExp(`\\b${DID_HOW_MANY}`, "g"), " ")
@@ -517,7 +522,7 @@ export function runDecision(
       const found = resolve(decision.alumnos, decision.no_encontrados, day);
       if (!found) return null;
       // La frase dice «ayer» o «el lunes» y la decisión trae hoy.
-      const said = normalizeText(text);
+      const said = normalizeText(masked.text);
       if (decision.fecha === state.today && !/\bhoy\b/.test(said) && isOtherDay(said, state.today)) return otherDay(text);
       if (found.problem) return found.problem;
       if (found.students.length) {

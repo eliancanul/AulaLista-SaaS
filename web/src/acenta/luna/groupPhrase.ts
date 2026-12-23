@@ -68,7 +68,7 @@ const BUT = `(?:menos|excepto|salvo|a excepcion de|quitando)\\s+(?:a\\s+)?${SOME
 const inOrder = (said: string) =>
   said
     // «Faltaron 7, 9 y 11»: sólo números, son de la lista. «Vinieron 20 y 5 faltaron», no.
-    .replace(/(?<![\w:.#]|\b(?:anexos?|dia|las) )\d{1,2}(?:(?:\s*,\s*|\s+(?:y|ni)\s+)(?:y\s+)?\d{1,2})+(?![\w:]| de\b| nin| alumn| min)/g, (list, at: number, all: string) =>
+    .replace(/(?<![\w:.#]|\b(?:anexos?|dia|las) |\btarde,? )\d{1,2}(?:(?:\s*,\s*|\s+(?:y|ni)\s+)(?:y\s+)?\d{1,2})+(?![\w:]| de\b| nin| alumn| min)/g, (list, at: number, all: string) =>
       /ron\s+$/.test(all.slice(0, at)) && /^\s+(?:no\s+)?\w+ron\b/.test(all.slice(at + list.length)) ? list : list.replace(/\d+/g, "#$&"))
     // «Faltaron dos, Regina y Bruno»: la cuenta sólo se quita si coincide.
     .replace(new RegExp(`\\b(\\w+ron) (\\w+)\\s*[,:]\\s*(?=(${SOME}))`, "g"), (all, verb: string, count: string, who: string) =>
