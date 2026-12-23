@@ -52,9 +52,9 @@ export interface AnnexRevisionSummary {
 
 const ORDINALS = ["primer", "segundo", "tercer", "cuarto", "quinto", "sexto"];
 const ORDINAL = /([1-6])\s*\.?\s*(?:°|(?:o|ero|ro|er|do|to)(?![a-z0-9]))/g;
-const PRIMARY = /\bprimarias?\b/;
+const PRIMARY = /\bprim(arias?)?\b/;
 const OTHER_LEVEL =
-  /\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos(?! heroes)|infantes)|j\.? ?n|kinder\w*|preprimaria|prepa|preparatoria|bachillerato|cbtis|cetis|cobach|conalep|cecyt\w*)\b/;
+  /\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos|infantes)|j\.? ?n|kinder\w*|preprimaria|prepa|preparatoria|bachillerato|cbtis|cetis|cobach|conalep|cecyt\w*)\b/;
 const fold = (text: string) => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
 const FILLER = new Set(["grado", "grupo", "unico", "de", "primaria", "turno", "matutino", "vespertino"]);
 
@@ -80,8 +80,9 @@ export function primaryGrade(label: string, school = ""): number | null {
 function isOtherLevel(grade: number, label: string, school: string): boolean {
   if (PRIMARY.test(label)) return false;
   if (!PRIMARY.test(school)) return OTHER_LEVEL.test(school);
-  // «Preescolar y Primaria»: sólo hasta 3.º hay duda. «Primaria J. N. Rovirosa» no la tiene.
-  return grade <= 3 && OTHER_LEVEL.test(school.replace(/\bj\.? ?n\b/g, ""));
+  // «Preescolar y Primaria»: sólo hasta 3.º hay duda. Con «Primaria», «J. N. Rovirosa» y
+  // «Niños Héroes» son nombres de persona.
+  return grade <= 3 && OTHER_LEVEL.test(school.replace(/\bj\.? ?n\b|\bninos heroes\b/g, ""));
 }
 
 /**

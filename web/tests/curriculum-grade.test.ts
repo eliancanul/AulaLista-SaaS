@@ -63,6 +63,8 @@ it.each([
   ["Colegio Sol Preescolar y Primaria", "3.º A", null],
   ["Primaria J. N. Rovirosa", "3.º A", 3],
   ["Primaria Jardín de Niños Héroes", "3.º A", 3],
+  ["Jardín de Niños Héroes de Chapultepec", "3.º A", null],
+  ["Esc. Prim. J. N. Rovirosa", "3.º A", 3],
   ["J.N. Rosaura Zapata", "3.º A", null],
 ])("en «%s», «%s» es %s", (school, label, grade) => {
   expect(primaryGrade(label, school)).toBe(grade);

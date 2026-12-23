@@ -187,6 +187,8 @@ def test_only_one_primary_grade_has_a_catalogue(label, grade):
         ("Colegio Sol Preescolar y Primaria", "3.º A", None),
         ("Primaria J. N. Rovirosa", "3.º A", 3),
         ("Primaria Jardín de Niños Héroes", "3.º A", 3),
+        ("Jardín de Niños Héroes de Chapultepec", "3.º A", None),
+        ("Esc. Prim. J. N. Rovirosa", "3.º A", 3),
         ("J.N. Rosaura Zapata", "3.º A", None),
     ],
 )
@@ -330,6 +332,9 @@ Fin."""
         "5. Ejes articuladores: Inclusión.\n6. Producto: una tabla.",
         "5. Ejes articuladores\n- Inclusión",
         "*Ejes articuladores:* Inclusión",
+        "***Ejes articuladores:*** Inclusión",
+        "| PDA | Descripción de la evidencia |\n|---|---|\n| PDA 1 | Dibujo |",
+        "| Contenido | PDA por semana |\n|---|---|\n| Agua | PDA 1 |",
         "Vinculación con otros campos: Lenguajes",
         "Nota: el PDA 1 se retoma del trimestre pasado.",
         "| Trimestre | Contenido | PDA | Proyecto |\n|---|---|---|---|\n"
@@ -383,6 +388,12 @@ def test_written_pdas_go_away_whole():
     )
     text = f"## PDA\n## Evaluación\n{evaluation}"
     assert fill_pdas(text, ["S7.1"], 3).endswith(evaluation)
+
+
+def test_a_short_written_pda_is_not_another_section():
+    written = "- Compara\n- Dialoga sobre el agua\n1. Pregunta y responde\n- Resuelve"
+    filled = fill_pdas(f"## Contenidos y PDA\n{written}\n## Fin", ["S7.1"], 3)
+    assert filled == fill_pdas("## Contenidos y PDA\n## Fin", ["S7.1"], 3)
 
 
 def test_other_uses_of_the_word_are_not_the_section():

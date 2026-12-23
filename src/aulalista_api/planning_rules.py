@@ -68,19 +68,23 @@ _PDA_COLUMN_RE = re.compile(
 # Bajo el título de los PDA basta con cómo empieza cada columna; en otro apartado, una
 # tabla de «Eje articulador | Descripción | PDA» es de ese apartado.
 _TITLED_COLUMN_RE = re.compile(
-    rf"(?:{_PDA_COLUMN}|descripcion|ejes?)(?![a-z])(?!.*(?:evalua|sesion|actividad|criterio))"
+    rf"(?:{_PDA_COLUMN}|descripcion|ejes?)(?![a-z])(?!.*(?:evalua|eviden|sesion|activid|criteri|product|instrument|seman|trimestr|proyect|vincul|trabaj))"
 )
 # Etiquetas que abren otro contenido («**Producto:** …», «5. Ejes articuladores: …»).
 _PDA_LABEL = r"(?:campo|contenido|pda|proceso|lenguajes|saberes|etica|de lo humano)"
 _LABEL_RE = re.compile(
-    rf"[-•>\s]*(?:\* +)?(?:\d+[.)]\s*)?(?:\*\*(?!{_PDA_LABEL})[^*]+(?::\*\*|\*\*\s*:)"
-    r"|[*_]?(?:nota|observacion|ejes|producto|secuencia|sesion|dia|clase|inicio|desarrollo|cierre"
-    r"|recursos|materiales|ajustes|adecuacion|evaluacion|proposito|situacion|metodologia"
-    r"|escenario|pregunta|tarea|vinculacion|duracion|libros)\w*\b[^.:|]{0,40}(?::|$))"
+    rf"[-•>\s]*(?:\*+ +)?(?:\d+[.)]\s*)?(?:\*\*(?!{_PDA_LABEL})[^*]+(?::\*\*|\*\*\s*:)"
+    r"|[*_]*(?:(?:notas?|observacion(?:es)?|ejes|productos?|secuencia|sesion(?:es)?|dias?|clases?"
+    r"|inicio|desarrollo|cierre|recursos|materiales|ajustes|adecuacion(?:es)?|evaluacion"
+    r"|proposito|situacion|metodologia|escenario|preguntas?|tareas?|vinculacion|duracion|libros)"
+    r"\b[^.:|]{0,40}:"
+    # Sin dos puntos sólo cierra el nombre exacto de otro apartado: «Dialoga…» es un PDA.
+    r"|(?:ejes articuladores|producto|proposito|situacion problema|secuencia de actividades"
+    r"|recursos|ajustes razonables|evaluacion formativa)[*_\s]*$))"
 )
-_PRIMARY_RE = re.compile(r"\bprimarias?\b")
+_PRIMARY_RE = re.compile(r"\bprim(arias?)?\b")
 _OTHER_LEVEL_RE = re.compile(
-    r"\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos(?! heroes)|infantes)|j\.? ?n|kinder\w*"
+    r"\b(\w*secundaria|telesec\w*|sec|preescolar|jardin de (ninos|infantes)|j\.? ?n|kinder\w*"
     r"|preprimaria|prepa|preparatoria|bachillerato|cbtis|cetis|cobach|conalep|cecyt\w*)\b"
 )
 _SEE_TABLE = "Están en la tabla oficial de contenidos y PDA."
@@ -129,9 +133,10 @@ def _is_other_level(grade: int, label: str, school: str) -> bool:
         return False
     if not _PRIMARY_RE.search(school):
         return bool(_OTHER_LEVEL_RE.search(school))
-    # «Preescolar y Primaria»: sólo hasta 3.º hay duda. «Primaria J. N. Rovirosa» no la tiene.
+    # «Preescolar y Primaria»: sólo hasta 3.º hay duda. Con «Primaria», «J. N. Rovirosa» y
+    # «Niños Héroes» son nombres de persona.
     return grade <= 3 and bool(
-        _OTHER_LEVEL_RE.search(re.sub(r"\bj\.? ?n\b", "", school))
+        _OTHER_LEVEL_RE.search(re.sub(r"\bj\.? ?n\b|\bninos heroes\b", "", school))
     )
 
 
