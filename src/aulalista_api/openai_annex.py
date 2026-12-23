@@ -10,6 +10,9 @@ from typing import Any, Literal, Protocol
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
+
+from .worksheet import Worksheet
 
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -117,6 +120,10 @@ class AnnexContentData(BaseModel):
     curricular_trace: dict[str, Any] | None = None
     teacher_key: list[str] = Field(default_factory=list, max_length=40)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # Hoja con dibujos (spec 0026). La IA aún no la ve; sin ella no se guarda.
+    worksheet: SkipJsonSchema[Worksheet | None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("subtitle", "footer_note")
     @classmethod
