@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { AcentaApi } from "../src/acenta/api";
+import { SchoolContextStore } from "../src/acenta/school-context";
 import {
   BASE_CONTENTS,
   HttpGroupRepository,
+  GroupRepoManager,
   attachBeforeUnloadGuard,
   type GroupRepository,
   type GroupState,
   type HttpGroupDocument,
 } from "../src/acenta/grupo";
+import { seedExampleSchools } from "./school-fixtures";
 import { MemoryGroupRepository } from "../src/acenta/grupo/demo";
 
 const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
@@ -878,5 +881,175 @@ describe("HttpGroupRepository y cola en memoria (#187)", () => {
     await http.flush();
     http.resolveConflictKeepServer("non_class_day:2026-09-16");
     expect(http.snapshot().schoolYear.nonClassDays.find((d) => d.date === "2026-09-16")).toBeUndefined();
+  });
+});
+
+describe("cambiar de grupo con cambios sin enviar (#221)", () => {
+  const OTHER_ID = "55555555-5555-4555-8555-555555555555";
+
+  async function open(operations: () => Promise<Response>) {
+    const api = new AcentaApi(
+      { actorId: ACTOR_ID, scopeId: SCOPE_ID, csrf: "synthetic" } as never,
+      async (path) =>
+        String(path).endsWith("/operations")
+          ? operations()
+          : new Response(JSON.stringify(makeBaseDoc()), { headers: { "content-type": "application/json" } }),
+    );
+    const manager = new GroupRepoManager(false);
+    manager.sync(api, GROUP_ID);
+    const repo = manager.snapshot() as HttpGroupRepository;
+    await vi.waitFor(() => expect(repo.saveState().loaded).toBe(true));
+    return { manager, repo };
+  }
+
+  it("sin nada pendiente deja cambiar enseguida", async () => {
+    const { manager } = await open(async () => new Response(null, { status: 500 }));
+    const done = vi.fn();
+    expect(manager.settleBeforeSwitch(done)).toBe(true);
+    expect(done).not.toHaveBeenCalled();
+    manager.dispose();
+  });
+
+  it("sin red avisa y conserva la cola, también lo que se estaba escribiendo", async () => {
+    const { manager, repo } = await open(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    repo.onBeforeClose(() => {
+      if (repo.saveState().pendingCount === 0) repo.addStudent("Ana Prueba", "2026-10-05");
+    });
+    const done = vi.fn();
+    expect(manager.settleBeforeSwitch(done)).toBe(false);
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith("network"));
+    expect(repo.saveState().pendingCount).toBe(1);
+    manager.dispose();
+  });
+
+  it("si la red no contesta, avisa sin esperar para siempre", async () => {
+    const { manager, repo } = await open(() => new Promise(() => {}));
+    repo.addStudent("Ana Prueba", "2026-10-05");
+    const done = vi.fn();
+    expect(manager.settleBeforeSwitch(done, undefined, 20)).toBe(false);
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith("network"));
+    manager.dispose();
+  });
+
+  it.each([
+    [401, { detail: "unauthorized" }, "auth"],
+    [409, { detail: "conflict", current: null }, "review"],
+    [422, { detail: "invalid" }, "review"],
+    [404, { detail: "not_found" }, "review"],
+  ])("un %i no cuenta como guardado ni como falla de red", async (status, body, reason) => {
+    const { manager, repo } = await open(
+      async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+    );
+    repo.addStudent("Ana Prueba", "2026-10-05");
+    const done = vi.fn();
+    expect(manager.settleBeforeSwitch(done)).toBe(false);
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith(reason));
+    expect(repo.unsavedReason()).toBe(reason);
+    manager.dispose();
+  });
+
+  it("si el envío termina, el cambio sigue solo", async () => {
+    let answer = (_: Response) => {};
+    const { manager, repo } = await open(() => new Promise((resolve) => (answer = resolve)));
+    const operation = repo.addStudent("Ana Prueba", "2026-10-05");
+    const done = vi.fn();
+    expect(manager.settleBeforeSwitch(done)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(done).not.toHaveBeenCalled();
+    answer(
+      new Response(JSON.stringify({ operation_id: operation, changes: [] }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith(null));
+    manager.dispose();
+  });
+
+  it("un cambio cancelado tampoco avisa después", async () => {
+    let fail = () => {};
+    const { manager, repo } = await open(
+      () => new Promise((_, reject) => (fail = () => reject(new TypeError("Failed to fetch")))),
+    );
+    const store = new SchoolContextStore();
+    seedExampleSchools(store);
+    const [from, to] = store.snapshot().schools;
+    store.switchSchool(from!.id);
+    const notice = vi.fn();
+    store.setSwitchGuard((proceed, isCurrent) =>
+      manager.settleBeforeSwitch((reason) => (reason ? notice(reason) : proceed()), isCurrent),
+    );
+    repo.addStudent("Ana Prueba", "2026-10-05");
+    store.switchSchool(to!.id);
+    store.switchSchool(from!.id);
+    fail();
+    await vi.waitFor(() => expect(repo.saveState().phase).toBe("pending"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(notice).not.toHaveBeenCalled();
+    // El siguiente intento sí avisa, una sola vez.
+    store.switchSchool(to!.id);
+    await vi.waitFor(() => expect(repo.saveState().phase).toBe("saving"));
+    fail();
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledTimes(1));
+    manager.dispose();
+  });
+
+  it("volver al grupo actual cancela el cambio en espera", () => {
+    const store = new SchoolContextStore();
+    seedExampleSchools(store);
+    const [from, to] = store.snapshot().schools;
+    store.switchSchool(from!.id);
+    let proceed = () => {};
+    store.setSwitchGuard((next) => {
+      proceed = next;
+      return false;
+    });
+    store.switchSchool(to!.id);
+    store.switchSchool(from!.id);
+    proceed();
+    expect(store.snapshot().activeSchoolId).toBe(from!.id);
+  });
+
+  it("un grupo recién creado espera en la lista si el actual tiene cambios sin guardar", async () => {
+    const doc = { ...makeBaseDoc().group, id: OTHER_ID, subjects: [] };
+    const api = new AcentaApi({ actorId: ACTOR_ID, scopeId: SCOPE_ID, csrf: "synthetic" } as never, async (path) => {
+      const body = String(path).endsWith("/schools")
+        ? { id: SCHOOL_ID, name: "Escuela Nueva", shift: "Matutino", color: "#964e3b" }
+        : doc;
+      return new Response(JSON.stringify(body), { status: 201, headers: { "content-type": "application/json" } });
+    });
+    const store = new SchoolContextStore(api);
+    seedExampleSchools(store);
+    (store as unknown as { persistEnabled: boolean }).persistEnabled = true;
+    const active = store.snapshot().activeSchoolId;
+    let proceed = () => {};
+    store.setSwitchGuard((next) => {
+      proceed = next;
+      return false;
+    });
+    const input = { grade: "5.º B", startOn: "2026-08-31", endOn: "2027-07-16" };
+    expect((await store.createSchoolAndGroup({ ...input, shortName: "Escuela Nueva", shift: "Matutino" })).ok).toBe(true);
+    expect(store.snapshot().activeSchoolId).toBe(active);
+    expect(store.snapshot().schools.some((sc) => sc.id === OTHER_ID)).toBe(true);
+    proceed();
+    expect(store.snapshot().activeSchoolId).toBe(OTHER_ID);
+  });
+
+  it("la tienda de grupos no cambia hasta que el guardián lo permite", () => {
+    const store = new SchoolContextStore();
+    seedExampleSchools(store);
+    const [from, to] = store.snapshot().schools;
+    store.switchSchool(from!.id);
+    let proceed = () => {};
+    store.setSwitchGuard((next) => {
+      proceed = next;
+      return false;
+    });
+    expect(store.switchSchool(to!.id)).toBe(false);
+    expect(store.snapshot().activeSchoolId).toBe(from!.id);
+    proceed();
+    expect(store.snapshot().activeSchoolId).toBe(to!.id);
   });
 });

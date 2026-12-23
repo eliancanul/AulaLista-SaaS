@@ -121,12 +121,17 @@ function toSpace(group: GroupDoc, school: SchoolDoc): SchoolSpace {
   };
 }
 
+/** `isCurrent` deja de ser cierto cuando la docente elige otro grupo o vuelve al actual. */
+export type SwitchGuard = (proceed: () => void, isCurrent: () => boolean) => boolean;
+
 export class SchoolContextStore {
   private state: SchoolContextSnapshot = freshSnapshot();
   private listeners = new Set<() => void>();
   private closed = false;
   private persistEnabled = false;
   private pending = 0;
+  private switchRequest = 0;
+  private switchGuard: SwitchGuard | null = null;
   private readonly api?: AcentaApi;
 
   constructor(api?: AcentaApi) {
@@ -262,7 +267,35 @@ export class SchoolContextStore {
       : (school.subjects[0]?.id ?? "");
   }
 
+  /** Quien tiene cambios sin guardar decide si el cambio de grupo procede; si no, lo retoma con `proceed`. */
+  setSwitchGuard(guard: SwitchGuard | null) {
+    this.switchGuard = guard;
+  }
+
   switchSchool(schoolId: string): boolean {
+    if (this.closed) return false;
+    // Elegir otro grupo, o volver al actual, deja sin efecto un cambio que seguía en espera.
+    const request = ++this.switchRequest;
+    const leaving = this.state.activeSchoolId !== "" && this.state.activeSchoolId !== schoolId;
+    const isCurrent = () => !this.closed && request === this.switchRequest;
+    const proceed = () => {
+      if (isCurrent()) this.applySwitch(schoolId);
+    };
+    if (leaving && this.switchGuard && !this.switchGuard(proceed, isCurrent)) return false;
+    return this.applySwitch(schoolId);
+  }
+
+  /** El grupo nuevo queda en la lista y se activa sólo si el actual no tiene cambios sin guardar. */
+  private activateCreated(created: SchoolSpace) {
+    this.emit({
+      ...this.state,
+      schools: [...this.state.schools, created],
+      activeAgentMode: "orchestrator",
+    });
+    this.switchSchool(created.id);
+  }
+
+  private applySwitch(schoolId: string): boolean {
     if (this.closed) return false;
     const school = this.state.schools.find((sc) => sc.id === schoolId);
     if (!school) return false;
@@ -526,14 +559,7 @@ export class SchoolContextStore {
       )) as GroupDoc;
       if (this.closed) return { ok: false, error: "La sesión está cerrada." };
       const created = toSpace(groupDoc, schoolDoc);
-      this.emit({
-        ...this.state,
-        schools: [...this.state.schools, created],
-        activeSchoolId: created.id,
-        activeSubjectId: created.lastSubjectId,
-        activeAgentMode: "orchestrator",
-      });
-      this.persistSelection();
+      this.activateCreated(created);
       return { ok: true, group: created };
     } catch {
       return { ok: false, error: "No se pudo guardar la escuela y el grupo. Revisa los datos e intenta de nuevo." };
@@ -612,14 +638,7 @@ export class SchoolContextStore {
         shift: existing.shift,
         color: existing.color,
       });
-      this.emit({
-        ...this.state,
-        schools: [...this.state.schools, created],
-        activeSchoolId: created.id,
-        activeSubjectId: created.lastSubjectId,
-        activeAgentMode: "orchestrator",
-      });
-      this.persistSelection();
+      this.activateCreated(created);
       return { ok: true, group: created };
     } catch {
       return { ok: false, error: "No se pudo guardar el grupo. Revisa los datos e intenta de nuevo." };

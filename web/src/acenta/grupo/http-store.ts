@@ -1209,6 +1209,22 @@ export class HttpGroupRepository implements GroupRepository {
     };
   };
 
+  /** Encola lo que aún se está escribiendo y dice qué impide dar todo por guardado. */
+  unsavedReason(): UnsavedReason | null {
+    if (this.closed) return null;
+    for (const hook of this.beforeCloseListeners) {
+      try {
+        hook();
+      } catch {
+        // Un hook externo no bloquea el cambio de grupo.
+      }
+    }
+    if (this.queue.some((op) => op.status === "paused_auth")) return "auth";
+    // Un 422 ya salió de la cola, pero lo escrito y su error sólo viven aquí.
+    if (this.conflicts.size > 0 || this.validationErrors.size > 0) return "review";
+    return this.saveState().hasUnsavedChanges ? "network" : null;
+  }
+
   close(): void {
     if (this.closed) return;
     const hooks = Array.from(this.beforeCloseListeners);
@@ -1830,6 +1846,9 @@ export function attachBeforeUnloadGuard(
  * de `(api, activeGroupId)` (y modo demo), de modo que crear o eliminar OTROS
  * grupos sin cambiar `activeGroupId` nunca cierra el repositorio ni vacía su cola.
  */
+/** Red caída, sesión vencida, o un conflicto o rechazo que la docente debe revisar. */
+export type UnsavedReason = "network" | "auth" | "review";
+
 export class GroupRepoManager {
   private readonly isDemo: boolean;
   private readonly loadDemoRepo?: () => Promise<GroupRepository>;
@@ -1908,9 +1927,29 @@ export class GroupRepoManager {
 
   reload(): void {
     if (this.disposed) return;
-    if (this.repo && this.repo instanceof HttpGroupRepository) {
+    // Releer del servidor taparía lo que aún no se guarda.
+    if (this.repo instanceof HttpGroupRepository && !this.repo.unsavedReason()) {
       void this.repo.load();
     }
+  }
+
+  /**
+   * Al cambiar de grupo se cierra su repositorio y con él su cola (#221). Devuelve true si no hay
+   * nada sin guardar; si lo hay, lo intenta enviar y llama a `done` con lo que falte, o null,
+   * salvo que el cambio ya no esté vigente.
+   */
+  settleBeforeSwitch(
+    done: (reason: UnsavedReason | null) => void,
+    isCurrent: () => boolean = () => true,
+    waitMs = 4_000,
+  ): boolean {
+    const repo = this.repo;
+    if (!(repo instanceof HttpGroupRepository) || !repo.unsavedReason()) return true;
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+    void Promise.race([repo.flush(), timeout]).then(() => {
+      if (this.repo === repo && isCurrent()) done(repo.unsavedReason());
+    });
+    return false;
   }
 
   dispose(): void {

@@ -471,6 +471,16 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   });
   expect(blockedUnload).toBe(true);
 
+  // Cambiar de grupo con eso pendiente avisa y no lo pierde.
+  await switchSchool(page, "Primaria Juárez");
+  const networkNotice = page.getByRole("dialog", { name: "Hay fallas de red" });
+  await expect(networkNotice).toBeVisible();
+  await networkNotice.getByRole("button", { name: "Quedarme en este grupo" }).click();
+  await expect(networkNotice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Cambiar grupo activo/ })).toContainText("4.º A");
+  await openSection(page, "Bitácora");
+  await expect(syncStack).toBeVisible();
+
   // Restore network and flush pending queue.
   await page.unroute("**/scopes/*/groups/*/operations");
   const recoveryWrite = page.waitForResponse(
@@ -499,6 +509,32 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       .getByRole("group", { name: "Asistencia de Cárdenas Soto, Valentina" })
       .getByRole("button", { name: "Retardo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+
+  // «Cambiar sin guardar» descarta sólo lo pendiente; con red lenta, el cambio espera y sigue solo.
+  const operationsUrl = "**/scopes/*/groups/*/operations";
+  const activeGroup = page.getByRole("button", { name: /^Cambiar grupo activo/ });
+  await page.route(operationsUrl, (route) => route.abort("failed"));
+  await valentinaAttGroup.getByRole("button", { name: "Faltó", exact: true }).click();
+  await switchSchool(page, "Primaria Juárez");
+  await networkNotice.getByRole("button", { name: "Cambiar sin guardar" }).click();
+  await expect(activeGroup).toContainText("5.º B");
+  await page.unroute(operationsUrl);
+  await switchSchool(page, "Primaria Reforma");
+  await openSection(page, "Bitácora");
+  const lateMark = valentinaAttGroup.getByRole("button", { name: "Retardo", exact: true });
+  await expect(lateMark).toHaveAttribute("aria-pressed", "true");
+  await page.route(operationsUrl, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await valentinaAttGroup.getByRole("button", { name: "Faltó", exact: true }).click();
+  await switchSchool(page, "Primaria Juárez");
+  await expect(activeGroup).toContainText("5.º B");
+  await expect(networkNotice).toHaveCount(0);
+  await page.unroute(operationsUrl);
+  await switchSchool(page, "Primaria Reforma");
+  await openSection(page, "Bitácora");
+  await expect(valentinaAttGroup.getByRole("button", { name: "Faltó", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // ------------------------------------------------------------------ (e2) Material de Luna: escribiendo, tarjeta y panel con pestañas
   await openSection(page, "Inicio");
@@ -544,6 +580,16 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await closeInactive.click();
   await expect(sidePanel.getByRole("tab", { selected: true })).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(sidePanel).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  // «Cerrar todo» con un PDF y Contexto abiertos tampoco pierde el foco.
+  await docCards.first().getByRole("button", { name: "Abrir" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Opciones del chat", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Revisar contexto", exact: true }).click();
+  await expect(sidePanel.getByRole("tab")).toHaveCount(2);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await sidePanel.getByRole("button", { name: /^Cerrar todo/ }).click();
   await expect(sidePanel).toHaveCount(0);
   await expect(composer).toBeFocused();
   await page.setViewportSize({ width: 1700, height: 900 });
