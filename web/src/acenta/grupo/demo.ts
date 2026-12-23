@@ -156,6 +156,7 @@ export class MemoryGroupRepository implements GroupRepository {
 
   private readonly staticSaveState: GroupSaveState = {
     phase: "synced",
+    loaded: true,
     pendingCount: 0,
     hasUnsavedChanges: false,
     pending: [],

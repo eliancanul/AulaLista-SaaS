@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
+
+/** Margen con el borde de la pantalla y alto de la barra superior, en px. */
+const EDGE = 14;
+const TOPBAR = 58;
 
 /** Grupos de la cuenta reunidos por escuela, en el orden en que llegan. */
 export function groupsBySchool(schools: readonly SchoolSpace[]): { id: string; name: string; groups: SchoolSpace[] }[] {
@@ -33,24 +37,48 @@ export function SchoolSwitcher({
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
+  const menu = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       if (!wrap.current?.contains(event.target as Node)) setOpen(false);
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [open]);
+
+  // El menú cabe siempre en la pantalla, venga de donde venga el botón; el foco entra al grupo activo.
+  useLayoutEffect(() => {
+    const box = menu.current;
+    const button = trigger.current?.getBoundingClientRect();
+    if (!open || !box || !button) return;
+    const width = Math.min(320, window.innerWidth - 2 * EDGE);
+    const start = align === "end" ? button.right - width : button.left;
+    const left = Math.min(Math.max(start, EDGE), window.innerWidth - EDGE - width);
+    const room = direction === "up" ? button.top - TOPBAR : window.innerHeight - button.bottom;
+    box.style.width = `${width}px`;
+    box.style.left = `${left - button.left}px`;
+    box.style.maxHeight = `${Math.max(160, Math.min(420, room - 8 - EDGE))}px`;
+    box.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [open, align, direction]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) return;
+    if (event.key === "Escape") {
+      // Antes que el panel o la conversación: Escape cierra sólo este menú.
       event.stopPropagation();
       setOpen(false);
       trigger.current?.focus();
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+      return;
+    }
+    const options = [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    const at = options.indexOf(document.activeElement as HTMLElement);
+    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: options.length - 1 }[event.key];
+    if (next === undefined || (at < 0 && event.key !== "Home" && event.key !== "End")) return;
+    event.preventDefault();
+    options[Math.min(Math.max(next, 0), options.length - 1)]?.focus();
+  };
 
   if (!schools.length) {
     // Una cuenta sin grupos no muestra un grupo inventado: invita a crear el primero.
@@ -63,7 +91,14 @@ export function SchoolSwitcher({
   }
 
   return (
-    <div className="school-chip-wrap" ref={wrap}>
+    <div
+      className="school-chip-wrap"
+      ref={wrap}
+      onKeyDown={onKeyDown}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
         ref={trigger}
         type="button"
@@ -81,7 +116,7 @@ export function SchoolSwitcher({
         <UiIcon name="chevron-down" size={14} />
       </button>
       {open && (
-        <div className={`school-chip-menu${direction === "up" ? " is-up" : ""}${align === "end" ? " is-end" : ""}`}>
+        <div ref={menu} className={`school-chip-menu${direction === "up" ? " is-up" : ""}`}>
           <div role="listbox" aria-label="Escuelas y grupos">
             {groupsBySchool(schools).map((school) => (
               <div key={school.id} role="group" aria-label={school.name}>
@@ -94,6 +129,7 @@ export function SchoolSwitcher({
                     type="button"
                     role="option"
                     aria-selected={group.id === active.id}
+                    tabIndex={group.id === active.id ? 0 : -1}
                     aria-label={`${group.grade} · ${group.shortName} · ${group.shift}`}
                     className="barro-menu-btn school-chip-option"
                     onClick={() => {

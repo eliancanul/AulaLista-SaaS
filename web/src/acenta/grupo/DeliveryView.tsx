@@ -48,7 +48,7 @@ export function DeliveryView({ topbarSlot }: { topbarSlot?: HTMLElement | null }
       id: "attendance",
       status: delivery.status.attendance,
       badge: STATUS_TEXT[delivery.status.attendance],
-      detail: `Total de asistencias, inasistencias y retardos por alumno · ${delivery.attendance.classDays} días de clase`,
+      detail: `Total de asistencias, inasistencias y retardos por alumno · lista tomada ${delivery.daysTaken} de ${delivery.attendance.classDays} días de clase`,
     },
     {
       id: "planning",

@@ -25,7 +25,7 @@ it("deriva las tarjetas de «Lo que sigue» solo de datos del grupo", () => {
   expect(annexes.action).toEqual({ label: "Registrar anexos", target: "bitacora" });
   const delivery = cards[2]!;
   expect(delivery.title).toBe("Entrega de noviembre");
-  expect(delivery.progress).toEqual({ value: 5, max: 5 });
+  expect(delivery.text).toBe("5 de 5 apartados listos");
   expect(delivery.action.target).toBe("entrega");
 });
 

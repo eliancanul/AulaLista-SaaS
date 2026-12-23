@@ -54,6 +54,8 @@ export interface GroupValidationEntry {
 
 export interface GroupSaveState {
   phase: "idle" | "loading" | "synced" | "saving" | "pending" | "paused_auth" | "conflict" | "error";
+  /** Falso hasta la primera carga confirmada: antes, la instantánea está vacía y no dice nada del grupo. */
+  loaded: boolean;
   pendingCount: number;
   hasUnsavedChanges: boolean;
   pending: PendingGroupOperation[];

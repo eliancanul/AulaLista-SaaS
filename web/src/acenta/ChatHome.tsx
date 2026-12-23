@@ -12,10 +12,9 @@ export type TodayTarget = "bitacora" | "entrega";
 
 export interface TodayCard {
   id: "attendance" | "annexes" | "delivery";
-  badge: { tone: "wait" | "ok" | "mute"; label: string };
+  badge: { tone: "wait" | "ok"; label: string };
   title: string;
   text?: string;
-  progress?: { value: number; max: number };
   action: { label: string; target: TodayTarget };
 }
 
@@ -33,7 +32,7 @@ function joinList(items: string[]): string {
 }
 
 /**
- * Pasos de «Lo que sigue» derivadas solo de lo que ya guarda el grupo.
+ * Pasos de «Lo que sigue» derivados solo de lo que ya guarda el grupo.
  * Una tarjeta sin dato real se omite en vez de inventar cifras.
  */
 export function buildTodayCards(state: GroupState): TodayCard[] {
@@ -80,7 +79,7 @@ export function buildTodayCards(state: GroupState): TodayCard[] {
       );
       cards.push({
         id: "annexes",
-        badge: { tone: "mute", label: plural(annexes.length, "anexo", "anexos") },
+        badge: { tone: pending ? "wait" : "ok", label: plural(annexes.length, "anexo", "anexos") },
         title: numbers.length === annexes.length
           ? `${annexes.length === 1 ? "Anexo" : "Anexos"} ${joinList(numbers)}`
           : joinList(annexes.map((a) => a.title)),
@@ -99,7 +98,6 @@ export function buildTodayCards(state: GroupState): TodayCard[] {
     badge: ready === statuses.length ? { tone: "ok", label: "Lista" } : { tone: "wait", label: "En curso" },
     title: `Entrega de ${monthName(month).toLowerCase()}`,
     text: `${ready} de ${statuses.length} apartados listos`,
-    progress: { value: ready, max: statuses.length },
     action: { label: "Ver entrega", target: "entrega" },
   });
 
@@ -107,9 +105,9 @@ export function buildTodayCards(state: GroupState): TodayCard[] {
 }
 
 /** Marca de Luna en un disco de vidrio. */
-export function LunaAvatar({ size = "sm" }: { size?: "sm" | "lg" }) {
+export function LunaAvatar() {
   return (
-    <span className={`luna-avatar is-${size}`} aria-hidden="true">
+    <span className="luna-avatar" aria-hidden="true">
       <LogoMark />
     </span>
   );

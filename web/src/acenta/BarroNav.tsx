@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { View } from "./controller";
 import type { SchoolSpace } from "./school-context";
 import { Capsule } from "./documents-ui";
-import { Logo, UiIcon, type UiIconName } from "./ui";
+import { Logo, LogoMark, UiIcon, type UiIconName } from "./ui";
 import {
   APPEARANCE_LABELS,
   useAppearance,
@@ -219,6 +219,7 @@ export function BarroTopBar({
         onClick={() => navigateAndClose("home")}
       >
         <Logo />
+        <LogoMark />
       </button>
 
       <nav className="barro-nav" aria-label="Secciones">

@@ -33,6 +33,7 @@ import "./luna/luna.css";
 
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 type DemoImportModule = typeof import("./luna/demo-import");
+const NO_LUNA_TURNS: LunaTurn[] = [];
 let demoImportCache: DemoImportModule | null = null;
 const demoImportPromise: Promise<DemoImportModule> | null = IS_DEMO
   ? import("./luna/demo-import").then((mod) => {
@@ -301,7 +302,15 @@ export function Chat({
   const [isMultiline, setIsMultiline] = useState(false);
 
   // Luna local cards, printer prefs, autocomplete & side-by-side split pane (strictly in memory)
-  const [lunaTurns, setLunaTurns] = useState<LunaTurn[]>([]);
+  // Cada grupo tiene los suyos: un turno pendiente de 4.º A nunca se reintenta ni se deshace en 3.º B.
+  const [lunaTurnsByGroup, setLunaTurnsByGroup] = useState<Record<string, LunaTurn[]>>({});
+  const lunaGroupId = activeSchool.id;
+  const lunaTurns = lunaTurnsByGroup[lunaGroupId] ?? NO_LUNA_TURNS;
+  const setLunaTurns = (next: LunaTurn[] | ((prev: LunaTurn[]) => LunaTurn[])) =>
+    setLunaTurnsByGroup((all) => ({
+      ...all,
+      [lunaGroupId]: typeof next === "function" ? next(all[lunaGroupId] ?? NO_LUNA_TURNS) : next,
+    }));
   const lunaTurnsRef = useRef<LunaTurn[]>(lunaTurns);
   lunaTurnsRef.current = lunaTurns;
   const [printerPrefs, setPrinterPrefs] = useState<PrinterPrefs>(() => ({ ...DEFAULT_PRINTER_PREFS }));
@@ -457,7 +466,8 @@ export function Chat({
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
-  }, [groupRepo, printerPrefs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupRepo, lunaGroupId, printerPrefs]);
 
   const busy = activeStatus === "sending" || activeStatus === "loading";
   const canClearContext = useAgentChat
@@ -1432,7 +1442,7 @@ export function Chat({
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>
       </div>}
       {!groupRepo && !useAgentChat && (state.availability === "loading" || agentState.availability === "loading") && <p role="status" className="chat-whisper-status">Comprobando disponibilidad del chat…</p>}
-      {isHome && groupRepo && groupState && (
+      {isHome && groupRepo && groupState && groupSaveState?.loaded !== false && (
         <>
           <NextSteps cards={buildTodayCards(groupState)} onNavigate={goToday} />
           {IS_DEMO && <p className="chat-home-note">Luna en modo de ejemplo: entiende frases cortas y no usa IA.</p>}

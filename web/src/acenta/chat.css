@@ -39,7 +39,7 @@
   gap: 0;
 }
 
-/* Inicio: saludo, composer, sugerencias y «Para hoy» centrados en la columna */
+/* Inicio: saludo, composer y «Lo que sigue» centrados en la columna */
 .chat-panel.conversation-panel.is-empty:not(.with-panel):not(.is-archive) {
   grid-template-rows: auto auto;
   align-content: center;
@@ -257,14 +257,9 @@
   color: var(--ink);
 }
 
-.luna-avatar.is-sm {
+.luna-avatar {
   width: 32px;
   height: 32px;
-}
-
-.luna-avatar.is-lg {
-  width: 60px;
-  height: 60px;
 }
 
 .luna-avatar .logo-mark {
@@ -866,7 +861,6 @@
   color: var(--ink-4);
 }
 
-/* Sugerencias bajo el composer del inicio */
 /* «Lo que sigue» */
 .chat-next {
   width: 100%;
@@ -1238,7 +1232,7 @@
     column-gap: 10px;
   }
 
-  .luna-avatar.is-sm {
+  .luna-avatar {
     width: 28px;
     height: 28px;
   }
