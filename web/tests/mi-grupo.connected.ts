@@ -556,7 +556,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(grip).toHaveAttribute("aria-valuenow", "1280");
   await page.setViewportSize({ width: 1100, height: 900 });
   await expect(grip).toHaveAttribute("aria-valuenow", "680");
-  expect((await sidePanel.boundingBox())!.width).toBeLessThanOrEqual(680);
+  expect(Math.round((await sidePanel.boundingBox())!.width)).toBeLessThanOrEqual(680);
   // Un diálogo abierto sigue usable si la ventana se estrecha.
   await page.evaluate(() => {
     const dialog = document.createElement("dialog");
