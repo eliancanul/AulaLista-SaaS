@@ -64,7 +64,9 @@ async function openCicloEscolar(page: Page) {
   await expect(page.getByRole("region", { name: "Ciclo escolar" })).toBeVisible();
 }
 
+// El grupo se elige desde Inicio (o Escuela); los detalles no repiten el selector.
 async function switchSchool(page: Page, labelFragment: string) {
+  await openSection(page, "Inicio");
   await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
   const listbox = page.getByRole("listbox", { name: "Escuelas y grupos" });
   await expect(listbox).toBeVisible();
@@ -278,6 +280,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
 
   // Verify School 2 roster survived cleaned and isolated from School 1.
   await switchSchool(page, "Primaria Juárez");
+  await openSection(page, "Alumnos");
   await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(2);
   await expect(studentsRegion).toContainText("Domínguez Ruiz, Diego");
   await expect(studentsRegion).toContainText("Estrada Luna, Camila");
@@ -292,6 +295,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
 
   // Switch back to School 1 and verify school year + 3 editable trimesters persisted.
   await switchSchool(page, "Primaria Reforma");
+  await openSection(page, "Alumnos");
   await expect(studentsRegion.locator(".gp-students-table tbody tr")).toHaveCount(3);
 
   await openCicloEscolar(page);

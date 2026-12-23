@@ -162,3 +162,25 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`escuela-${width}.png`), fullPage: true });
   });
 }
+
+test("el compositor no alterna entre una y varias líneas cuando el texto apenas cabe", async ({ page }) => {
+  const loops: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Maximum update depth")) loops.push(message.text());
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mountBarro(page);
+  const input = page.locator("#chat-message");
+  await input.fill("faltó Mateo");
+  await input.press("Enter");
+  await expect(page.getByRole("article", { name: "Respuesta de Luna" }).first()).toBeVisible();
+
+  // Cada largo pasa por el punto donde cabe a lo ancho, pero no junto al selector.
+  const text = "Borrador privado que nadie ha enviado todavía a Luna";
+  for (let length = 1; length <= text.length; length++) await input.fill(text.slice(0, length));
+  await expect(page.locator(".chat-composer")).toHaveClass(/is-multiline/);
+  expect(loops).toEqual([]);
+
+  await input.fill("");
+  await expect(page.locator(".chat-composer")).not.toHaveClass(/is-multiline/);
+});

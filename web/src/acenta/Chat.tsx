@@ -375,7 +375,9 @@ export function Chat({
     el.style.height = "24px";
     const natural = el.scrollHeight;
     const nextMultiline = raw.includes("\n") || natural > 30;
-    setIsMultiline(nextMultiline);
+    // Una vez en varias líneas se queda ahí hasta vaciarse: el texto puede caber a lo ancho
+    // y no caber junto al selector, y volver atrás alternaría sin fin.
+    if (nextMultiline) setIsMultiline(true);
     const clamped = Math.max(24, Math.min(144, natural));
     el.style.height = `${clamped}px`;
     el.style.overflowY = natural > 144 ? "auto" : "hidden";
