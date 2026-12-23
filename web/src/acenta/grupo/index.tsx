@@ -48,6 +48,7 @@ export { GroupNotLoaded, useRepoSaveState } from "./shared";
 export { BASE_CONTENTS } from "./catalog";
 export {
   GroupRepoManager,
+  type UnsavedReason,
   HttpGroupRepository,
   attachBeforeUnloadGuard,
   localTodayISO,

@@ -127,6 +127,7 @@ export class SchoolContextStore {
   private closed = false;
   private persistEnabled = false;
   private pending = 0;
+  private switchRequest = 0;
   private switchGuard: ((proceed: () => void) => boolean) | null = null;
   private readonly api?: AcentaApi;
 
@@ -270,9 +271,24 @@ export class SchoolContextStore {
 
   switchSchool(schoolId: string): boolean {
     if (this.closed) return false;
+    // Elegir otro grupo, o volver al actual, deja sin efecto un cambio que seguía en espera.
+    const request = ++this.switchRequest;
     const leaving = this.state.activeSchoolId !== "" && this.state.activeSchoolId !== schoolId;
-    if (leaving && this.switchGuard && !this.switchGuard(() => void this.applySwitch(schoolId))) return false;
+    const proceed = () => {
+      if (request === this.switchRequest) this.applySwitch(schoolId);
+    };
+    if (leaving && this.switchGuard && !this.switchGuard(proceed)) return false;
     return this.applySwitch(schoolId);
+  }
+
+  /** El grupo nuevo queda en la lista y se activa sólo si el actual no tiene cambios sin guardar. */
+  private activateCreated(created: SchoolSpace) {
+    this.emit({
+      ...this.state,
+      schools: [...this.state.schools, created],
+      activeAgentMode: "orchestrator",
+    });
+    this.switchSchool(created.id);
   }
 
   private applySwitch(schoolId: string): boolean {
@@ -539,14 +555,7 @@ export class SchoolContextStore {
       )) as GroupDoc;
       if (this.closed) return { ok: false, error: "La sesión está cerrada." };
       const created = toSpace(groupDoc, schoolDoc);
-      this.emit({
-        ...this.state,
-        schools: [...this.state.schools, created],
-        activeSchoolId: created.id,
-        activeSubjectId: created.lastSubjectId,
-        activeAgentMode: "orchestrator",
-      });
-      this.persistSelection();
+      this.activateCreated(created);
       return { ok: true, group: created };
     } catch {
       return { ok: false, error: "No se pudo guardar la escuela y el grupo. Revisa los datos e intenta de nuevo." };
@@ -625,14 +634,7 @@ export class SchoolContextStore {
         shift: existing.shift,
         color: existing.color,
       });
-      this.emit({
-        ...this.state,
-        schools: [...this.state.schools, created],
-        activeSchoolId: created.id,
-        activeSubjectId: created.lastSubjectId,
-        activeAgentMode: "orchestrator",
-      });
-      this.persistSelection();
+      this.activateCreated(created);
       return { ok: true, group: created };
     } catch {
       return { ok: false, error: "No se pudo guardar el grupo. Revisa los datos e intenta de nuevo." };

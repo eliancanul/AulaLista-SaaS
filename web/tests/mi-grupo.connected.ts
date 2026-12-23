@@ -510,6 +510,32 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       .getByRole("button", { name: "Retardo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 
+  // «Cambiar sin guardar» descarta sólo lo pendiente; con red lenta, el cambio espera y sigue solo.
+  const operationsUrl = "**/scopes/*/groups/*/operations";
+  const activeGroup = page.getByRole("button", { name: /^Cambiar grupo activo/ });
+  await page.route(operationsUrl, (route) => route.abort("failed"));
+  await valentinaAttGroup.getByRole("button", { name: "Faltó", exact: true }).click();
+  await switchSchool(page, "Primaria Juárez");
+  await networkNotice.getByRole("button", { name: "Cambiar sin guardar" }).click();
+  await expect(activeGroup).toContainText("5.º B");
+  await page.unroute(operationsUrl);
+  await switchSchool(page, "Primaria Reforma");
+  await openSection(page, "Bitácora");
+  const lateMark = valentinaAttGroup.getByRole("button", { name: "Retardo", exact: true });
+  await expect(lateMark).toHaveAttribute("aria-pressed", "true");
+  await page.route(operationsUrl, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await valentinaAttGroup.getByRole("button", { name: "Faltó", exact: true }).click();
+  await switchSchool(page, "Primaria Juárez");
+  await expect(activeGroup).toContainText("5.º B");
+  await expect(networkNotice).toHaveCount(0);
+  await page.unroute(operationsUrl);
+  await switchSchool(page, "Primaria Reforma");
+  await openSection(page, "Bitácora");
+  await expect(valentinaAttGroup.getByRole("button", { name: "Faltó", exact: true })).toHaveAttribute("aria-pressed", "true");
+
   // ------------------------------------------------------------------ (e2) Material de Luna: escribiendo, tarjeta y panel con pestañas
   await openSection(page, "Inicio");
   await page.route("**/agent-chat/channels/*/turns", async (route) => {

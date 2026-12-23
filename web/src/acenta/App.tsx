@@ -53,6 +53,7 @@ import { SchoolView, SchoolWithoutGroup } from "./SchoolView";
 import { SchoolsGroupsDialog } from "./SchoolsGroupsDialog";
 import {
   GroupRepoManager,
+  type UnsavedReason,
   GroupWorkspaceView,
 } from "./grupo";
 
@@ -67,6 +68,12 @@ import {
   captureViewportScreenshot,
   type CapturedScreenshot,
 } from "./screen-capture";
+const UNSAVED_NOTICES: Record<UnsavedReason, { title: string; next: string }> = {
+  network: { title: "Hay fallas de red", next: "Sigue aquí y se enviará al volver la conexión." },
+  auth: { title: "Tu sesión venció", next: "Sigue aquí; inicia sesión de nuevo para guardarlo." },
+  review: { title: "Hay cambios por revisar", next: "Revísalo en este grupo antes de cambiar." },
+};
+
 export function AccessView() {
   const [auth] = useState(() => new AuthController());
   useEffect(() => { void auth.start(); }, [auth]);
@@ -534,21 +541,15 @@ function Workspace({
   }, [groupRepoManager, controller.api, schoolState.activeSchoolId]);
   useEffect(() => () => groupRepoManager.dispose(), [groupRepoManager]);
   // Sin red, cambiar de grupo perdería lo que falta por enviar: se avisa antes (#221).
-  const [blockedSwitch, setBlockedSwitch] = useState<{ proceed: () => void } | null>(null);
+  const [blockedSwitch, setBlockedSwitch] = useState<{ reason: UnsavedReason; proceed: () => void } | null>(null);
   useEffect(() => {
-    let latest = 0;
-    controller.schools.setSwitchGuard((proceed) => {
-      const request = ++latest;
-      return groupRepoManager.settleBeforeSwitch((saved) => {
-        if (request !== latest) return;
-        if (saved) proceed();
-        else setBlockedSwitch({ proceed });
-      });
-    });
-    return () => {
-      latest = -1;
-      controller.schools.setSwitchGuard(null);
-    };
+    controller.schools.setSwitchGuard((proceed) =>
+      groupRepoManager.settleBeforeSwitch((reason) => {
+        if (reason) setBlockedSwitch({ reason, proceed });
+        else proceed();
+      }),
+    );
+    return () => controller.schools.setSwitchGuard(null);
   }, [controller, groupRepoManager]);
   const [showEditor, setShowEditor] = useState(!!s.editor);
   const [logoutGuard] = useState(() => new EditorExitGuard(controller,
@@ -841,9 +842,9 @@ function Workspace({
                         aria-selected={isCurrent}
                         className={`school-menu-item${isCurrent ? " active" : ""}`}
                         onClick={() => {
-                          controller.schools.switchSchool(sc.id);
+                          const switched = controller.schools.switchSchool(sc.id);
                           setSchoolMenuOpen(false);
-                          if (s.view !== "home" && s.view !== "chat") {
+                          if (switched && s.view !== "home" && s.view !== "chat") {
                             controller.navigate("home");
                           }
                         }}
@@ -1579,11 +1580,11 @@ function Workspace({
         />
       )}
       {blockedSwitch && (
-        <Dialog title="Hay fallas de red" onClose={() => setBlockedSwitch(null)}>
-          <h2>Hay fallas de red</h2>
+        <Dialog title={UNSAVED_NOTICES[blockedSwitch.reason].title} onClose={() => setBlockedSwitch(null)}>
+          <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
           <p>
-            Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda. Sigue aquí y se
-            enviará al volver la conexión.
+            Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda.{" "}
+            {UNSAVED_NOTICES[blockedSwitch.reason].next}
           </p>
           <footer>
             <button type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
