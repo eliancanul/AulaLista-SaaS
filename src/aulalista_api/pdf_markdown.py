@@ -131,7 +131,9 @@ def normalize_math(text: str) -> str:
 _CODE_RE = re.compile(r"`([^`]+)`")
 # Guiones bajos sólo alrededor de letras: «_/4» es un espacio en blanco, no énfasis.
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*|__(?=[^\W\d_])(.+?)(?<=[^\W\d_])__")
-_ITALIC_RE = re.compile(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<![\w_])_(?=[^\W\d_])([^_\n]+?)(?<=[^\W\d_])_(?![\w_])")
+_ITALIC_RE = re.compile(
+    r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<![\w_])_(?=[^\W\d_])([^_\n]+?)(?<=[^\W\d_])_(?![\w_])"
+)
 _LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 
@@ -143,10 +145,14 @@ def _drop_unsupported(text: str, font: str = BODY) -> str:
 def inline(text: str) -> str:
     text = _drop_unsupported(normalize_math(text))
     text = escape(text)
-    text = _LINK_RE.sub(lambda m: f'<link href="{m.group(2)}" color="#c4664f">{m.group(1)}</link>', text)
+    text = _LINK_RE.sub(
+        lambda m: f'<link href="{m.group(2)}" color="#c4664f">{m.group(1)}</link>', text
+    )
     text = _CODE_RE.sub(lambda m: f'<font name="Courier">{m.group(1)}</font>', text)
     text = _BOLD_RE.sub(lambda m: f"<b>{m.group(1) or m.group(2)}</b>", text)
-    text = _ITALIC_RE.sub(lambda m: f'<font color="#4a423c">{m.group(1) or m.group(2)}</font>', text)
+    text = _ITALIC_RE.sub(
+        lambda m: f'<font color="#4a423c">{m.group(1) or m.group(2)}</font>', text
+    )
     return text
 
 
@@ -215,11 +221,7 @@ def parse_blocks(markdown: str) -> list[Block]:
             blocks.append(Block("rule"))
             i += 1
             continue
-        if (
-            "|" in stripped
-            and i + 1 < len(lines)
-            and _TABLE_SEP_RE.match(lines[i + 1])
-        ):
+        if "|" in stripped and i + 1 < len(lines) and _TABLE_SEP_RE.match(lines[i + 1]):
             rows = [_split_row(stripped)]
             i += 2
             while i < len(lines) and "|" in lines[i] and lines[i].strip():
@@ -262,7 +264,11 @@ def parse_blocks(markdown: str) -> list[Block]:
                 or cs.startswith(("```", ">"))
                 or _UL_RE.match(cur)
                 or _OL_RE.match(cur)
-                or ("|" in cs and i + 1 < len(lines) and _TABLE_SEP_RE.match(lines[i + 1]))
+                or (
+                    "|" in cs
+                    and i + 1 < len(lines)
+                    and _TABLE_SEP_RE.match(lines[i + 1])
+                )
             ):
                 break
             para.append(cur)
@@ -279,20 +285,65 @@ def _paragraph_markup(lines: list[str]) -> str:
 def _styles() -> dict[str, ParagraphStyle]:
     _fonts()
     base = ParagraphStyle(
-        "body", fontName=BODY, fontSize=10.5, leading=14.5, textColor=INK,
-        alignment=TA_LEFT, spaceAfter=6,
+        "body",
+        fontName=BODY,
+        fontSize=10.5,
+        leading=14.5,
+        textColor=INK,
+        alignment=TA_LEFT,
+        spaceAfter=6,
     )
     return {
         "body": base,
-        "title": ParagraphStyle("title", parent=base, fontName=TITLE, fontSize=24, leading=28, spaceAfter=4),
-        "meta": ParagraphStyle("meta", parent=base, fontSize=9, leading=12, textColor=MUTED, spaceAfter=10),
-        "h1": ParagraphStyle("h1", parent=base, fontName=TITLE, fontSize=19, leading=23, spaceBefore=10, spaceAfter=6),
-        "h2": ParagraphStyle("h2", parent=base, fontName=BOLD, fontSize=13.5, leading=17, spaceBefore=12, spaceAfter=5, textColor=ACCENT),
-        "h3": ParagraphStyle("h3", parent=base, fontName=BOLD, fontSize=11.5, leading=15, spaceBefore=8, spaceAfter=4),
-        "cell": ParagraphStyle("cell", parent=base, fontSize=9.5, leading=12.5, spaceAfter=0),
-        "cellhead": ParagraphStyle("cellhead", parent=base, fontName=BOLD, fontSize=9.5, leading=12.5, spaceAfter=0),
+        "title": ParagraphStyle(
+            "title", parent=base, fontName=TITLE, fontSize=24, leading=28, spaceAfter=4
+        ),
+        "meta": ParagraphStyle(
+            "meta", parent=base, fontSize=9, leading=12, textColor=MUTED, spaceAfter=10
+        ),
+        "h1": ParagraphStyle(
+            "h1",
+            parent=base,
+            fontName=TITLE,
+            fontSize=19,
+            leading=23,
+            spaceBefore=10,
+            spaceAfter=6,
+        ),
+        "h2": ParagraphStyle(
+            "h2",
+            parent=base,
+            fontName=BOLD,
+            fontSize=13.5,
+            leading=17,
+            spaceBefore=12,
+            spaceAfter=5,
+            textColor=ACCENT,
+        ),
+        "h3": ParagraphStyle(
+            "h3",
+            parent=base,
+            fontName=BOLD,
+            fontSize=11.5,
+            leading=15,
+            spaceBefore=8,
+            spaceAfter=4,
+        ),
+        "cell": ParagraphStyle(
+            "cell", parent=base, fontSize=9.5, leading=12.5, spaceAfter=0
+        ),
+        "cellhead": ParagraphStyle(
+            "cellhead",
+            parent=base,
+            fontName=BOLD,
+            fontSize=9.5,
+            leading=12.5,
+            spaceAfter=0,
+        ),
         "quote": ParagraphStyle("quote", parent=base, leftIndent=14, textColor=MUTED),
-        "code": ParagraphStyle("code", parent=base, fontName="Courier", fontSize=9, leading=11.5),
+        "code": ParagraphStyle(
+            "code", parent=base, fontName="Courier", fontSize=9, leading=11.5
+        ),
     }
 
 
@@ -362,7 +413,13 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
     out: list = []
     for block in blocks:
         if block.kind == "heading":
-            style = st["h1"] if block.level == 1 else st["h2"] if block.level == 2 else st["h3"]
+            style = (
+                st["h1"]
+                if block.level == 1
+                else st["h2"]
+                if block.level == 2
+                else st["h3"]
+            )
             out.append(_para(inline(block.lines[0]), style))
         elif block.kind == "paragraph":
             out.append(_para(_paragraph_markup(block.lines), st["body"]))
@@ -377,9 +434,15 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
         elif block.kind == "quote":
             out.append(_para(_paragraph_markup(block.lines), st["quote"]))
         elif block.kind == "rule":
-            out.append(HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=4, spaceAfter=8))
+            out.append(
+                HRFlowable(
+                    width="100%", thickness=0.6, color=RULE, spaceBefore=4, spaceAfter=8
+                )
+            )
         elif block.kind == "code":
-            out.append(Preformatted(_drop_unsupported("\n".join(block.lines)), st["code"]))
+            out.append(
+                Preformatted(_drop_unsupported("\n".join(block.lines)), st["code"])
+            )
     return out
 
 
@@ -416,11 +479,20 @@ def render_markdown_pdf(
         canvas.saveState()
         canvas.setFont(BODY, 8.5)
         canvas.setFillColor(MUTED)
-        canvas.drawString(doc.leftMargin, 0.5 * inch, _drop_unsupported(f"Acenta · {title}"[:110]))
-        canvas.drawRightString(letter[0] - doc.rightMargin, 0.5 * inch, f"Página {doc.page}")
+        canvas.drawString(
+            doc.leftMargin, 0.5 * inch, _drop_unsupported(f"Acenta · {title}"[:110])
+        )
+        canvas.drawRightString(
+            letter[0] - doc.rightMargin, 0.5 * inch, f"Página {doc.page}"
+        )
         canvas.setStrokeColor(ACCENT)
         canvas.setLineWidth(2)
-        canvas.line(doc.leftMargin, letter[1] - 0.5 * inch, letter[0] - doc.rightMargin, letter[1] - 0.5 * inch)
+        canvas.line(
+            doc.leftMargin,
+            letter[1] - 0.5 * inch,
+            letter[0] - doc.rightMargin,
+            letter[1] - 0.5 * inch,
+        )
         canvas.restoreState()
 
     def build(tables_as_cards: bool) -> bytes:
@@ -439,7 +511,10 @@ def render_markdown_pdf(
         if meta:
             head.append(_para(escape(_drop_unsupported(meta)), st["meta"]))
         head.append(HRFlowable(width="100%", thickness=0.6, color=RULE, spaceAfter=10))
-        story = [KeepTogether(head), *_flowables(blocks, doc.width, st, tables_as_cards=tables_as_cards)]
+        story = [
+            KeepTogether(head),
+            *_flowables(blocks, doc.width, st, tables_as_cards=tables_as_cards),
+        ]
         doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
         return buffer.getvalue()
 

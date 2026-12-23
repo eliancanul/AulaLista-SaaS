@@ -88,6 +88,8 @@ def test_fill_in_blanks_are_not_emphasis():
 
 
 def test_badly_nested_emphasis_never_breaks_the_pdf():
-    pdf = render_markdown_pdf("# T\n\n| A | B |\n|---|---|\n| **a *b** c* | x |\n\n**uno *dos** tres*\n")
+    pdf = render_markdown_pdf(
+        "# T\n\n| A | B |\n|---|---|\n| **a *b** c* | x |\n\n**uno *dos** tres*\n"
+    )
     assert pdf.startswith(b"%PDF")
     assert "uno" in _text(pdf)
