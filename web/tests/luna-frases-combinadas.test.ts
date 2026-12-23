@@ -487,6 +487,10 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     ["Faltó el 8 de este grupo", "Faltó #8"],
     ["A Bruno y al 8 se les olvidó el anexo 14", "El anexo 14 no lo hicieron Bruno y #8"],
     ["Ponle retardo al 8", "#8 llegó tarde"],
+    ["Hoy ponles un retardo a Bruno y al 8", "Bruno y #8 llegaron tarde"],
+    ["Al 8 no le recibí el anexo 14", "El anexo 14 no lo hizo #8"],
+    ["Anexo 14: al 8 se le olvidó", "El anexo 14 no lo hizo #8"],
+    ["Faltaron Bruno y el número 8 de este grupo", "Faltaron Bruno y #8"],
     ["Faltaron Bruno y el número 8 de la lista", "Faltaron Bruno y #8"],
     ["Bruno llegó tarde, a la 1 de la tarde", "Bruno llegó tarde"],
     ["Bruno faltó, regresa el 8 de enero", "Faltó Bruno"],
@@ -516,6 +520,15 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     "Me faltó el número 5",
     "Bruno faltó, su casa es la número 5",
     "Faltó Bruno; al 8 le dolía la panza",
+    "Al 8 le faltó la tarea",
+    "Al 8 le faltó la firma de su mamá",
+    "Faltó Bruno y al 8 le faltó la tarea",
+    "Faltó Bruno y al 8 le recibí su justificante",
+    "Bruno llegó tarde y al 8 le recibí la tarea",
+    "Le faltó el número 5",
+    "Faltó el número 5 de este libro",
+    "Faltó el número 5 de la lista de útiles",
+    "Nos faltó el número 5",
   ])("«%s» no anota al del número: se pregunta", (text) => {
     expect(absent(text).turn.payload.kind).toBe("limits");
   });

@@ -379,13 +379,13 @@ const otherDay = (text: string): LunaExecutionResult => ({
 
 /** «Al 8» sólo es de la lista en «al 8 se le olvidó…» o «ponle retardo al 8»; «al 2 bloque», «al 4 B» o «quítale el retardo al 8» se preguntan. */
 const TO_SOMEONE = new RegExp(
-  `(?<=^|[,;.:]\\s*|\\b(?:y|e|ni|hoy)\\s+)al\\s+(\\d{1,2})(?:(?:\\s*,\\s*|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON})*\\s+(?:no\\s+)?(?:se\\s+)?les?\\s+(?:falt|olvid|hizo|paso|recib)` +
+  `(?<=^|[,;.:]\\s*|\\b(?:y|e|ni|hoy)\\s+)al\\s+(\\d{1,2})(?:(?:\\s*,\\s*|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON})*\\s+(?:no\\s+)?(?:se\\s+)?les?\\s+(?:hizo\\s+tarde\\b|(?:falt|olvid|recib)\\w*(?=[^.;]*\\banexo\\b|\\s*(?:[,;.]|$)))` +
     `|(?<=^(?:hoy\\s+)?(?:pon|marca|anota|apunta|registra)(?:les?|me)?\\s+(?:una?\\s+)?(?:falta|retardo)\\s+(?:(?:a\\s+)?${PEOPLE}\\s+(?:y\\s+)?)?)al\\s+(\\d{1,2})(?=\\s*(?:[,;.]|y\\b|$))`,
   "g",
 );
 /** «El número 5»: de la lista. «La pregunta número 5», «el número 5 de la revista», «su casa es la número 5»: no se sabe. */
 const NUMBERED =
-  /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\bme\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b|este\b))/g;
+  /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\b(?:me|les?|nos)\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b(?!\s+de)|(?:este|mi)\s+(?:grupo|salon)\b))/g;
 /** Un número con «al» o «número» del que no consta que sea de alguien. */
 function strayNumber(said: string): boolean {
   const mentions = (rule: RegExp) => [...said.matchAll(rule)].length;
