@@ -455,6 +455,51 @@ class AgentChatService:
                 "orchestrator_brief": orchestrator_brief,
             }
 
+    def read_turn_for_export(
+        self,
+        actor: UUID,
+        scope_id: UUID,
+        channel_key: str,
+        number: int,
+    ) -> dict:
+        """Respuesta confirmada de un turno para exportarla (PDF/Documentos).
+
+        Mismo control que `get_channel`: ámbito autorizado, grupo/materia del
+        ámbito y canal existente; cualquier otra cosa es 404.
+        """
+        agent_kind, group_id, subject_id = parse_channel_key(channel_key)
+        with Session(self.engine) as session:
+            authorize(session, actor, scope_id)
+            target = _Target(session, scope_id, group_id, subject_id)
+            channel = session.scalar(
+                select(AgentChatChannel).where(
+                    AgentChatChannel.scope_id == scope_id,
+                    AgentChatChannel.channel_key == channel_key,
+                )
+            )
+            if channel is None:
+                raise MaterialError(404, "not_found")
+            turn = session.scalar(
+                select(AgentChatTurn).where(
+                    AgentChatTurn.channel_id == channel.id,
+                    AgentChatTurn.scope_id == scope_id,
+                    AgentChatTurn.number == number,
+                )
+            )
+            if turn is None or turn.state != "succeeded" or not turn.assistant_text:
+                raise MaterialError(404, "not_found")
+            group_label = " ".join(
+                part for part in (target.group.grade, target.group.name) if part
+            )
+            return {
+                "assistant_text": turn.assistant_text,
+                "user_text": turn.user_text,
+                "school_name": target.school.name if target.school else "",
+                "group_label": group_label,
+                "subject_name": target.subject.name if target.subject else "",
+                "created_at": turn.created_at,
+            }
+
     def update_context(
         self,
         actor: UUID,
