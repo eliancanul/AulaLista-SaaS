@@ -4,6 +4,7 @@ import type { GroupRepository, GroupSaveState } from "./store";
 
 const IDLE_SAVE_STATE: GroupSaveState = {
   phase: "synced",
+  loaded: true,
   pendingCount: 0,
   hasUnsavedChanges: false,
   pending: [],
@@ -12,6 +13,27 @@ const IDLE_SAVE_STATE: GroupSaveState = {
   lastOperationId: null,
 };
 const EMPTY_SAVE_GETTER = () => IDLE_SAVE_STATE;
+
+export function useRepoSaveState(repo: GroupRepository): GroupSaveState {
+  const getter = repo.saveState ?? EMPTY_SAVE_GETTER;
+  return useSyncExternalStore(repo.subscribe, getter, getter);
+}
+
+/** Mientras el grupo no cargó no se muestra ni se deja editar nada de él: su instantánea está vacía. */
+export function GroupNotLoaded({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return failed ? (
+    <div className="gp-not-loaded" role="alert">
+      <p>No pudimos cargar este grupo.</p>
+      <button type="button" onClick={onRetry}>
+        Reintentar
+      </button>
+    </div>
+  ) : (
+    <p className="gp-not-loaded" role="status">
+      Cargando el grupo…
+    </p>
+  );
+}
 
 export type GroupNavTarget = "bitacora" | "alumnos" | "evaluar" | "entrega" | "ciclo";
 

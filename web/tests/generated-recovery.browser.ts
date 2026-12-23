@@ -6,6 +6,7 @@ import { EditorRecovery, GENERATION_RECOVERY_KEY, RECOVERY_KEY } from "../src/ac
 import { GuidedServer } from "./guided-server";
 import { guidedPlanning, guidedRequest } from "./guided-fixtures";
 import { json, session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 async function mount(page: Page, corruptGeneration = false, editorUnavailable = false) {
   const slots = new Map<string, string>();
@@ -74,12 +75,12 @@ test("discarding the editor backup leaves generation recovery intact across navi
   expect(await page.evaluate(key => sessionStorage.getItem(key), GENERATION_RECOVERY_KEY)).toBe(generationRaw);
   await expect(discard).toHaveCount(0);
   h.state = "not_found";
-  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Luna", exact: true }).click();
+  await openSection(page, "Inicio");
   await page.getByRole("button", { name: "Consultar estado de generación", exact: true }).click();
-  await page.getByRole("button", { name: "Documentos", exact: true }).click();
+  await openSection(page, "Documentos");
   await page.getByRole("button", { name: "Mis recursos", exact: true }).first().click();
   await page.getByRole("button", { name: "Volver a la petición", exact: true }).click();
-  await page.getByRole("button", { name: "Documentos", exact: true }).click();
+  await openSection(page, "Documentos");
   await page.getByRole("button", { name: "Planeación", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Resultado sin confirmar", exact: true })).toBeVisible();
   await expect(page.getByLabel("Tema")).toBeDisabled();
@@ -91,19 +92,20 @@ test("discarding the editor backup leaves generation recovery intact across navi
 
 test("panels preserve the exact pending generation and only consult it after an explicit click", async ({page}) => {
   const h = await mount(page, false, true);
-  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Luna", exact: true }).click();
+  await openSection(page, "Inicio");
   await expect(page.getByRole("region", {name: "Planeación pendiente", exact: true})).toBeVisible();
   await expect(page.getByRole("button", {name: "Consultar estado de generación", exact: true})).toBeVisible();
   const retained = await page.evaluate(key => sessionStorage.getItem(key), GENERATION_RECOVERY_KEY);
   const before = h.server.calls.filter(call => call.path === `planning-operations/${h.generationKey}`).length;
-  await page.getByRole("button", {name: "Documentos", exact: true}).click();
+  await openSection(page, "Documentos");
   await page.getByRole("button", {name: "Herramientas", exact: true}).click();
   const panel = page.getByRole("region", {name: "Herramientas", exact: true});
   await expect(panel.getByRole("heading", {name: "Planeación pendiente", exact: true})).toBeVisible();
-  await page.getByRole("button", {name: "Documentos", exact: true}).click();
+  await openSection(page, "Documentos");
   await page.getByRole("button", {name: "Mis recursos", exact: true}).click();
   await expect(page.getByRole("region", {name: "Mis recursos", exact: true})).toBeVisible();
-  await page.goBack(); await page.goBack(); await expect(panel).toBeVisible();
+  // Mis recursos ← Documentos ← Escuela ← Herramientas.
+  await page.goBack(); await page.goBack(); await page.goBack(); await expect(panel).toBeVisible();
   expect(h.server.calls.filter(call => call.path === `planning-operations/${h.generationKey}`)).toHaveLength(before);
   h.state = "not_found";
   await panel.getByRole("button", {name: "Consultar estado de generación", exact: true}).click();

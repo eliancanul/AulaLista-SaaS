@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { GeneratedPlanningRequest, PlanningDocument } from "../src/acenta/contracts";
 import { openChatMenuItem } from "./chat-menu";
+import { openSection } from "./barro-nav";
 
 type Session = { principal_id: string; scope_id: string; csrf_token: string };
 type PrintHost = typeof window & { pilotPrinted: string[] };
@@ -35,12 +36,12 @@ async function login(page: Page, email: string): Promise<Session> {
 }
 
 async function openResources(page: Page) {
-  await page.getByRole("button", { name: "Documentos", exact: true }).click();
+  await openSection(page, "Documentos");
   await page.getByRole("button", { name: "Mis recursos", exact: true }).click();
 }
 
 async function fillManual(page: Page, input: typeof cases[number]) {
-  await page.getByRole("button", { name: "Luna", exact: true }).click();
+  await page.getByRole("button", { name: "Inicio", exact: true }).click();
   await openChatMenuItem(page, "Planear");
   const tools = page.getByRole("region", { name: "Herramientas", exact: true });
   await tools.getByRole("tab", { name: "Planear", exact: true }).click();

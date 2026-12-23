@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { View } from "./controller";
 import type { SchoolSpace } from "./school-context";
+import { Capsule } from "./documents-ui";
 import { Logo, LogoMark, UiIcon, type UiIconName } from "./ui";
 import {
   APPEARANCE_LABELS,
@@ -9,66 +10,46 @@ import {
 } from "./theme";
 import "./barro-shell.css";
 
-export type MenuMode = "lista" | "riel" | "original";
+export type MenuMode = "barra" | "original";
 
-export function resolveMenuMode(defaultMode: MenuMode = "lista"): MenuMode {
+export function resolveMenuMode(defaultMode: MenuMode = "barra"): MenuMode {
   if (typeof window === "undefined") return defaultMode;
   const param = new URLSearchParams(window.location.search).get("menu");
-  if (param === "lista" || param === "riel" || param === "original") {
-    return param;
-  }
-  return defaultMode;
+  return param === "original" ? "original" : defaultMode;
 }
 
-export interface BarroNavEntry {
-  id: "home" | "bitacora" | "alumnos" | "evaluar" | "entrega" | "documents";
+/** Vistas que se abren desde «Escuela»: conservan encendido ese destino y muestran cómo volver. */
+const SCHOOL_DETAIL_VIEWS: ReadonlySet<View> = new Set<View>([
+  "bitacora",
+  "alumnos",
+  "evaluar",
+  "entrega",
+  "documents",
+  "planning",
+  "analytic",
+  "annexes",
+  "result",
+]);
+
+export function isSchoolDetail(view: View): boolean {
+  return SCHOOL_DETAIL_VIEWS.has(view);
+}
+
+/** Los dos únicos destinos fijos (spec 0020). Todo lo demás se abre desde ellos o desde la cuenta. */
+export const BARRO_NAV_ENTRIES: readonly {
+  id: "home" | "escuela";
   label: string;
-  icon: UiIconName;
   matches: (view: View, panelOpen: boolean) => boolean;
-}
-
-export const BARRO_NAV_ENTRIES: readonly BarroNavEntry[] = [
+}[] = [
   {
     id: "home",
-    label: "Luna",
-    icon: "sparkles",
-    matches: (view, panelOpen) =>
-      view === "home" || view === "chat" || panelOpen,
+    label: "Inicio",
+    matches: (view, panelOpen) => view === "home" || view === "chat" || panelOpen,
   },
   {
-    id: "bitacora",
-    label: "Bitácora",
-    icon: "clipboard",
-    matches: (view) => view === "bitacora",
-  },
-  {
-    id: "alumnos",
-    label: "Alumnos",
-    icon: "users",
-    matches: (view) => view === "alumnos",
-  },
-  {
-    id: "evaluar",
-    label: "Evaluar",
-    icon: "award",
-    matches: (view) => view === "evaluar",
-  },
-  {
-    id: "entrega",
-    label: "Entrega del mes",
-    icon: "package",
-    matches: (view) => view === "entrega",
-  },
-  {
-    id: "documents",
-    label: "Documentos",
-    icon: "document",
-    matches: (view) =>
-      view === "documents" ||
-      view === "planning" ||
-      view === "analytic" ||
-      view === "annexes" ||
-      view === "result",
+    id: "escuela",
+    label: "Escuela",
+    matches: (view) => view === "escuela" || isSchoolDetail(view),
   },
 ];
 
@@ -81,6 +62,7 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   tools: "Luna",
   support: "Luna",
   "chat-context": "Luna",
+  escuela: "Escuela",
   bitacora: "Bitácora",
   alumnos: "Alumnos",
   evaluar: "Evaluar",
@@ -151,8 +133,7 @@ export function resolveTeacherDisplay(options: {
   };
 }
 
-export function BarroSidebar({
-  mode,
+export function BarroTopBar({
   view,
   panelOpen,
   activeSchool,
@@ -162,13 +143,11 @@ export function BarroSidebar({
   teacherEmail,
   isDemo = false,
   onNavigate,
-  onSwitchSchool,
   onAddSchool,
   onOpenSupport,
   onRequestLogout,
-  onCloseMobile,
+  slotRef,
 }: {
-  mode: "lista" | "riel";
   view: View;
   panelOpen: boolean;
   activeSchool: SchoolSpace;
@@ -178,46 +157,28 @@ export function BarroSidebar({
   teacherEmail?: string | null;
   isDemo?: boolean;
   onNavigate: (view: View) => void;
-  onSwitchSchool: (schoolId: string) => void;
   onAddSchool: () => void;
   onOpenSupport: () => void;
   onRequestLogout: () => void;
-  onCloseMobile: () => void;
+  /** El menú «···» del chat se proyecta en este hueco, junto a la cuenta. */
+  slotRef?: (node: HTMLDivElement | null) => void;
 }) {
-  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
-  // Una cuenta sin grupos no muestra un grupo inventado: invita a crear el primero.
   const hasGroup = schools.length > 0;
-  const pillLabel = hasGroup
-    ? `${activeSchool.grade} · ${activeSchool.shortName}`
-    : "Agrega tu escuela y grupo";
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const groupWrapRef = useRef<HTMLDivElement>(null);
   const accountWrapRef = useRef<HTMLDivElement>(null);
   const accountTriggerRef = useRef<HTMLButtonElement>(null);
   const { preference, setPreference } = useAppearance();
 
   useEffect(() => {
-    if (!groupMenuOpen && !accountMenuOpen) return;
+    if (!accountMenuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (groupMenuOpen && !groupWrapRef.current?.contains(target)) {
-        setGroupMenuOpen(false);
-      }
-      if (accountMenuOpen && !accountWrapRef.current?.contains(target)) {
-        setAccountMenuOpen(false);
-      }
+      if (!accountWrapRef.current?.contains(event.target as Node)) setAccountMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (accountMenuOpen) {
-          event.stopPropagation();
-          setAccountMenuOpen(false);
-          accountTriggerRef.current?.focus();
-        } else if (groupMenuOpen) {
-          event.stopPropagation();
-          setGroupMenuOpen(false);
-        }
-      }
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setAccountMenuOpen(false);
+      accountTriggerRef.current?.focus();
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -225,12 +186,10 @@ export function BarroSidebar({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [groupMenuOpen, accountMenuOpen]);
+  }, [accountMenuOpen]);
 
   const navigateAndClose = (target: View) => {
-    setGroupMenuOpen(false);
     setAccountMenuOpen(false);
-    onCloseMobile();
     onNavigate(target);
   };
 
@@ -251,10 +210,7 @@ export function BarroSidebar({
   ];
 
   return (
-    <aside
-      className="barro-sidebar"
-      aria-label="Navegación principal"
-    >
+    <header className="barro-topbar">
       <button
         type="button"
         className="barro-brand-btn"
@@ -262,96 +218,11 @@ export function BarroSidebar({
         title="Acenta · Inicio"
         onClick={() => navigateAndClose("home")}
       >
-        {mode === "riel" ? <LogoMark /> : <Logo />}
+        <Logo />
+        <LogoMark />
       </button>
 
-      <div className="barro-group-wrap" ref={groupWrapRef}>
-        <button
-          type="button"
-          className="barro-group-pill"
-          aria-haspopup="listbox"
-          aria-expanded={groupMenuOpen}
-          aria-label={
-            hasGroup
-              ? `Cambiar grupo activo: ${activeSchool.shortName} · ${activeSchool.grade}`
-              : "Escuelas y grupos: agrega tu escuela y grupo"
-          }
-          title={pillLabel}
-          onClick={() => {
-            setAccountMenuOpen(false);
-            setGroupMenuOpen((v) => !v);
-          }}
-        >
-          {mode === "riel" ? (
-            <span>{hasGroup ? activeSchool.grade : "+"}</span>
-          ) : (
-            <>
-              <span className="barro-group-pill-text">{pillLabel}</span>
-              <UiIcon name="chevron-down" size={14} />
-            </>
-          )}
-        </button>
-
-        {groupMenuOpen && (
-          <div
-            className="barro-group-popover"
-            role="listbox"
-            aria-label="Escuelas y grupos"
-          >
-            {schools.map((sc) => {
-              const isCurrent = sc.id === activeSchool.id;
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  role="option"
-                  aria-selected={isCurrent}
-                  className="barro-menu-btn"
-                  onClick={() => {
-                    onSwitchSchool(sc.id);
-                    setGroupMenuOpen(false);
-                    onCloseMobile();
-                  }}
-                >
-                  <span
-                    className="school-dot"
-                    style={{ background: sc.color }}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong style={{ display: "block", fontSize: "13.5px" }}>
-                      {sc.grade} · {sc.shortName}
-                    </strong>
-                    <small style={{ color: "var(--ink-3)", fontSize: "12px" }}>
-                      {sc.shift}
-                    </small>
-                  </span>
-                  {isCurrent && (
-                    <span className="barro-menu-btn-right">
-                      <UiIcon name="check" size={14} />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-            <hr className="barro-menu-sep" />
-            <button
-              type="button"
-              className="barro-menu-btn"
-              onClick={() => {
-                setGroupMenuOpen(false);
-                onCloseMobile();
-                onAddSchool();
-              }}
-            >
-              <UiIcon name="plus" size={15} />
-              <span>Agregar escuela o grupo</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      <nav className="barro-nav-list" aria-label="Secciones">
+      <nav className="barro-nav" aria-label="Secciones">
         {BARRO_NAV_ENTRIES.map((entry) => {
           const selected = entry.matches(view, panelOpen);
           return (
@@ -360,16 +231,16 @@ export function BarroSidebar({
               type="button"
               className={`barro-nav-item${selected ? " selected" : ""}`}
               aria-current={selected ? "page" : undefined}
-              title={mode === "riel" ? entry.label : undefined}
               onClick={() => navigateAndClose(entry.id)}
             >
-              <UiIcon name={entry.icon} size={mode === "riel" ? 20 : 17} />
-              <span>{entry.label}</span>
+              {entry.label}
             </button>
           );
         })}
       </nav>
 
+      <div className="barro-topbar-right">
+      <div className="barro-topbar-slot" ref={slotRef} />
       <div className="barro-account-wrap" ref={accountWrapRef}>
         <button
           ref={accountTriggerRef}
@@ -379,27 +250,12 @@ export function BarroSidebar({
           aria-haspopup="menu"
           aria-expanded={accountMenuOpen}
           data-navigation-focus="account-menu-trigger"
-          onClick={() => {
-            setGroupMenuOpen(false);
-            setAccountMenuOpen((v) => !v);
-          }}
+          title={teacher.name}
+          onClick={() => setAccountMenuOpen((v) => !v)}
         >
           <span className="barro-account-avatar" aria-hidden="true">
             {teacher.initials}
           </span>
-          {mode !== "riel" && (
-            <>
-              <span className="barro-account-meta">
-                <strong title={teacher.email ?? teacher.name}>{teacher.name}</strong>
-                {hasGroup ? (
-                  <small>{activeSchool.grade}</small>
-                ) : teacher.email && teacher.email !== teacher.name ? (
-                  <small title={teacher.email}>{teacher.email}</small>
-                ) : null}
-              </span>
-              <UiIcon name="more-horizontal" size={16} />
-            </>
-          )}
         </button>
 
         {accountMenuOpen && (
@@ -430,7 +286,6 @@ export function BarroSidebar({
               className="barro-menu-btn"
               onClick={() => {
                 setAccountMenuOpen(false);
-                onCloseMobile();
                 onAddSchool();
               }}
             >
@@ -524,7 +379,6 @@ export function BarroSidebar({
               className="barro-menu-btn"
               onClick={() => {
                 setAccountMenuOpen(false);
-                onCloseMobile();
                 accountTriggerRef.current?.focus();
                 onOpenSupport();
               }}
@@ -539,7 +393,6 @@ export function BarroSidebar({
               className="barro-menu-btn danger"
               onClick={() => {
                 setAccountMenuOpen(false);
-                onCloseMobile();
                 accountTriggerRef.current?.focus();
                 onRequestLogout();
               }}
@@ -550,46 +403,48 @@ export function BarroSidebar({
           </div>
         )}
       </div>
-    </aside>
+      </div>
+    </header>
   );
 }
 
-export function BarroTopBar({
+/** Barra de las vistas de detalle: volver a Escuela, título y los controles propios de la vista. */
+export function BarroViewBar({
   view,
-  conversational,
-  onOpenMobileMenu,
-  right,
+  onNavigate,
   slotRef,
-  viewSlotRef,
 }: {
   view: View;
-  conversational: boolean;
-  onOpenMobileMenu: () => void;
-  right?: React.ReactNode;
-  /** En el chat, el encabezado (fecha o «Luna», chip y «···») se proyecta en este hueco. */
+  onNavigate: (view: View) => void;
+  /** Las vistas proyectan aquí sus controles (secciones, fecha, búsqueda), a la derecha del título. */
   slotRef?: (node: HTMLDivElement | null) => void;
-  /** En las vistas de «Mi grupo», sus controles (secciones, fecha) se proyectan en este hueco, a la derecha del título. */
-  viewSlotRef?: (node: HTMLDivElement | null) => void;
 }) {
+  const isList = view === "bitacora" || view === "alumnos" || view === "evaluar";
   return (
-    <header className="barro-topbar">
-      <button
-        type="button"
-        className="barro-mobile-menu-btn"
-        aria-label="Abrir menú"
-        onClick={onOpenMobileMenu}
-      >
-        <UiIcon name="menu" size={18} />
-      </button>
-      {conversational ? (
-        <div className="barro-topbar-slot" ref={slotRef} />
-      ) : (
-        <>
-          <span className="barro-topbar-title">{BARRO_VIEW_TITLES[view] ?? "Luna"}</span>
-          <div className="barro-topbar-slot is-view" ref={viewSlotRef} />
-        </>
+    <div className="barro-viewbar">
+      {isSchoolDetail(view) && (
+        <button type="button" className="barro-back-btn" onClick={() => onNavigate("escuela")}>
+          <UiIcon name="chevron-left" size={16} />
+          <span>Volver a Escuela</span>
+        </button>
       )}
-      {right && <div className="barro-topbar-right">{right}</div>}
-    </header>
+      {isList ? (
+        <div className="dc-scope">
+          <Capsule
+            label="Lista y calificaciones"
+            value={view}
+            options={[
+              { id: "bitacora", label: "Bitácora" },
+              { id: "alumnos", label: "Alumnos" },
+              { id: "evaluar", label: "Evaluar" },
+            ]}
+            onChange={onNavigate}
+          />
+        </div>
+      ) : (
+        <span className="barro-viewbar-title">{BARRO_VIEW_TITLES[view]}</span>
+      )}
+      <div className="barro-viewbar-slot" ref={slotRef} />
+    </div>
   );
 }

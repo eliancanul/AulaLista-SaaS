@@ -30,7 +30,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function mimeBadge(mime: string, filename: string): string {
+export function fileBadge(mime: string, filename: string): string {
   if (mime === "application/pdf" || filename.toLowerCase().endsWith(".pdf")) {
     return "PDF";
   }
@@ -62,11 +62,11 @@ function statusLabel(status: TeacherDocumentItem["status"]): string {
 type DocKind = "todos" | "pdf" | "docx" | "img" | "purgados";
 
 function kindOf(doc: TeacherDocumentItem): Exclude<DocKind, "todos" | "purgados"> {
-  const badge = mimeBadge(doc.detected_mime, doc.filename);
+  const badge = fileBadge(doc.detected_mime, doc.filename);
   return badge === "PDF" ? "pdf" : badge === "IMG" ? "img" : "docx";
 }
 
-function formatWhen(iso: string, now = new Date()): string {
+export function formatWhen(iso: string, now = new Date()): string {
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return "";
   const days = Math.floor((now.getTime() - then.getTime()) / 86_400_000);
@@ -458,7 +458,7 @@ export function DocumentsView({
               </div>
               <ul className="dc-list" aria-label="Tus documentos">
                 {visibleDocs.map((doc) => {
-                  const badge = mimeBadge(doc.detected_mime, doc.filename);
+                  const badge = fileBadge(doc.detected_mime, doc.filename);
                   return (
                     <li key={doc.id}>
                       <button

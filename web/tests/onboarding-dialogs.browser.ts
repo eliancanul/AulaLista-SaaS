@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 async function mountApp(page: Page) {
   const identity = {
@@ -121,8 +122,7 @@ test("Spec 0018·12 (#189): Escuelas y grupos, confirmación exacta al eliminar 
   await dialog.getByRole("button", { name: "Cerrar" }).click();
 
   // 3. Eliminar alumno en Alumnos con confirmación exacta
-  const nav = page.getByRole("navigation", { name: "Secciones" });
-  await nav.getByRole("button", { name: "Alumnos", exact: true }).click();
+  await openSection(page, "Alumnos");
   await expect(page.getByRole("region", { name: "Alumnos" })).toBeVisible();
   await page.getByRole("button", { name: "Eliminar a Acosta Ruiz, Mateo" }).click();
   const confirmStudent = page.getByRole("dialog", { name: "Eliminar alumno" });

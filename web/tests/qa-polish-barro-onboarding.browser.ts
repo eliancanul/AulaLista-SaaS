@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { GuidedServer } from "./guided-server";
 import { session } from "./acenta-fixtures";
+import { openSection } from "./barro-nav";
 
 const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 
@@ -131,12 +132,13 @@ test("QA Ronda 1 (#2b, #4, #6, #7, #9): acceso frío limpio, sidebar real, 0x 40
     chatAvailable: false,
   });
   const accountBtn = page.getByRole("button", { name: "Menú de cuenta" });
-  await expect(accountBtn).toContainText("Docente Sintetico");
+  await expect(accountBtn).toHaveAttribute("title", "Docente Sintetico");
   await expect(accountBtn).toContainText("DS");
   await expect(page.getByText("Docente Ejemplo")).toHaveCount(0);
 
   // QA #4: Ficha de grupo en Luna tiene espacio inferior suficiente para que el pie no quede tapado por el compositor
-  await page.getByRole("button", { name: "Arma la ficha de grupo" }).click();
+  await page.locator("#chat-message").fill("Arma la ficha de grupo");
+  await page.locator("#chat-message").press("Enter");
   await expect(page.locator(".luna-card").first()).toBeVisible();
   await page.evaluate(() => {
     for (const el of document.querySelectorAll(".chat-history-area, .chat-panel, main")) {
@@ -154,11 +156,7 @@ test("QA Ronda 1 (#2b, #4, #6, #7, #9): acceso frío limpio, sidebar real, 0x 40
 
   // QA #9: Alumnos en móvil 390×844 sin desborde horizontal y con Conducta + acciones visibles y tocables
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Abrir menú" }).click();
-  await page
-    .getByRole("navigation", { name: "Secciones" })
-    .getByRole("button", { name: "Alumnos", exact: true })
-    .click();
+  await openSection(page, "Alumnos");
   await expect(page.getByRole("region", { name: "Alumnos" })).toBeVisible();
 
   const mobileMetrics = await page.evaluate(() => {
@@ -284,14 +282,14 @@ test("Bloqueante 3 · Una sola instancia del asistente Barro (sin duplicar escue
     await expect(page.getByRole("heading", { name: "Ciclo escolar y trimestres" })).toBeVisible();
     expect(schoolPosts).toBe(1);
 
-    // 4. Navegar a Alumnos y Bitácora tras Paso 1 -> conserva Paso 2 y NUNCA abre otro Paso 1 vacío
+    // 4. Ir a Escuela y volver a Inicio tras Paso 1 -> conserva Paso 2 y NUNCA abre otro Paso 1 vacío
     const nav = page.getByRole("navigation", { name: "Secciones" });
-    await nav.getByRole("button", { name: "Alumnos", exact: true }).click();
+    await nav.getByRole("button", { name: "Escuela", exact: true }).click();
     await expect(page.locator(".ob-wizard")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Ciclo escolar y trimestres" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tu escuela y grupo" })).toHaveCount(0);
 
-    await nav.getByRole("button", { name: "Bitácora", exact: true }).click();
+    await nav.getByRole("button", { name: "Inicio", exact: true }).click();
     await expect(page.locator(".ob-wizard")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Ciclo escolar y trimestres" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tu escuela y grupo" })).toHaveCount(0);

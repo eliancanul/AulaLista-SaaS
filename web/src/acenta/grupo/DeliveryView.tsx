@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Dialog, UiIcon } from "../ui";
-import { formatGroupLabel, monthLabel, monthName, monthOf, monthlyDelivery, monthsIn, type MonthKey } from "./model";
+import { defaultDeliveryMonth, formatGroupLabel, monthLabel, monthName, monthlyDelivery, monthsIn, type MonthKey } from "./model";
 import { DeliverySectionView, SECTION_TITLES, printDelivery, type DeliveryInput, type DeliverySection } from "./DeliveryDocument";
 import { useGroup, useKept } from "./shared";
 import "./entrega.css";
@@ -24,7 +24,7 @@ function useNarrow(query = "(max-width: 640px)") {
 export function DeliveryView({ topbarSlot }: { topbarSlot?: HTMLElement | null }) {
   const { state, repo, readOnly } = useGroup();
   const months = monthsIn({ start: state.schoolYear.start, end: state.today });
-  const [month, setMonth] = useKept<MonthKey>("entrega:month", months.at(-2) ?? monthOf(state.today));
+  const [month, setMonth] = useKept<MonthKey>("entrega:month", defaultDeliveryMonth(state));
   const [preview, setPreview] = useKept<DeliverySection>("entrega:preview", "attendance");
   const [attach, setAttach] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -48,7 +48,7 @@ export function DeliveryView({ topbarSlot }: { topbarSlot?: HTMLElement | null }
       id: "attendance",
       status: delivery.status.attendance,
       badge: STATUS_TEXT[delivery.status.attendance],
-      detail: `Total de asistencias, inasistencias y retardos por alumno · ${delivery.attendance.classDays} días de clase`,
+      detail: `Total de asistencias, inasistencias y retardos por alumno · lista tomada ${delivery.daysTaken} de ${delivery.attendance.classDays} días de clase`,
     },
     {
       id: "planning",
