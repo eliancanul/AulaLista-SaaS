@@ -33,6 +33,7 @@ from .worksheet import (
     Silabas,
     Votos,
     Worksheet,
+    nfc,
 )
 from .worksheet_icons import ICONS
 
@@ -701,8 +702,10 @@ def _header(sheet: Sheet, worksheet: Worksheet, title: str) -> float:
     for label, x, end in (("Nombre", LEFT, 505), ("Fecha", 523, 737)):
         width = sheet.text(x, base, label, 15)
         sheet.line(x + width + 6, base + 2, end, base + 2)
-    lines = sheet.wrap(title, TITLE, 40, WIDTH)
-    y = sheet.paragraph(LEFT, base + 16, lines, 40, 42, TITLE) + 14
+    # La serif de los títulos no trae ½ ¼ ¾ ⅓ →: ahí va en la letra de consignas.
+    font = TITLE if all(ord(ch) in sheet.coverage[TITLE] for ch in title) else BOLD
+    lines = sheet.wrap(title, font, 40, WIDTH)
+    y = sheet.paragraph(LEFT, base + 16, lines, 40, 42, font) + 14
     if worksheet.rule:
         rule = sheet.wrap(worksheet.rule, BODY, 16, WIDTH)
         y = sheet.paragraph(LEFT, y - 4, rule, 16, 21) + 8
@@ -719,43 +722,59 @@ def _footer(sheet: Sheet, footer: str) -> float:
     return top - 12
 
 
+def _student_page(worksheet: Worksheet, title: str, footer: str) -> bytes:
+    sheet = Sheet(title)
+    start = _header(sheet, worksheet, title)
+    end = _footer(sheet, footer)
+    blocks: list[Block] = []
+    for exercise in worksheet.ejercicios:
+        drawer = _DRAWERS[exercise.tipo]
+        blocks += drawer(sheet, exercise, len(blocks) + 1)
+    low = sum(b.low for b in blocks) + GAP * (len(blocks) - 1)
+    if low > end - start:
+        raise WorksheetError("worksheet_exceeds_one_page")
+    stretch = sum(b.high - b.low for b in blocks)
+    share = min(1, (end - start - low) / stretch) if stretch else 0
+    y = start
+    for block in blocks:
+        height = block.low + (block.high - block.low) * share
+        block.draw(y, height)
+        y += height + GAP
+    return sheet.finish()
+
+
+def _answer_page(worksheet: Worksheet, title: str) -> bytes:
+    sheet = Sheet(f"Respuestas: {title}")
+    y = sheet.paragraph(LEFT, TOP, ["Hoja de respuestas"], 34, 40, TITLE)
+    y = sheet.paragraph(LEFT, y, sheet.wrap(title, BODY, 17, WIDTH), 17, 23) + 18
+    for number, answers in enumerate(worksheet.answers(), start=1):
+        lines = [
+            line
+            for answer in answers
+            for line in sheet.wrap(answer, BODY, 16, WIDTH - 36)
+        ]
+        if y + len(lines) * 21 > PAGE_H - BOTTOM:
+            raise WorksheetError("worksheet_answers_exceed_one_page")
+        sheet.number(LEFT, y + 11, number)
+        y = sheet.paragraph(LEFT + 36, y, lines, 16, 21) + 16
+    return sheet.finish()
+
+
+# Las dos páginas se dibujan siempre: lo que una rechaza, la otra también.
+
+
 def render_worksheet(worksheet: Worksheet, *, title: str, footer: str = "") -> bytes:
     """La hoja del alumno: una sola página o WorksheetError."""
+    title, footer = nfc(title), nfc(footer)
     with _RENDER_LOCK:
-        sheet = Sheet(title)
-        start = _header(sheet, worksheet, title)
-        end = _footer(sheet, footer)
-        blocks: list[Block] = []
-        for exercise in worksheet.ejercicios:
-            drawer = _DRAWERS[exercise.tipo]
-            blocks += drawer(sheet, exercise, len(blocks) + 1)
-        low = sum(b.low for b in blocks) + GAP * (len(blocks) - 1)
-        if low > end - start:
-            raise WorksheetError("worksheet_exceeds_one_page")
-        stretch = sum(b.high - b.low for b in blocks)
-        share = min(1, (end - start - low) / stretch) if stretch else 0
-        y = start
-        for block in blocks:
-            height = block.low + (block.high - block.low) * share
-            block.draw(y, height)
-            y += height + GAP
-        return sheet.finish()
+        page = _student_page(worksheet, title, footer)
+        _answer_page(worksheet, title)
+        return page
 
 
 def render_answer_sheet(worksheet: Worksheet, *, title: str) -> bytes:
     """Página aparte para la docente; nunca va con las copias del grupo."""
+    title = nfc(title)
     with _RENDER_LOCK:
-        sheet = Sheet(f"Respuestas: {title}")
-        y = sheet.paragraph(LEFT, TOP, ["Hoja de respuestas"], 34, 40, TITLE)
-        y = sheet.paragraph(LEFT, y, sheet.wrap(title, BODY, 17, WIDTH), 17, 23) + 18
-        for number, answers in enumerate(worksheet.answers(), start=1):
-            lines = [
-                line
-                for answer in answers
-                for line in sheet.wrap(answer, BODY, 16, WIDTH - 36)
-            ]
-            if y + len(lines) * 21 > PAGE_H - BOTTOM:
-                raise WorksheetError("worksheet_answers_exceed_one_page")
-            sheet.number(LEFT, y + 11, number)
-            y = sheet.paragraph(LEFT + 36, y, lines, 16, 21) + 16
-        return sheet.finish()
+        _student_page(worksheet, title, "")
+        return _answer_page(worksheet, title)
