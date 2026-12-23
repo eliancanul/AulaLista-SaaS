@@ -24,6 +24,8 @@ it.each(PROJECTS)("$titulo usa contenidos oficiales con PDA para su grado", (pro
   for (const content of project.contenidos) {
     const found = official.find((c) => c.fase === phase && c.campo === content.campo && c.numero === content.numero);
     expect(found?.contenido).toBe(content.nombre);
+    if (content.corto) expect(content.nombre.startsWith(content.corto)).toBe(true);
+    expect((content.corto ?? content.nombre).length).toBeLessThan(90);
     expect(found?.pda[String(project.grado)]?.length).toBeGreaterThan(0);
   }
 });
@@ -40,6 +42,15 @@ it.each(PROJECTS)("el mensaje de $titulo cabe y llega a Luna, no a las reglas lo
   expect(matchesLunaRule(message)).toBe(false);
   expect(isImportPlanningPrompt(message)).toBe(false);
   expect(maskStudents(message, []).text).toBe(message);
+});
+
+it("el mensaje completo se lee de un vistazo", () => {
+  expect(projectMessage(PROJECTS[0]!)).toBe(
+    "Haz la planeación del proyecto «El puesto de aguas frescas» para mi grupo, en 5 sesiones de 50 minutos.\n" +
+      "Producto: Puesto en el recreo y recetario.\n" +
+      "Contenidos: Medición de longitud, masa y capacidad; Multiplicación y división, su relación como operaciones inversas; Alimentación saludable; Comprensión y producción de textos instructivos.\n" +
+      "Situación: El grupo quiere ofrecer agua de fruta en el recreo a otro grupo. Hay jarras de 2 litros y vasos de ¼ de litro. ¿Cuántas jarras hay que preparar para que alcance, y cómo la hacemos con poca azúcar?",
+  );
 });
 
 it("el principio para un proyecto propio tampoco lo intercepta nadie", () => {

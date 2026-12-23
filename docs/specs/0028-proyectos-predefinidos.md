@@ -14,9 +14,12 @@ Si ya había algo escrito en el mensaje, no se borra: se pregunta antes de cambi
 
 ## El mensaje
 
-> Haz la planeación del proyecto «El puesto de aguas frescas» para mi grupo. Situación: … Producto: … Trabaja estos contenidos: …; …. Son 5 sesiones de 50 minutos.
+> Haz la planeación del proyecto «El puesto de aguas frescas» para mi grupo, en 5 sesiones de 50 minutos.
+> Producto: …
+> Contenidos: …; ….
+> Situación: …
 
-Sale completo de la tabla de abajo; no lleva nombres de estudiantes. Los contenidos van por su nombre oficial, no por clave. Los PDA los sigue eligiendo Luna de la lista cerrada del grado.
+Sale completo de la tabla de abajo; no lleva nombres de estudiantes. Los contenidos van por su nombre oficial, no por clave; si es largo, sólo su principio. La situación va al final, donde queda el cursor, porque es lo que más conviene adaptar. Los PDA los sigue eligiendo Luna de la lista cerrada del grado.
 
 ## Catálogo
 

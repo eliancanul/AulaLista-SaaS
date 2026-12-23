@@ -7,6 +7,8 @@ export interface ProjectContent {
   campo: Campo;
   numero: number;
   nombre: string;
+  /** El principio del nombre oficial, si completo es demasiado largo para el mensaje. */
+  corto?: string;
 }
 
 export interface Project {
@@ -29,8 +31,8 @@ export const PROJECTS: Project[] = [
     contenidos: [
       { campo: "saberes", numero: 16, nombre: "Medición de longitud, masa y capacidad." },
       { campo: "saberes", numero: 13, nombre: "Multiplicación y división, su relación como operaciones inversas." },
-      { campo: "saberes", numero: 3, nombre: "Alimentación saludable, con base en el Plato del Bien Comer, así como prácticas culturales y la toma de decisiones encaminadas a favorecer la salud y el medio ambiente y la economía familiar." },
-      { campo: "lenguajes", numero: 8, nombre: "Comprensión y producción de textos instructivos para realizar actividades escolares y participar en diversos juegos." },
+      { campo: "saberes", numero: 3, nombre: "Alimentación saludable, con base en el Plato del Bien Comer, así como prácticas culturales y la toma de decisiones encaminadas a favorecer la salud y el medio ambiente y la economía familiar.", corto: "Alimentación saludable" },
+      { campo: "lenguajes", numero: 8, nombre: "Comprensión y producción de textos instructivos para realizar actividades escolares y participar en diversos juegos.", corto: "Comprensión y producción de textos instructivos" },
     ],
   },
   {
@@ -40,8 +42,8 @@ export const PROJECTS: Project[] = [
     producto: "Mapa con rutas seguras",
     situacion: "Varios estudiantes llegan caminando y cruzan calles distintas. ¿Por dónde conviene caminar y qué cruces hay que evitar?",
     contenidos: [
-      { campo: "etica", numero: 5, nombre: "Acciones de prevención ante peligros o amenazas de fenómenos naturales y acciones humanas y la importancia de actuar y participar en la escuela, barrio, pueblo, comunidad, entidad y país; promover la cultura de prevención, autoprotección, empatía y solidaridad con las personas afectadas y el entorno socioambiental." },
-      { campo: "etica", numero: 1, nombre: "Representaciones cartográficas de la localidad y/o comunidad; su ubicación dentro de la entidad y del país, con relación al conocimiento, función y cuidados de los ecosistemas como sustento de la vida." },
+      { campo: "etica", numero: 5, nombre: "Acciones de prevención ante peligros o amenazas de fenómenos naturales y acciones humanas y la importancia de actuar y participar en la escuela, barrio, pueblo, comunidad, entidad y país; promover la cultura de prevención, autoprotección, empatía y solidaridad con las personas afectadas y el entorno socioambiental.", corto: "Acciones de prevención ante peligros" },
+      { campo: "etica", numero: 1, nombre: "Representaciones cartográficas de la localidad y/o comunidad; su ubicación dentro de la entidad y del país, con relación al conocimiento, función y cuidados de los ecosistemas como sustento de la vida.", corto: "Representaciones cartográficas de la localidad" },
       { campo: "lenguajes", numero: 16, nombre: "Uso de croquis y mapas para describir trayectos o localizar lugares." },
       { campo: "saberes", numero: 19, nombre: "Organización e interpretación de datos." },
     ],
@@ -54,9 +56,9 @@ export const PROJECTS: Project[] = [
     situacion: "En una semana se tiran en el salón lápices cortos, cuadernos a medias y mochilas con el cierre roto. ¿Qué se puede arreglar o volver a usar antes de tirarlo?",
     contenidos: [
       { campo: "saberes", numero: 6, nombre: "Impacto de las actividades humanas en la naturaleza y en la salud." },
-      { campo: "saberes", numero: 7, nombre: "Propiedades de los materiales: masa y longitud; relación entre estados físicos y la temperatura." },
-      { campo: "etica", numero: 4, nombre: "Cuidado de los ecosistemas para su regeneración, preservación responsable y sustentable." },
-      { campo: "lenguajes", numero: 8, nombre: "Comprensión y producción de textos instructivos para realizar actividades escolares y participar en diversos juegos." },
+      { campo: "saberes", numero: 7, nombre: "Propiedades de los materiales: masa y longitud; relación entre estados físicos y la temperatura.", corto: "Propiedades de los materiales" },
+      { campo: "etica", numero: 4, nombre: "Cuidado de los ecosistemas para su regeneración, preservación responsable y sustentable.", corto: "Cuidado de los ecosistemas" },
+      { campo: "lenguajes", numero: 8, nombre: "Comprensión y producción de textos instructivos para realizar actividades escolares y participar en diversos juegos.", corto: "Comprensión y producción de textos instructivos" },
     ],
   },
   {
@@ -68,7 +70,7 @@ export const PROJECTS: Project[] = [
     contenidos: [
       { campo: "lenguajes", numero: 1, nombre: "Narración de sucesos del pasado y del presente." },
       { campo: "lenguajes", numero: 14, nombre: "Entrevistas con personas de la comunidad para conocer diversos temas." },
-      { campo: "etica", numero: 11, nombre: "Experiencias de organización comunitaria del pasado y del presente, y las acciones de colaboración, reciprocidad, cuidado mutuo y trabajo por el bienestar de la escuela, barrio, comunidad, pueblo y colectivo social, para configurar ambientes seguros e igualitarios, con equidad y justicia." },
+      { campo: "etica", numero: 11, nombre: "Experiencias de organización comunitaria del pasado y del presente, y las acciones de colaboración, reciprocidad, cuidado mutuo y trabajo por el bienestar de la escuela, barrio, comunidad, pueblo y colectivo social, para configurar ambientes seguros e igualitarios, con equidad y justicia.", corto: "Experiencias de organización comunitaria del pasado y del presente" },
       { campo: "humano", numero: 11, nombre: "Sentido de pertenencia, identidad personal y social." },
     ],
   },
@@ -80,9 +82,9 @@ export const PROJECTS: Project[] = [
     situacion: "En el patio se ven pocas abejas y mariposas. ¿Qué plantas las atraen y cuántas visitas reciben nuestras macetas en una semana?",
     contenidos: [
       { campo: "saberes", numero: 4, nombre: "Interacciones entre plantas, animales y el entorno natural: nutrición y locomoción." },
-      { campo: "saberes", numero: 5, nombre: "Relaciones entre los factores físicos y biológicos que conforman los ecosistemas y favorecen la preservación de la vida." },
-      { campo: "etica", numero: 2, nombre: "Valoración de los ecosistemas: características del territorio como espacio de vida y las interacciones de la comunidad con los ecosistemas, para su preservación responsable y sustentable." },
-      { campo: "lenguajes", numero: 6, nombre: "Comprensión y producción de textos discontinuos para organizar actividades y ordenar información." },
+      { campo: "saberes", numero: 5, nombre: "Relaciones entre los factores físicos y biológicos que conforman los ecosistemas y favorecen la preservación de la vida.", corto: "Relaciones entre los factores físicos y biológicos que conforman los ecosistemas" },
+      { campo: "etica", numero: 2, nombre: "Valoración de los ecosistemas: características del territorio como espacio de vida y las interacciones de la comunidad con los ecosistemas, para su preservación responsable y sustentable.", corto: "Valoración de los ecosistemas" },
+      { campo: "lenguajes", numero: 6, nombre: "Comprensión y producción de textos discontinuos para organizar actividades y ordenar información.", corto: "Comprensión y producción de textos discontinuos" },
     ],
   },
   {
@@ -95,7 +97,7 @@ export const PROJECTS: Project[] = [
       { campo: "humano", numero: 16, nombre: "Interacción motriz." },
       { campo: "humano", numero: 15, nombre: "Pensamiento lúdico, estratégico y creativo." },
       { campo: "humano", numero: 3, nombre: "Entendimiento mutuo en la escuela." },
-      { campo: "lenguajes", numero: 8, nombre: "Comprensión y producción de textos instructivos para realizar actividades escolares y participar en diversos juegos." },
+      { campo: "lenguajes", numero: 8, nombre: "Comprensión y producción de textos instructivos para realizar actividades escolares y participar en diversos juegos.", corto: "Comprensión y producción de textos instructivos" },
     ],
   },
   {
@@ -105,7 +107,7 @@ export const PROJECTS: Project[] = [
     producto: "Letreros puestos en la escuela",
     situacion: "Quien llega por primera vez no sabe dónde están el baño, la dirección o la biblioteca. ¿Qué letreros faltan y cómo los hacemos para que se entiendan sin preguntar?",
     contenidos: [
-      { campo: "lenguajes", numero: 10, nombre: "Producción e interpretación de avisos, carteles, anuncios publicitarios y letreros en la vida cotidiana." },
+      { campo: "lenguajes", numero: 10, nombre: "Producción e interpretación de avisos, carteles, anuncios publicitarios y letreros en la vida cotidiana.", corto: "Producción e interpretación de avisos, carteles, anuncios publicitarios y letreros" },
       { campo: "lenguajes", numero: 1, nombre: "Escritura de nombres en la lengua materna." },
       { campo: "humano", numero: 1, nombre: "La comunidad como el espacio en el que se vive y se encuentra la escuela." },
     ],
@@ -119,8 +121,8 @@ export const PROJECTS: Project[] = [
     contenidos: [
       { campo: "saberes", numero: 10, nombre: "Construcción de la noción de suma y resta, y su relación como operaciones inversas." },
       { campo: "saberes", numero: 9, nombre: "Estudio de los números." },
-      { campo: "lenguajes", numero: 10, nombre: "Producción e interpretación de avisos, carteles, anuncios publicitarios y letreros en la vida cotidiana." },
-      { campo: "saberes", numero: 2, nombre: "Beneficios del consumo de alimentos saludables, de agua simple potable, y de la práctica de actividad física." },
+      { campo: "lenguajes", numero: 10, nombre: "Producción e interpretación de avisos, carteles, anuncios publicitarios y letreros en la vida cotidiana.", corto: "Producción e interpretación de avisos, carteles, anuncios publicitarios y letreros" },
+      { campo: "saberes", numero: 2, nombre: "Beneficios del consumo de alimentos saludables, de agua simple potable, y de la práctica de actividad física.", corto: "Beneficios del consumo de alimentos saludables" },
     ],
   },
   {
@@ -132,7 +134,7 @@ export const PROJECTS: Project[] = [
     contenidos: [
       { campo: "saberes", numero: 3, nombre: "Características del entorno natural y sociocultural." },
       { campo: "saberes", numero: 16, nombre: "Organización e interpretación de datos." },
-      { campo: "etica", numero: 2, nombre: "Respeto, cuidado y empatía hacia la naturaleza, como parte de un todo interdependiente." },
+      { campo: "etica", numero: 2, nombre: "Respeto, cuidado y empatía hacia la naturaleza, como parte de un todo interdependiente.", corto: "Respeto, cuidado y empatía hacia la naturaleza" },
       { campo: "lenguajes", numero: 5, nombre: "Descripción de objetos, lugares y seres vivos." },
     ],
   },
@@ -144,7 +146,7 @@ export const PROJECTS: Project[] = [
     situacion: "Cada nombre lo eligió alguien por una razón. ¿Quién escogió el mío, qué significa y cómo se escribe?",
     contenidos: [
       { campo: "lenguajes", numero: 1, nombre: "Escritura de nombres en la lengua materna." },
-      { campo: "lenguajes", numero: 3, nombre: "Narración de actividades y eventos relevantes que tengan lugar en la familia, la escuela o el resto de la comunidad." },
+      { campo: "lenguajes", numero: 3, nombre: "Narración de actividades y eventos relevantes que tengan lugar en la familia, la escuela o el resto de la comunidad.", corto: "Narración de actividades y eventos relevantes" },
       { campo: "etica", numero: 10, nombre: "Historia personal y familiar, diversidad de familias y el derecho a pertenecer a una." },
       { campo: "humano", numero: 4, nombre: "Historia personal y familiar." },
     ],
@@ -159,7 +161,7 @@ export const PROJECTS: Project[] = [
       { campo: "lenguajes", numero: 23, nombre: "Experimentación con elementos sonoros en composiciones literarias." },
       { campo: "lenguajes", numero: 22, nombre: "Apreciación de canciones, rondas infantiles, arrullos y cuentos." },
       { campo: "saberes", numero: 7, nombre: "Características del sonido y la luz." },
-      { campo: "etica", numero: 3, nombre: "Impacto de las actividades humanas en la naturaleza y sustentabilidad: actividades humanas que afectan a la naturaleza, y la necesidad de establecer compromisos que contribuyan a la preservación, prevención y disminución del impacto socioambiental." },
+      { campo: "etica", numero: 3, nombre: "Impacto de las actividades humanas en la naturaleza y sustentabilidad: actividades humanas que afectan a la naturaleza, y la necesidad de establecer compromisos que contribuyan a la preservación, prevención y disminución del impacto socioambiental.", corto: "Impacto de las actividades humanas en la naturaleza y sustentabilidad" },
     ],
   },
   {
@@ -171,7 +173,7 @@ export const PROJECTS: Project[] = [
     contenidos: [
       { campo: "humano", numero: 14, nombre: "Acciones individuales que repercuten en la conservación y mejora de la salud." },
       { campo: "humano", numero: 20, nombre: "Los afectos y su influencia en el bienestar." },
-      { campo: "etica", numero: 12, nombre: "Democracia como forma de vida: construcción participativa de normas, reglas y acuerdos para alcanzar metas colectivas y contribuir a una convivencia pacífica en nuestra casa, el aula, la escuela y la comunidad, así como las consecuencias de no respetar acuerdos, reglas y normas escolares y comunitarias." },
+      { campo: "etica", numero: 12, nombre: "Democracia como forma de vida: construcción participativa de normas, reglas y acuerdos para alcanzar metas colectivas y contribuir a una convivencia pacífica en nuestra casa, el aula, la escuela y la comunidad, así como las consecuencias de no respetar acuerdos, reglas y normas escolares y comunitarias.", corto: "Democracia como forma de vida" },
       { campo: "lenguajes", numero: 7, nombre: "Uso del dibujo y/o la escritura para recordar actividades y acuerdos escolares." },
     ],
   },
@@ -190,8 +192,8 @@ export function projectsFor(grade: string, school = ""): Project[] {
 
 /** Lo que se le escribe a Luna; no lleva nombres de estudiantes. */
 export function projectMessage(project: Project): string {
-  const contents = project.contenidos.map((c) => c.nombre.replace(/\.$/, "")).join("; ");
-  return `Haz la planeación del proyecto «${project.titulo}» para mi grupo. Situación: ${project.situacion} Producto: ${project.producto}. Trabaja estos contenidos: ${contents}. Son 5 sesiones de 50 minutos.`;
+  const contents = project.contenidos.map((c) => (c.corto ?? c.nombre).replace(/\.$/, "")).join("; ");
+  return `Haz la planeación del proyecto «${project.titulo}» para mi grupo, en 5 sesiones de 50 minutos.\nProducto: ${project.producto}.\nContenidos: ${contents}.\nSituación: ${project.situacion}`;
 }
 
 export const OWN_PROJECT_MESSAGE = "Haz la planeación de un proyecto con lo que vive mi grupo. Lo que pasa es que ";
