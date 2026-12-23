@@ -8,6 +8,7 @@ from io import BytesIO
 from typing import Any
 from xml.sax.saxutils import escape
 
+from pydantic import ValidationError
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -24,6 +25,9 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+from .pdf_worksheet import WorksheetError, render_answer_sheet, render_worksheet
+from .worksheet import Worksheet
 
 MIN_COPIES = 1
 MAX_COPIES = 50
@@ -533,6 +537,42 @@ def duplicate_pdf_copies(single_copy_pdf: bytes, copies: int) -> bytes:
     return data
 
 
+def _brandless_footer(content: dict[str, Any]) -> str:
+    """El pie guardado, sin las partes que mencionan la marca."""
+    raw_footer = str(content.get("footer_note") or "").strip()
+    return " · ".join(
+        part.strip()
+        for part in re.split(r"\s*[·—–-]\s*", raw_footer)
+        if part.strip() and not re.search(r"acenta|aulalista", part, re.IGNORECASE)
+    )
+
+
+def _load_worksheet(annex_doc: dict[str, Any]) -> Worksheet:
+    try:
+        return Worksheet.model_validate((annex_doc.get("content") or {})["worksheet"])
+    except (KeyError, ValidationError):
+        raise PdfGenerationError("invalid_worksheet", status=422) from None
+
+
+def _render_worksheet_page(annex_doc: dict[str, Any], footer: str) -> bytes:
+    worksheet = _load_worksheet(annex_doc)
+    title = str(annex_doc.get("title", "Hoja de trabajo"))
+    try:
+        return render_worksheet(worksheet, title=title, footer=footer)
+    except WorksheetError as error:
+        raise PdfGenerationError(error.code, status=422) from None
+
+
+def render_answer_sheet_pdf(annex_doc: dict[str, Any]) -> bytes:
+    """La hoja de respuestas de un anexo con `worksheet`, en una página aparte."""
+    worksheet = _load_worksheet(annex_doc)
+    title = str(annex_doc.get("title", "Hoja de trabajo"))
+    try:
+        return render_answer_sheet(worksheet, title=title)
+    except WorksheetError as error:
+        raise PdfGenerationError(error.code, status=422) from None
+
+
 def render_annex_pdf(annex_doc: dict[str, Any], *, copies: int = 1) -> bytes:
     """Render a printable US Letter black-and-white PDF for an annex, duplicated `copies` times."""
     if (
@@ -542,16 +582,15 @@ def render_annex_pdf(annex_doc: dict[str, Any], *, copies: int = 1) -> bytes:
     ):
         raise PdfGenerationError("invalid_copies", status=422)
 
+    content = annex_doc.get("content") or {}
+    footer = _brandless_footer(content)
+    if content.get("worksheet") is not None:
+        single = _render_worksheet_page(annex_doc, footer)
+        return duplicate_pdf_copies(single, copies)
+
     margin = 0.65 * inch
     usable_width = letter[0] - 2 * margin
     styles = _build_styles()
-    content = annex_doc.get("content") or {}
-    raw_footer = str(content.get("footer_note") or "").strip()
-    cleaned_footer_parts = [
-        part.strip()
-        for part in re.split(r"\s*[·—–-]\s*", raw_footer)
-        if part.strip() and not re.search(r"acenta|aulalista", part, re.IGNORECASE)
-    ]
     default_footer = " · ".join(
         p
         for p in (
@@ -560,7 +599,7 @@ def render_annex_pdf(annex_doc: dict[str, Any], *, copies: int = 1) -> bytes:
         )
         if p
     )
-    footer_note = " · ".join(cleaned_footer_parts) or default_footer
+    footer_note = footer or default_footer
 
     buf = BytesIO()
     doc = SimpleDocTemplate(
