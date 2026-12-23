@@ -567,6 +567,8 @@ def render_answer_sheet_pdf(annex_doc: dict[str, Any]) -> bytes:
     """La hoja de respuestas de un anexo con `worksheet`, en una página aparte."""
     worksheet = _load_worksheet(annex_doc)
     title = str(annex_doc.get("title", "Hoja de trabajo"))
+    # El pie de la hoja del alumno también decide si cabe.
+    _render_worksheet_page(annex_doc, _brandless_footer(annex_doc.get("content") or {}))
     try:
         return render_answer_sheet(worksheet, title=title)
     except WorksheetError as error:
