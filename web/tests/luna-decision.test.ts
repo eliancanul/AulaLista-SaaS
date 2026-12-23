@@ -49,6 +49,7 @@ describe("nombres de la lista fuera del mensaje", () => {
     ["faltó Mateo; Mateo sí avisó", "faltó [A1]; [A1] sí avisó"],
     ["Faltó Kevin", "Faltó Kevin"],
     ["Luna, faltó Elena", "Luna, faltó [A1]"],
+    ["Faltó Elena, gracias Luna", "Faltó [A1], gracias Luna"],
     ["¿Qué tal la mamá de Regina Luna?", "¿Qué tal la mamá de [A1]?"],
   ])("%s", (text, expected) => {
     expect(maskStudents(text, students).text).toBe(expected);
@@ -180,6 +181,8 @@ describe("ejecutar la decisión", () => {
   it.each([
     "todo en sí menos #5", "todo en sí, menos el 5", "todo en sí excepto Regina, que no terminó",
     "todo en sí a excepción de Regina", "todo en sí con excepción del 5", "todo en sí menos el n.º 5",
+    "todo en sí menos Regina, gracias", "todo en sí menos Regina, por favor", "todo en sí menos #5 por favor, Luna",
+    "todo en sí menos Regina y Mateo, muchas gracias Luna", "todo en sí menos Regina en el huerto",
   ])(
     "«%s» deja al número 5 en No",
     (order) => {
@@ -193,6 +196,9 @@ describe("ejecutar la decisión", () => {
       expect(id("Regina")).toBe(repo.snapshot().students.find((s) => s.listNumber === 5)!.id);
       expect(grade(id("Regina"))).toBe(0);
       expect(grade(id("Valeria"))).toBe(1);
+      if (order.includes("Mateo")) expect(grade(id("Mateo"))).toBe(0);
+      // «Gracias, Luna» no señala a quien se apellida Luna.
+      expect(grade(id("Torres"))).toBe(1);
     },
   );
 
@@ -206,6 +212,8 @@ describe("ejecutar la decisión", () => {
     "Huerto: todo en sí menos Regina porque no trajo y Bruno",
     "Huerto: todo en sí menos Regina. Tampoco Bruno",
     "Huerto: todo en sí menos Regina y Kevin",
+    "Huerto: todo en sí menos Regina y Kevin, gracias",
+    "Huerto: a Luna todo en sí",
     "Ponle a Kevin todo en sí en el huerto",
     "Huerto: todo en sí para las niñas",
     "Huerto: el equipo rojo todo en sí",
@@ -240,7 +248,7 @@ describe("ejecutar la decisión", () => {
     ],
     [
       "un instrumento que no existe",
-      "Califica la maqueta del volcán",
+      "Califica la maqueta del volcán, todo en sí",
       { kind: "calificar", tipo: "rubrica", producto: "maqueta del volcán" },
       /maqueta del volcán/,
     ],
@@ -312,6 +320,8 @@ describe("ejecutar la decisión", () => {
     "Abre la lista de cotejo del huerto, todo en sí", "Lista de cotejo del huerto: todos los niños todo en sí",
     "Huerto: todo en sí, gracias", "Buenos días Luna, huerto todo en sí", "Me pones todo en sí en el huerto",
     "Quiero calificar el huerto, todo en sí menos Regina",
+    "Ayúdame a calificar el huerto, todo en sí", "Huerto todo en sí a todos mis alumnos", "Ok Luna, huerto todo en sí",
+    "Ya terminamos el huerto, todo en sí", "Quiero que pongas todo en sí en el huerto",
   ])(
     "«%s» califica al grupo",
     (text) => {

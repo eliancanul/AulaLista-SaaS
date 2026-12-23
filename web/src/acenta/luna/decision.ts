@@ -95,7 +95,7 @@ export function maskStudents(text: string, students: readonly Student[]): Masked
     const followedByName = adjacent(next) && known.has(words[next + 1]!.key);
     if (MONTHS.has(word.key) && !followedByName && DATE_BEFORE.test(before)) return false;
     // «Luna, …» le habla a la asistente, salvo que haya una alumna Luna.
-    const greeting = /^\s*[¿¡]?\s*(hola|oye|gracias|buen[oa]s?\s+(d[ií]as?|tardes|noches))[\s,]+$/i.test(before);
+    const greeting = /\b(hola|oye|ok|gracias|por favor|buen[oa]s?\s+(d[ií]as?|tardes|noches))[\s,]+$/i.test(before);
     const calls = /^\s*[¿¡]?\s*$/.test(before) && /^\s*[,:]/.test(text.slice(word.end));
     return !(word.key === "luna" && !lunaIsStudent && !followedByName && (greeting || calls));
   };
@@ -276,7 +276,8 @@ export function runDecision(
     case "calificar": {
       const query = unmask(decision.producto);
       const preferred = ({ rubrica: "rubric", cotejo: "checklist", escala: "scale" } as const)[decision.tipo];
-      const students = exceptions(text, state, orderedInstrument(state.instruments, query, preferred));
+      const instrument = orderedInstrument(state.instruments, query, preferred);
+      const students = instrument ? exceptions(text, state, instrument) : [];
       if (!students) {
         return notice(
           "No me quedó claro a quién poner «Sí» y a quién «No», así que no califiqué a nadie.",
@@ -331,7 +332,7 @@ const written = (number: number) => {
 function namesAnnex(text: string, number: number): boolean {
   // «Anexos 3, 4 y 5»: anotar sólo uno callaría los demás.
   const other = `(?:\\d|(?:${NUMBER_WORDS.join("|")})\\b)`;
-  const several = `\\banexos\\s*[\\d\\w]+\\s*(?:,|y|e|ni|al?)\\s*(?:el\\s+)?${other}|\\banexo\\s*\\d+\\s*,\\s*${other}`;
+  const several = `\\banexos\\s*[\\d\\w]+\\s*(?:,|y|e|ni|al?)\\s*(?:el\\s+)?${other}|\\banexo\\s*\\d+\\s*,\\s*\\d`;
   if (new RegExp(several).test(normalizeText(text))) return false;
   return new RegExp(`\\banexos?\\s*${NUMBER_MARK}?\\s*${written(number)}(?!\\s*(?:y|e|ni)\\s+(?:el\\s+)?(?:anexo\\s*)?\\d)`).test(
     normalizeText(text),
@@ -421,8 +422,8 @@ const FULL_MARKS_WORDS = new Set(
   (
     "lista cotejo rubrica escala valorativa proyecto califica calificar calificame evalua evaluar evaluemos " +
     "pon poner pones ponle ponles ponme marca marcar marcales registra registrar llena llenar abre abrir haz usa aplica aplicar " +
-    "voy vamos quiero necesito puedes me mi lo la el los en con para a al y ya de del hoy por favor " +
-    "luna hola oye gracias buenos buenas dias tardes noches todo todos todas grupo salon clase alumnos ninos"
+    "voy vamos quiero necesito puedes ayudame terminamos pongas que me mi mis lo la el los en con para a al y ya de del hoy por favor " +
+    "luna hola oye ok gracias buenos buenas dias tardes noches todo todos todas grupo salon clase alumnos ninos"
   ).split(" "),
 );
 
@@ -430,18 +431,17 @@ const FULL_MARKS_WORDS = new Set(
  * Alumnos de «todo en sí, menos…». `null` si la frase dice algo más («para las niñas», «Kevin pendiente»):
  * calificaría a todo el grupo sin que lo pidiera.
  */
-function exceptions(text: string, state: GroupState, instrument: Instrument | null): GivenMention[] | null {
+function exceptions(text: string, state: GroupState, instrument: Instrument): GivenMention[] | null {
   const said = normalizeText(text);
   const all = /\btodo en si\b/.exec(said);
   if (!all) return [];
   // Del título sólo valen sus palabras; «a Regina» o «el 2» señalan a alguien aunque el título los incluya.
-  const title = new Set(
-    instrument ? normalizeText(`${instrument.title} ${instrument.project ?? ""}`).match(/[\p{L}\p{N}]+/gu) : [],
-  );
+  const title = new Set(normalizeText(`${instrument.title} ${instrument.project ?? ""}`).match(/[\p{L}\p{N}]+/gu));
   const people = new Set(state.students.flatMap((s) => studentTokens(s).allParts));
   const understood = (part: string) => {
     const words = part.match(/[\p{L}\p{N}]+/gu) ?? [];
     return words.every((w, i) => {
+      if (w === "luna" && /^(a|al)$/.test(words[i - 1] ?? "")) return false;
       if (FULL_MARKS_WORDS.has(w)) return true;
       const pointsAt = (people.has(w) || /\d/.test(w)) && /^(a|al|el|la|equipo)$/.test(words[i - 1] ?? "");
       return title.has(w) && !pointsAt;
@@ -455,7 +455,10 @@ function exceptions(text: string, state: GroupState, instrument: Instrument | nu
 
   const start = after + from.index + from[0].length;
   const reason = /,?\s+(?:que|porque|pues)\s|;|\.(?=\s|$)/.exec(text.slice(start));
-  const tail = reason ? text.slice(start, start + reason.index) : text.slice(start);
+  const tail = (reason ? text.slice(start, start + reason.index) : text.slice(start)).replace(
+    /(?:[\s,.]+(?:(?:muchas\s+)?gracias|por favor)(?:[\s,]+luna)?|\s*,\s*luna)+[\s.!]*$/i,
+    "",
+  );
   if (reason) {
     // El motivo no se interpreta: si podría sumar a alguien más, mejor preguntar de nuevo.
     const why = text.slice(start + reason.index);
@@ -472,7 +475,10 @@ function exceptions(text: string, state: GroupState, instrument: Instrument | nu
       found.push({ raw: `#${Number(n)}`, start: -1, end: -1, candidates });
       return " ";
     });
-  const unknown = rest.replace(/\b(y|e|ni|a|al|l|el|la|los|las|numeros?)\b/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
+  // «menos Regina en el huerto»: el producto puede ir al final.
+  const unknown = (rest.match(/[\p{L}\p{N}]+/gu) ?? []).some(
+    (w) => !/^(y|e|ni|a|al|l|el|la|los|las|numeros?|en|de|del|hoy)$/.test(w) && !title.has(w),
+  );
   const enrolled = (id: string) => enrolledOn(state.students.find((s) => s.id === id)!, state.today);
   return unknown || !found.length || !found.every((m) => m.candidates.some(enrolled)) ? null : found;
 }
