@@ -278,6 +278,14 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
     await expect(studentsRegion).not.toContainText(forbidden);
   }
 
+  // Elegir otro grupo desde Escuela deja el foco en el selector.
+  await openSection(page, "Escuela");
+  const schoolChip = page.getByRole("main").getByRole("button", { name: /^Cambiar grupo activo/ });
+  await schoolChip.click();
+  await page.getByRole("option", { name: /Primaria Juárez/ }).click();
+  await expect(schoolChip).toHaveAccessibleName(/Primaria Juárez/);
+  await expect(schoolChip).toBeFocused();
+
   // Verify School 2 roster survived cleaned and isolated from School 1.
   await switchSchool(page, "Primaria Juárez");
   await openSection(page, "Alumnos");
@@ -491,6 +499,80 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       .getByRole("group", { name: "Asistencia de Cárdenas Soto, Valentina" })
       .getByRole("button", { name: "Retardo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+
+  // ------------------------------------------------------------------ (e2) Material de Luna: escribiendo, tarjeta y panel con pestañas
+  await openSection(page, "Inicio");
+  await page.route("**/agent-chat/channels/*/turns", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.continue();
+  });
+  const docCards = page.locator(".turn-doc");
+  for (const [i, topic] of ["fracciones", "el agua"].entries()) {
+    await composer.fill(`Haz una planeación de ${topic}`);
+    await composer.press("Enter");
+    // El mensaje sale del composer enseguida y Luna aparece escribiendo.
+    await expect(page.locator(".chat-turn.is-sending")).toContainText(topic);
+    await expect(page.locator(".luna-typing i")).toHaveCount(3);
+    await expect(composer).toHaveValue("");
+    await expect(docCards).toHaveCount(i + 1);
+    await expect(page.locator(".luna-typing")).toHaveCount(0);
+  }
+  const sidePanel = page.getByRole("complementary", { name: "Panel lateral" });
+  for (const i of [0, 1]) {
+    await docCards.nth(i).getByRole("button", { name: "Abrir" }).click();
+    await expect(sidePanel.getByRole("tab")).toHaveCount(i + 1);
+    await expect(sidePanel.getByRole("tabpanel").getByText(/^Página 1\. .*\S/)).toBeAttached();
+  }
+  await expect(composer).toBeVisible();
+  // En Escuela, Esc no cierra pestañas que no se ven.
+  await openSection(page, "Escuela");
+  await page.keyboard.press("Escape");
+  await openSection(page, "Inicio");
+  await expect(sidePanel.getByRole("tab")).toHaveCount(2);
+  // En celular el panel cubre el chat, se lee hasta el final y no deja foco detrás.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await expect(page.locator(".chat-panel")).toHaveAttribute("inert", "");
+  const body = sidePanel.getByRole("tabpanel");
+  await expect.poll(() => body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop > 0 && el.getBoundingClientRect().bottom <= innerHeight;
+  })).toBe(true);
+  await expect(body.locator(".pdf-page").last()).toBeInViewport();
+  // Cerrar pestañas a pantalla completa deja el foco en la que queda y, al final, en el composer.
+  const closeInactive = sidePanel.locator(".side-tab:not(.is-active) .side-tab-close");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await closeInactive.click();
+  await expect(sidePanel.getByRole("tab", { selected: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sidePanel).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await expect(page.locator(".chat-panel")).not.toHaveAttribute("inert");
+  for (const i of [0, 1]) await docCards.nth(i).getByRole("button", { name: "Abrir" }).click();
+  // El ancho elegido cede al reducir la ventana: el chat conserva su sitio.
+  const grip = sidePanel.getByRole("separator", { name: "Ancho del panel" });
+  await grip.focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowLeft");
+  await expect(grip).toHaveAttribute("aria-valuenow", "1280");
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(grip).toHaveAttribute("aria-valuenow", "680");
+  expect(Math.round((await sidePanel.boundingBox())!.width)).toBeLessThanOrEqual(680);
+  // Un diálogo abierto sigue usable si la ventana se estrecha.
+  await page.evaluate(() => {
+    const dialog = document.createElement("dialog");
+    dialog.id = "synthetic-dialog";
+    document.querySelector("main")!.after(dialog);
+  });
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.locator(".chat-panel")).toHaveAttribute("inert", "");
+  await expect(page.locator("#synthetic-dialog")).not.toHaveAttribute("inert");
+  await page.evaluate(() => document.getElementById("synthetic-dialog")!.remove());
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await sidePanel.getByRole("tab").first().click();
+  await sidePanel.getByRole("button", { name: /^Cerrar (?!todo|panel)/ }).first().click();
+  await expect(sidePanel.getByRole("tab")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(sidePanel).toHaveCount(0);
 
   // ------------------------------------------------------------------ (f) Exact confirmation delete + privacy + clean console
   await openSection(page, "Alumnos");

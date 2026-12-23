@@ -1,0 +1,140 @@
+/* Panel derecho con pestañas (spec 0022). Barro, sin colores propios. */
+.chat-split { display: flex; flex: 1; min-width: 0; width: 100%; }
+/* Sin nada abierto no ocupa sitio: el chat conserva su columna de siempre. */
+.chat-split.is-closed { display: contents; }
+.chat-split:not(.is-closed) { gap: clamp(16px, 2.4vw, 36px); }
+.chat-split:not(.is-closed) > .chat-panel.conversation-panel { flex: 1 1 0; min-width: 0; }
+
+.side-panel {
+  position: sticky;
+  top: 58px;
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  width: clamp(360px, 46%, 780px);
+  height: calc(100dvh - 58px - 16px);
+  min-width: 0;
+  animation: side-panel-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.side-panel-grip {
+  position: absolute;
+  inset: 0 auto 0 -14px;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-panel-grip::after {
+  content: "";
+  position: absolute;
+  inset: 50% 4px auto;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 4px;
+  background: var(--stroke);
+  transition: background 150ms;
+}
+.side-panel-grip:hover::after,
+.side-panel-grip:focus-visible::after { background: var(--clay); }
+
+.side-panel-bar { display: flex; align-items: center; gap: 6px; flex: none; padding: 6px 0 10px; }
+.side-panel-tabs { display: flex; flex: 1; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.side-panel-tabs::-webkit-scrollbar { display: none; }
+
+.side-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  min-width: 128px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--ink-3);
+}
+.side-tab:hover { background: var(--hover); }
+.side-tab.is-active { background: var(--select); color: var(--ink); }
+.side-tab-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px 0 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: 600 13.5px/1 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.side-tab-name svg { flex: none; }
+.side-tab-name span { overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.side-tab-close,
+.side-panel-tool {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.side-tab-close:hover,
+.side-panel-tool:hover { background: var(--hover); color: var(--ink); }
+.side-panel-tool { width: 36px; height: 36px; margin: 0; }
+.side-panel-tool.is-text { width: auto; padding: 0 10px; font: 600 13px/1 var(--sans); white-space: nowrap; }
+
+.side-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+}
+.side-panel-body[hidden] { display: none; }
+.side-panel-body.is-view,
+.side-panel-body.is-workspace { border: 1px solid var(--stroke); background: var(--canvas); }
+/* La pestaña ya dice qué es y cómo cerrarlo. */
+.side-panel-body .workspace-panel-heading { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.side-panel-body .workspace-panel-heading button { display: none; }
+.side-panel-body .workspace-panel { position: static; width: auto; max-height: none; border: 0; box-shadow: none; }
+.side-panel-body .workspace-panel-body { overflow: visible; }
+
+.pdf-pages { display: grid; gap: 14px; }
+.pdf-page { position: relative; overflow: hidden; border-radius: 6px; background: #fff; }
+.pdf-page canvas { display: block; width: 100%; height: 100%; }
+.side-panel-message { display: grid; justify-items: center; gap: 12px; padding: 72px 20px; color: var(--ink-3); text-align: center; }
+
+@keyframes side-panel-in {
+  from { opacity: 0; transform: translateX(28px); }
+}
+
+/* Sin ancho para dos columnas, el panel cubre el chat y se cierra igual. */
+@media (max-width: 960px) {
+  .side-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    align-self: stretch;
+    width: auto !important;
+    height: auto;
+    padding: 6px 10px max(10px, env(safe-area-inset-bottom));
+    background: var(--canvas);
+  }
+  .side-panel-grip { display: none; }
+  .side-tab { flex: 1 0 116px; min-width: 116px; height: 44px; }
+  .side-tab-name > svg { display: none; }
+  .side-tab-close,
+  .side-panel-tool { width: 36px; height: 44px; margin: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-panel { animation: none; }
+}

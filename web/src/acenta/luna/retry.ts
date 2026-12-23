@@ -22,14 +22,18 @@ export function canReplay(repo: GroupRepository | null | undefined, online: bool
 export function replayPendingTurns(turns: readonly LunaTurn[], repo: GroupRepository, printer: PrinterPrefs, onlyId?: string) {
   const announcements: string[] = [];
   let nextPrinter = printer;
-  const next = turns.map((turn): LunaTurn => {
-    if (turn.status !== "pending" || (onlyId && turn.id !== onlyId)) return turn;
-    if (turn.payload.kind === "import" && turn.payload.scenario === "unreadable") return turn;
-    if (!turn.userText) return onlyId ? { ...turn, status: "saved" } : turn;
+  let next: LunaTurn[] = [];
+  for (const turn of turns) {
+    const waiting = turn.status === "pending" && (!onlyId || turn.id === onlyId);
+    const unreadable = turn.payload.kind === "import" && turn.payload.scenario === "unreadable";
+    if (!waiting || unreadable || !turn.userText) {
+      next.push(waiting && !unreadable && onlyId ? { ...turn, status: "saved" } : turn);
+      continue;
+    }
     const result = runLunaCommand(turn.userText, repo, nextPrinter, { offline: false });
     if (result.nextPrinter) nextPrinter = result.nextPrinter;
     announcements.push(result.turn.assistantText);
-    return { ...result.turn, id: turn.id };
-  });
+    next = appendTurn(next, { turn: { ...result.turn, id: turn.id }, replacesKind: result.replacesKind });
+  }
   return { turns: next, printer: nextPrinter, announcements };
 }

@@ -746,7 +746,8 @@ function Workspace({
   return (
     <div className={`workspace ${isBarroShell ? `barro-shell` : expanded ? "expanded" : ""} ${conversational ? "conversational-workspace" : ""}`}
       onKeyDown={event => {
-        if (event.key !== "Escape" || event.defaultPrevented || !panelView || document.querySelector("dialog[open]")) return;
+        // Con el menú Barro el panel es una pestaña: Chat decide cuál cierra Esc.
+        if (isBarroShell || event.key !== "Escape" || event.defaultPrevented || !panelView || document.querySelector("dialog[open]")) return;
         event.preventDefault(); event.stopPropagation(); closePanel();
       }}>
       {isBarroShell ? (
@@ -1023,6 +1024,8 @@ function Workspace({
             <Chat
               controller={controller}
               panelView={panelView}
+              onPanelClose={closePanel}
+              visible={conversational && !hideChatForOnboardingOrError}
               groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onboardingVisible={onboardingWithComposer}
@@ -1122,14 +1125,15 @@ function Workspace({
           <SchoolWithoutGroup controller={controller} onNavigate={(target) => controller.navigate(target)} />
         )}
         {conversational ? null : groupView || s.view === "escuela" ? (
-          showOnboarding || showSchoolsLoadError ? null : groupRepo ? (!groupView ? (
+          showOnboarding || showSchoolsLoadError ? null : managedRepo && !groupView ? (
+            // Sólo lee: recibe el repositorio sin filtrar para no desmontarse ni perder el foco del selector.
             <SchoolView
               controller={controller}
-              repo={groupRepo}
+              repo={managedRepo}
               onNavigate={(target) => controller.navigate(target)}
               onAddSchool={() => setSchoolModal("school")}
             />
-          ) : (
+          ) : groupRepo && groupView ? (
             <GroupWorkspaceView
               view={groupView}
               repo={groupRepo}
@@ -1137,7 +1141,7 @@ function Workspace({
               navigate={(v) => controller.navigate(v)}
               topbarSlot={isBarroShell ? viewSlot : undefined}
             />
-          )) : IS_DEMO ? (
+          ) : IS_DEMO ? (
             <div className="barro-view-host">
               <section className="barro-section-card">
                 <h1>Escuela</h1>

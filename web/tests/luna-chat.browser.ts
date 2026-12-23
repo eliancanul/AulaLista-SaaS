@@ -68,10 +68,29 @@ test("Bloque 3 (#151–#154 + Importar): tarjetas 6 estados, desambiguación sin
 
   // 4. Side-by-side «Abrir en Bitácora» keeps chat & composer mounted; Esc closes it
   await page.locator(".luna-card").nth(1).getByRole("button", { name: "Abrir en Bitácora" }).click();
-  await expect(page.locator(".luna-side-pane")).toBeVisible();
+  const sidePanel = page.getByRole("complementary", { name: "Panel lateral" });
+  await expect(sidePanel.getByRole("tab", { name: "Bitácora" })).toHaveAttribute("aria-selected", "true");
   await expect(composer).toBeVisible();
+  // El contexto del grupo es otra pestaña; cada una se cierra por separado.
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("menuitem", { name: /Contexto de mi grupo/ }).click();
+  await expect(sidePanel.getByRole("tab")).toHaveCount(2);
+  // Pedirlo otra vez con otra pestaña al frente vuelve a la suya.
+  await sidePanel.getByRole("tab", { name: "Bitácora" }).click();
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("menuitem", { name: /Contexto de mi grupo/ }).click();
+  const contextTab = sidePanel.getByRole("tab", { name: "Contexto del chat" });
+  await expect(contextTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#workspace-panel-title")).toBeFocused();
+  // Esc cierra la pestaña que se ve, no la del contexto.
+  await sidePanel.getByRole("tab", { name: "Bitácora" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.locator(".luna-side-pane")).toHaveCount(0);
+  await expect(sidePanel.getByRole("tab")).toHaveText(["Contexto del chat"]);
+  await page.locator(".luna-card").nth(1).getByRole("button", { name: "Abrir en Bitácora" }).click();
+  await sidePanel.getByRole("button", { name: "Cerrar panel" }).click();
+  await expect(sidePanel.getByRole("tab")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(sidePanel).toHaveCount(0);
 
   // 5. Rubric in chat (#153) with keyboard 1–4
   await composer.fill("Califica el periódico mural");

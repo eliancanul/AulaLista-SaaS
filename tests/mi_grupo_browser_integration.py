@@ -15,6 +15,7 @@ from sqlalchemy import text
 from test_auth_integration import CapturingSender
 
 from aulalista_api.app import create_app
+from aulalista_api.openai_agent_chat import FakeAgentChatProvider
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 PLAYWRIGHT_COMMAND = [
@@ -57,7 +58,8 @@ def test_mi_grupo_reload_and_offline_through_real_api(runtime_database, monkeypa
         base64.urlsafe_b64encode(b"mi-grupo-browser-key-only-32byte").decode(),
     )
     monkeypatch.delenv("AULALISTA_GOOGLE_CLIENT_ID", raising=False)
-    app = create_app()
+    # Sólo el modelo es de prueba; el PDF, Documentos y la descarga son los reales.
+    app = create_app(agent_chat_provider=FakeAgentChatProvider())
     sender = CapturingSender()
     app.state.auth.sender = sender
     assert not app.dependency_overrides

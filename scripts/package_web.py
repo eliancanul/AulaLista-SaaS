@@ -23,6 +23,7 @@ LICENSES = {
     "acenta/fonts/Instrument-OFL.txt",
     "acenta/fonts/Inter-OFL.txt",
     "acenta/fonts/SourceSans-LICENSE.md",
+    "acenta/pdfjs-LICENSE.txt",
 }
 
 
