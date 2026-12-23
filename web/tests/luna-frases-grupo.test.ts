@@ -34,6 +34,9 @@ const PHRASES = {
     "Casi todos vinieron, menos Regina",
     "Hoy no faltó nadie más que Regina",
     "Nadie faltó, sólo Regina",
+    "Regina faltó, los demás no",
+    "No todos vinieron, faltó Regina",
+    "No faltó más que Regina",
   ],
   "llegó tarde": [
     "A Regina se le hizo tarde, los demás todos a tiempo",
@@ -42,9 +45,18 @@ const PHRASES = {
     "Todos a tiempo menos Regina que llegó tarde",
     "Llegó tarde Regina, todos los demás a tiempo",
     "Todos puntuales, Regina con retardo",
+    "Regina llegó tarde, los demás no",
   ],
   "vino o entregó": [
     "Vinieron todos, Regina también",
+    "Vinieron todos, hasta Regina",
+    "Nadie llegó tarde, ni siquiera Regina",
+    "Nadie llegó tarde, Regina puntual",
+    "Hoy nadie llegó tarde, felicité a Regina",
+    "Nadie llegó tarde y Regina participó mucho",
+    "Nadie faltó, ni siquiera Regina",
+    "Nadie faltó y Regina participó mucho",
+    "Están todos malos de la gripa menos Regina",
     "Hoy vinieron todos, incluida Regina",
     "Todos entregaron el anexo 1, también Regina",
     "Regina no faltó, vinieron todos",
@@ -80,6 +92,7 @@ const PHRASES = {
     "Todos entregaron el anexo 1 pero a Regina se le olvidó",
     "El anexo 1 no lo trajo Regina, todos los demás sí",
     "Del anexo 1 me falta Regina, todos los demás ya",
+    "Regina debe el anexo 1, los demás no",
   ],
 };
 type Truth = keyof typeof PHRASES;
@@ -167,4 +180,45 @@ it("«Anexo 1: todos menos Regina» no dice qué hicieron: pregunta siempre", ()
     expect(turn.assistantText).toContain("no guardé nada");
     expect(repo.snapshot()).toEqual(before);
   }
+});
+
+/** Dos alumnos: cada decisión vale sólo si es cierta para todos los que lleva. A1 es quien se nombra primero. */
+type Pair = { text: string; ok: GroupDecision[]; wrong: GroupDecision[] };
+const of = (decision: GroupDecision, ...alumnos: string[]) => ({ ...decision, alumnos }) as GroupDecision;
+const [out, late, here] = [attendance("falta"), attendance("retardo"), attendance("presente")];
+const PAIRS: Pair[] = [
+  ...["No vino Regina ni Bruno, los demás sí", "Regina no vino, Bruno tampoco, los demás sí", "Regina no vino y Bruno tampoco, los demás sí",
+    "No vino Regina, Bruno tampoco, todos los demás sí"].map((text) => ({
+    text, ok: [of(out, "A1", "A2")], wrong: [of(here, "A1", "A2"), of(here, "A2"), of(late, "A1", "A2")],
+  })),
+  { text: "Regina llegó tarde, Bruno también, los demás a tiempo", ok: [of(late, "A1", "A2")], wrong: [of(here, "A1", "A2"), of(out, "A2")] },
+  {
+    text: "Regina no trajo el anexo 1, Bruno tampoco, los demás sí",
+    ok: [of(annex("no_entregaron"), "A1", "A2")], wrong: [of(annex("entregaron"), "A1", "A2"), of(annex("entregaron"), "A2")],
+  },
+  { text: "Todos vinieron, también Regina, menos Bruno", ok: [of(out, "A2")], wrong: [of(here, "A2"), of(out, "A1"), of(out, "A1", "A2")] },
+  { text: "Todos vinieron, incluidos Regina y Bruno", ok: [of(here, "A1", "A2")], wrong: [of(out, "A1", "A2"), of(late, "A2")] },
+  { text: "Regina también faltó, los demás todos presentes", ok: [of(out, "A1")], wrong: [of(here, "A1"), of(late, "A1")] },
+];
+
+describe("con más de un alumno", () => {
+  it.each(PAIRS)("«$text»", ({ text, ok, wrong }) => {
+    for (const [decision, stored] of [...ok.map((d) => [d, true] as const), ...wrong.map((d) => [d, false] as const)]) {
+      const repo = new MemoryGroupRepository(buildGroupState());
+      const before = structuredClone(repo.snapshot());
+      const { turn } = runDecision(decision, text, maskStudents(text, before.students), repo, DEFAULT_PRINTER_PREFS)!;
+      expect(turn.payload.kind !== "limits", JSON.stringify(decision)).toBe(stored);
+      if (!stored) expect(repo.snapshot()).toEqual(before);
+    }
+  });
+
+  it.each(["Faltó Bruno, Regina no", "Regina no faltó, faltó Bruno", "Regina no olvidó el anexo 1"])(
+    "sin IA, «%s» no anota a Regina",
+    (text) => {
+      const repo = new MemoryGroupRepository(buildGroupState());
+      const before = structuredClone(repo.snapshot());
+      expect(runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.payload.kind).toBe("limits");
+      expect(repo.snapshot()).toEqual(before);
+    },
+  );
 });

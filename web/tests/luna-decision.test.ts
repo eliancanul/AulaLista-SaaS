@@ -428,6 +428,39 @@ describe("ejecutar la decisión", () => {
       },
     );
 
+    it.each(["Rúbrica: todo en sí", "Todo en sí en la escala", "Escala: todo en sí", "Rúbrica del experimento: todo en sí"])(
+      "«%s» avisa si el grupo sólo tiene listas de cotejo",
+      (text) => {
+        const { repo, decide, local } = lists("Experimento del agua");
+        repo.snapshot().instruments.splice(0, Infinity, ...repo.snapshot().instruments.filter((i) => i.kind === "checklist"));
+        expect(repo.snapshot().instruments).toHaveLength(1);
+        const before = structuredClone(repo.snapshot());
+        for (const tipo of ["rubrica", "cotejo", "escala"] as const) {
+          expect(decide(text, { kind: "calificar", tipo, producto: "" }).turn.assistantText).toContain("Todavía no tienes una");
+        }
+        local(text);
+        expect(repo.snapshot()).toEqual(before);
+      },
+    );
+
+    it.each([
+      ["que faltó por estar enferma", "falta", "absent"],
+      ["que faltó por ir al dentista", "falta", "absent"],
+      ["que llegó tarde el lunes", "retardo", "late"],
+      ["que llegó tarde con su mamá", "retardo", "late"],
+    ] as const)("«…menos Regina %s» sí es asistencia", (why, estado, expected) => {
+      const text = `Todo en sí menos Regina ${why}`;
+      for (const withAi of [true, false]) {
+        const { repo, decide, local } = lists("Experimento del agua");
+        const { grades } = structuredClone(repo.snapshot());
+        const regina = repo.snapshot().students.find((s) => s.name.includes("Regina"))!.id;
+        if (withAi) decide(text, { ...attendance(), estado } as GroupDecision);
+        else local(text);
+        expect(attendanceStatusOf(repo.snapshot().attendance, regina, TODAY)).toBe(expected);
+        expect(repo.snapshot().grades).toEqual(grades);
+      }
+    });
+
     it("sin IA, la falta dicha junto a «todo en sí» también se guarda", () => {
       const { repo, local } = lists(...two);
       local("Hoy faltó Regina y todo en sí en la lista de cotejo");
