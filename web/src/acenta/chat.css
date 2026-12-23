@@ -1410,13 +1410,27 @@
 .luna-md-table tr:last-child td { border-bottom: 0; }
 .luna-md-table td + td, .luna-md-table th + th { border-left: 1px solid var(--ac-border-subtle); }
 
-/* Exportar una respuesta (luna/TurnExportActions.tsx). */
-.luna-export-actions {
-  display: flex;
-  flex-wrap: wrap;
+/* Material guardado en Documentos (luna/TurnDocument.tsx). */
+.luna-doc {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 10px;
-  margin-top: 4px;
+  gap: 10px 12px;
+  max-width: 620px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--ac-border-subtle);
+  border-radius: 16px;
+  background: var(--hover);
+}
+.luna-doc-icon { display: grid; color: var(--ac-action); }
+.luna-doc-copy { display: grid; gap: 2px; min-width: 0; }
+.luna-doc-copy strong { color: var(--ink); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.luna-doc-copy span { color: var(--ink-3); font-size: 13px; }
+.luna-doc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) {
+  .luna-doc-actions { grid-column: 1 / -1; }
+  .luna-doc-actions .luna-export-btn { flex: 1; justify-content: center; height: 44px; }
 }
 .luna-export-btn {
   display: inline-flex;
@@ -1434,17 +1448,7 @@
   cursor: pointer;
   transition: background 150ms var(--ac-ease-out), transform 150ms var(--ac-ease-out);
 }
-.luna-export-btn:hover:not(:disabled) { background: var(--ac-selection-strong); }
-.luna-export-btn:active:not(:disabled) { transform: scale(0.97); }
-.luna-export-btn:disabled { opacity: 0.7; cursor: default; }
+.luna-export-btn:hover { background: var(--ac-selection-strong); }
+.luna-export-btn:active { transform: scale(0.97); }
 .luna-export-btn:focus-visible { outline: 2px solid var(--ac-action); outline-offset: 2px; }
-.luna-export-link {
-  border: 0;
-  background: none;
-  padding: 0;
-  color: var(--ac-action);
-  font-size: 13.5px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.luna-export-status { font-size: 13px; color: var(--ink-3); }
+.luna-export-btn.is-quiet { border-color: var(--ac-border-subtle); background: none; color: var(--ink); }

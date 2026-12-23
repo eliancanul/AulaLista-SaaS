@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TurnExportActions } from "../src/acenta/luna/TurnExportActions";
+import { TurnDocumentCard, TurnPdfLink } from "../src/acenta/luna/TurnDocument";
 import { LunaMarkdown, isExportableReply, normalizeMath, parseBlocks } from "../src/acenta/luna/markdown";
 
 const render = (text: string) => renderToStaticMarkup(createElement(LunaMarkdown, { text }));
@@ -138,15 +138,30 @@ describe("casos límite", () => {
   });
 });
 
-describe("TurnExportActions", () => {
-  it("says it opens the PDF and keeps the status region in the page", () => {
-    const api = { session: { scopeId: "s" } } as never;
+describe("TurnDocument", () => {
+  const api = { session: { scopeId: "s1" } } as never;
+  const document = { id: "d1", filename: "Planeación de fracciones.pdf", page_count: 3, revoked: false };
+
+  it("muestra el PDF guardado con sus dos acciones", () => {
+    const html = renderToStaticMarkup(createElement(TurnDocumentCard, { api, document }));
+    expect(html).toContain("<strong>Planeación de fracciones</strong>");
+    expect(html).toContain("3 páginas · Guardado en Documentos");
+    expect(html).toContain('href="/scopes/s1/documents/d1/file"');
+    expect(html).toContain('href="/scopes/s1/documents/d1/file?download=true"');
+  });
+
+  it("un documento eliminado no ofrece abrirlo", () => {
     const html = renderToStaticMarkup(
-      createElement(TurnExportActions, { api, channelKey: "c", turnNumber: 1, text: "# T" }),
+      createElement(TurnDocumentCard, { api, document: { ...document, revoked: true } }),
     );
-    expect(html).toContain("Abrir PDF");
-    expect(html).toContain('role="status"');
-    const css = readFileSync(new URL("../src/acenta/chat.css", import.meta.url), "utf8");
-    expect(css).not.toContain(".luna-export-status:empty");
+    expect(html).toContain("Lo eliminaste de Documentos");
+    expect(html).not.toContain("href=");
+  });
+
+  it("una respuesta anterior sólo se abre como PDF", () => {
+    const html = renderToStaticMarkup(
+      createElement(TurnPdfLink, { api, channelKey: "orchestrator:g", turnNumber: 2 }),
+    );
+    expect(html).toContain('href="/scopes/s1/agent-chat/channels/orchestrator%3Ag/turns/2/pdf"');
   });
 });

@@ -27,7 +27,7 @@ import {
   type QuickToolAction,
 } from "./luna";
 import { LunaMarkdown, isExportableReply } from "./luna/markdown";
-import { TurnExportActions } from "./luna/TurnExportActions";
+import { TurnDocumentCard, TurnPdfLink } from "./luna/TurnDocument";
 import "./chat.css";
 import "./luna/luna.css";
 
@@ -1002,15 +1002,11 @@ export function Chat({
                     {turn.state === "succeeded" ? (
                       <>
                         <LunaMarkdown text={turn.assistant_text ?? ""} />
-                        {turn.assistant_text && isExportableReply(turn.assistant_text) && (
-                          <TurnExportActions
-                            api={controller.api}
-                            channelKey={activeTarget.channelKey}
-                            turnNumber={turn.number}
-                            text={turn.assistant_text}
-                            onOpenDocuments={() => controller.navigate("documents")}
-                          />
-                        )}
+                        {turn.document ? (
+                          <TurnDocumentCard api={controller.api} document={turn.document} />
+                        ) : turn.assistant_text && isExportableReply(turn.assistant_text) ? (
+                          <TurnPdfLink api={controller.api} channelKey={activeTarget.channelKey} turnNumber={turn.number} />
+                        ) : null}
                       </>
                     ) : (
                       <p>Este intento no pudo completarse. Puedes volver a intentarlo.</p>
