@@ -3,15 +3,21 @@
 Sólo entiende el Markdown que produce el modelo (títulos, párrafos, listas,
 tablas, citas, separadores, negritas/cursivas y fórmulas sencillas). El texto
 se escapa antes de aplicar marcas: nada del modelo llega como markup crudo.
+
+Las expresiones regulares corren sobre texto del modelo (hasta 60 000
+caracteres) sin soltar el GIL: deben ser lineales o llevar tope.
 """
 
 from __future__ import annotations
 
+import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
 from io import BytesIO
+from itertools import zip_longest
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -26,8 +32,6 @@ from reportlab.platypus import (
     HRFlowable,
     KeepTogether,
     LayoutError,
-    ListFlowable,
-    ListItem,
     Paragraph,
     Preformatted,
     SimpleDocTemplate,
@@ -36,7 +40,15 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+logger = logging.getLogger(__name__)
+
+# reportlab modifica las fuentes registradas (globales) al crear cada subconjunto.
+_RENDER_LOCK = threading.Lock()
+
 MAX_MARKDOWN_CHARS = 60_000
+# Con columnas más angostas que esto la tabla se presenta como fichas.
+MIN_COLUMN_WIDTH = 40
+MAX_LIST_LEVEL = 6
 FONT_DIR = Path(__file__).parent / "pdf_fonts"
 BODY = "AcentaSans"
 BOLD = "AcentaSans-Semibold"
@@ -64,6 +76,9 @@ def _fonts() -> dict[str, set[int]]:
         coverage[name] = set(font.face.charToGlyph)
     pdfmetrics.registerFontFamily(
         BODY, normal=BODY, bold=BOLD, italic=BODY, boldItalic=BOLD
+    )
+    pdfmetrics.registerFontFamily(
+        TITLE, normal=TITLE, bold=TITLE, italic=TITLE, boldItalic=TITLE
     )
     return coverage
 
@@ -100,7 +115,10 @@ _LATEX_SYMBOLS = {
 }
 _FRAC_RE = re.compile(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _TEXT_RE = re.compile(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}")
-_MATH_DELIMS_RE = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]|\$\$(.+?)\$\$", re.DOTALL)
+# El `(?!\d)` deja «$$50 y $$60» como dinero.
+_MATH_DELIMS_RE = re.compile(
+    r"\\\((.{1,1000}?)\\\)|\\\[(.{1,1000}?)\\\]|\$\$(.{1,1000}?)\$\$(?!\d)", re.DOTALL
+)
 _SYMBOL_RE = re.compile(
     "|".join(
         re.escape(k) + (r"(?![A-Za-z])" if k[-1].isalpha() else "")
@@ -130,11 +148,16 @@ def normalize_math(text: str) -> str:
 
 _CODE_RE = re.compile(r"`([^`]+)`")
 # Guiones bajos sólo alrededor de letras: «_/4» es un espacio en blanco, no énfasis.
-_BOLD_RE = re.compile(r"\*\*(.+?)\*\*|__(?=[^\W\d_])(.+?)(?<=[^\W\d_])__")
-_ITALIC_RE = re.compile(
-    r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<![\w_])_(?=[^\W\d_])([^_\n]+?)(?<=[^\W\d_])_(?![\w_])"
+_BOLD_RE = re.compile(
+    r"\*\*(.{1,500}?)\*\*(?!\*)|__(?=[^\W\d_])(.{1,500}?)(?<=[^\W\d_])__"
 )
-_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+_ITALIC_RE = re.compile(
+    r"(?<![\w*])\*(?!\s)(.{1,500}?)(?<!\s)\*(?!\w)|(?<![\w_])_(?=[^\W\d_])([^_\n]{1,500}?)(?<=[^\W\d_])_(?![\w_])"
+)
+# La URL no admite comillas: no puede salirse del atributo `href`.
+_LINK_RE = re.compile(r"""\[([^\[\]]+)\]\((https?://[^)\s"'<>]{1,2000})\)""")
+_VERBATIM_RE = re.compile(f"{_CODE_RE.pattern}|{_LINK_RE.pattern}")
+_HELD_RE = re.compile("\x00(\\d+)\x00")
 
 
 def _drop_unsupported(text: str, font: str = BODY) -> str:
@@ -142,30 +165,79 @@ def _drop_unsupported(text: str, font: str = BODY) -> str:
     return "".join(ch for ch in text if ch in "\n\t" or ord(ch) in covered)
 
 
-def inline(text: str) -> str:
-    text = _drop_unsupported(normalize_math(text))
-    text = escape(text)
-    text = _LINK_RE.sub(
-        lambda m: f'<link href="{m.group(2)}" color="#c4664f">{m.group(1)}</link>', text
-    )
-    text = _CODE_RE.sub(lambda m: f'<font name="Courier">{m.group(1)}</font>', text)
+def _fits_courier(text: str) -> bool:
+    """Courier sólo trae WinAnsi: fuera de ahí pintaría cuadros negros."""
+    try:
+        text.encode("cp1252")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _emphasis(text: str) -> str:
     text = _BOLD_RE.sub(lambda m: f"<b>{m.group(1) or m.group(2)}</b>", text)
-    text = _ITALIC_RE.sub(
+    return _ITALIC_RE.sub(
         lambda m: f'<font color="#4a423c">{m.group(1) or m.group(2)}</font>', text
     )
+
+
+def inline(text: str, font: str = BODY) -> str:
+    """Marcado de Paragraph. Las fórmulas ya vienen normalizadas por el parser."""
+    held: list[str] = []
+
+    def hold(markup: str) -> str:
+        held.append(markup)
+        return f"\x00{len(held) - 1}\x00"
+
+    def code(m: re.Match) -> str:
+        body = m.group(1)
+        if _fits_courier(body):
+            return f'<font name="Courier">{body}</font>'
+        return body
+
+    def verbatim(m: re.Match) -> str:
+        if m.group(1) is not None:
+            return hold(code(m))
+        label = _emphasis(_CODE_RE.sub(code, m.group(2)))
+        return hold(f'<link href="{m.group(3)}" color="#c4664f">{label}</link>')
+
+    # Código y enlaces se apartan antes del énfasis, en una sola pasada: gana el
+    # que empieza antes y ninguno marca el contenido del otro.
+    text = escape(_drop_unsupported(text.replace("\x00", ""), font))
+    text = _VERBATIM_RE.sub(verbatim, text)
+    text = _emphasis(text)
+    while _HELD_RE.search(text):
+        text = _HELD_RE.sub(lambda m: held[int(m.group(1))], text)
     return text
 
 
-def _para(markup: str, style: ParagraphStyle) -> Paragraph:
+def _para(markup: str, style: ParagraphStyle, bullet: str | None = None) -> Paragraph:
     """Paragraph que nunca rompe el PDF: si el marcado queda mal anidado, va como texto."""
     try:
-        return Paragraph(markup, style)
+        return Paragraph(markup, style, bulletText=bullet)
     except ValueError:
         plain = re.sub(r"<[^>]+>", "", markup.replace("<br/>", "\n"))
-        return Paragraph(plain.replace("\n", "<br/>"), style)
+        return Paragraph(plain.replace("\n", "<br/>"), style, bulletText=bullet)
+
+
+def _heading(text: str, style: ParagraphStyle) -> Paragraph:
+    """La fuente de títulos cubre menos caracteres: si falta alguno, usa la de texto."""
+    if style.fontName == TITLE and any(
+        ord(ch) not in _fonts()[TITLE] for ch in text if ch not in "\n\t"
+    ):
+        style = ParagraphStyle(f"{style.name}-fallback", parent=style, fontName=BOLD)
+    return _para(inline(text, style.fontName), style)
 
 
 # --- Bloques.
+
+
+@dataclass
+class Item:
+    level: int
+    ordered: bool
+    number: int
+    text: str
 
 
 @dataclass
@@ -173,16 +245,27 @@ class Block:
     kind: str  # heading | paragraph | list | table | quote | rule | code
     level: int = 0
     lines: list[str] = field(default_factory=list)
-    ordered: bool = False
-    items: list[tuple[int, str]] = field(default_factory=list)
+    items: list[Item] = field(default_factory=list)
     rows: list[list[str]] = field(default_factory=list)
 
 
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(\S.*)?$")
 _RULE_RE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
-_UL_RE = re.compile(r"^(\s*)[-*+•]\s+(.*)$")
-_OL_RE = re.compile(r"^(\s*)(\d+)[.)]\s+(.*)$")
-_TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+_UL_RE = re.compile(r"^(\s*)[-*+•]\s+(\S.*)?$")
+_OL_RE = re.compile(r"^(\s*)(\d{1,9})[.)]\s+(\S.*)?$")
+# Se aplica a la línea sin espacios en los extremos.
+_TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$")
+_CODE_SPAN_RE = re.compile(r"(`[^`]*`)")
+
+
+def _heading_text(raw: str) -> str:
+    """Quita los `#` de cierre («## Título ##»), sin tocar «C#»."""
+    text = raw.rstrip()
+    if text.endswith("#"):
+        head = text.rstrip("#")
+        if not head or head[-1].isspace():
+            return head.rstrip()
+    return text
 
 
 def _split_row(line: str) -> list[str]:
@@ -191,11 +274,55 @@ def _split_row(line: str) -> list[str]:
         line = line[1:]
     if line.endswith("|") and not line.endswith("\\|"):
         line = line[:-1]
-    return [cell.strip() for cell in re.split(r"(?<!\\)\|", line)]
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line)]
+
+
+def _is_table_start(lines: list[str], i: int) -> bool:
+    return (
+        "|" in lines[i]
+        and i + 1 < len(lines)
+        and bool(_TABLE_SEP_RE.match(lines[i + 1].strip()))
+    )
+
+
+def _item(line: str) -> Item | None:
+    if m := _UL_RE.match(line):
+        indent, number, text = m.group(1), 0, m.group(2)
+    elif m := _OL_RE.match(line):
+        indent, number, text = m.group(1), int(m.group(2)), m.group(3)
+    else:
+        return None
+    level = min(len(indent.expandtabs(4)) // 2, MAX_LIST_LEVEL)
+    return Item(level, m.re is _OL_RE, number, text or "")
+
+
+def _normalize_outside_code(markdown: str) -> str:
+    """Normaliza las fórmulas (aunque ocupen varias líneas), salvo en el código."""
+    out: list[str] = []
+    prose: list[str] = []
+    fenced = False
+
+    def flush() -> None:
+        if prose:
+            parts = _CODE_SPAN_RE.split("\n".join(prose))
+            parts[::2] = [normalize_math(part) for part in parts[::2]]
+            out.append("".join(parts))
+            prose.clear()
+
+    for line in markdown.replace("\r\n", "\n").split("\n"):
+        fence = line.strip().startswith("```")
+        if fence or fenced:
+            flush()
+            out.append(line)
+            fenced = fenced != fence
+        else:
+            prose.append(line)
+    flush()
+    return "\n".join(out)
 
 
 def parse_blocks(markdown: str) -> list[Block]:
-    lines = markdown.replace("\r\n", "\n").split("\n")
+    lines = _normalize_outside_code(markdown).split("\n")
     blocks: list[Block] = []
     i = 0
     while i < len(lines):
@@ -214,14 +341,15 @@ def parse_blocks(markdown: str) -> list[Block]:
             i += 1
             continue
         if m := _HEADING_RE.match(stripped):
-            blocks.append(Block("heading", level=len(m.group(1)), lines=[m.group(2)]))
+            text = _heading_text(m.group(2) or "")
+            blocks.append(Block("heading", level=len(m.group(1)), lines=[text]))
             i += 1
             continue
         if _RULE_RE.match(stripped):
             blocks.append(Block("rule"))
             i += 1
             continue
-        if "|" in stripped and i + 1 < len(lines) and _TABLE_SEP_RE.match(lines[i + 1]):
+        if _is_table_start(lines, i):
             rows = [_split_row(stripped)]
             i += 2
             while i < len(lines) and "|" in lines[i] and lines[i].strip():
@@ -236,22 +364,18 @@ def parse_blocks(markdown: str) -> list[Block]:
                 i += 1
             blocks.append(Block("quote", lines=quote))
             continue
-        if _UL_RE.match(line) or _OL_RE.match(line):
-            ordered = bool(_OL_RE.match(line))
-            items: list[tuple[int, str]] = []
+        if _item(line):
+            items: list[Item] = []
             while i < len(lines):
                 cur = lines[i]
-                if um := _UL_RE.match(cur):
-                    items.append((len(um.group(1).expandtabs(4)) // 2, um.group(2)))
-                elif om := _OL_RE.match(cur):
-                    items.append((len(om.group(1).expandtabs(4)) // 2, om.group(3)))
+                if item := _item(cur):
+                    items.append(item)
                 elif cur.strip() and items and cur.startswith((" ", "\t")):
-                    level, text = items[-1]
-                    items[-1] = (level, f"{text} {cur.strip()}")
+                    items[-1].text += f" {cur.strip()}"
                 else:
                     break
                 i += 1
-            blocks.append(Block("list", ordered=ordered, items=items))
+            blocks.append(Block("list", items=items))
             continue
         para: list[str] = []
         while i < len(lines):
@@ -262,13 +386,8 @@ def parse_blocks(markdown: str) -> list[Block]:
                 or _HEADING_RE.match(cs)
                 or _RULE_RE.match(cs)
                 or cs.startswith(("```", ">"))
-                or _UL_RE.match(cur)
-                or _OL_RE.match(cur)
-                or (
-                    "|" in cs
-                    and i + 1 < len(lines)
-                    and _TABLE_SEP_RE.match(lines[i + 1])
-                )
+                or _item(cur)
+                or _is_table_start(lines, i)
             ):
                 break
             para.append(cur)
@@ -349,6 +468,8 @@ def _styles() -> dict[str, ParagraphStyle]:
 
 def _table(rows: list[list[str]], width: float, st: dict[str, ParagraphStyle]) -> list:
     ncols = max(len(r) for r in rows)
+    if width / ncols < MIN_COLUMN_WIDTH:
+        return _table_as_cards(rows, st)
     rows = [r + [""] * (ncols - len(r)) for r in rows]
     if ncols == 1:
         widths = [width]
@@ -379,13 +500,16 @@ def _table(rows: list[list[str]], width: float, st: dict[str, ParagraphStyle]) -
 
 
 def _table_as_cards(rows: list[list[str]], st: dict[str, ParagraphStyle]) -> list:
-    """Alternativa cuando una fila no cabe en una página: una ficha por fila."""
+    """Alternativa cuando la tabla no cabe: una ficha por fila."""
     header, body = rows[0], rows[1:]
+    if not body:
+        cells = [inline(h) for h in header if h]
+        return [_para("<br/>".join(cells), st["cellhead"]), Spacer(1, 8)]
     out: list = []
     for row in body:
         parts = [
             f"<b>{inline(h)}:</b> {inline(c)}" if h else inline(c)
-            for h, c in zip(header, row, strict=False)
+            for h, c in zip_longest(header, row, fillvalue="")
             if c
         ]
         out.append(_para("<br/>".join(parts), st["body"]))
@@ -393,20 +517,24 @@ def _table_as_cards(rows: list[list[str]], st: dict[str, ParagraphStyle]) -> lis
     return out
 
 
-def _list(block: Block, st: dict[str, ParagraphStyle]) -> ListFlowable:
-    items = [
-        ListItem(_para(inline(text), st["body"]), leftIndent=14 + 12 * level)
-        for level, text in block.items
-    ]
-    return ListFlowable(
-        items,
-        bulletType="1" if block.ordered else "bullet",
-        start="1" if block.ordered else "•",
-        bulletFontName=BODY,
-        bulletFontSize=10,
-        leftIndent=14,
-        bulletColor=ACCENT,
-    )
+def _list(block: Block, st: dict[str, ParagraphStyle]) -> list:
+    """Un párrafo por elemento, con el número que escribió el modelo."""
+    out: list = []
+    for item in block.items:
+        indent = 14 + 12 * item.level
+        style = ParagraphStyle(
+            f"li{item.level}",
+            parent=st["body"],
+            leftIndent=indent + 14,
+            bulletIndent=indent,
+            bulletFontName=BODY,
+            bulletFontSize=10,
+            bulletColor=ACCENT,
+            spaceAfter=2,
+        )
+        bullet = f"{item.number}." if item.ordered else "•"
+        out.append(_para(inline(item.text), style, bullet))
+    return out
 
 
 def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) -> list:
@@ -420,11 +548,11 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
                 if block.level == 2
                 else st["h3"]
             )
-            out.append(_para(inline(block.lines[0]), style))
+            out.append(_heading(block.lines[0], style))
         elif block.kind == "paragraph":
             out.append(_para(_paragraph_markup(block.lines), st["body"]))
         elif block.kind == "list":
-            out.append(_list(block, st))
+            out.extend(_list(block, st))
             out.append(Spacer(1, 4))
         elif block.kind == "table":
             if tables_as_cards:
@@ -440,14 +568,16 @@ def _flowables(blocks: list[Block], width: float, st, *, tables_as_cards: bool) 
                 )
             )
         elif block.kind == "code":
-            out.append(
-                Preformatted(_drop_unsupported("\n".join(block.lines)), st["code"])
-            )
+            text = _drop_unsupported("\n".join(block.lines))
+            style, max_chars = st["code"], int(width / (0.6 * st["code"].fontSize))
+            if not _fits_courier(text):
+                style = ParagraphStyle("code-unicode", parent=style, fontName=BODY)
+                max_chars = int(width / style.fontSize)
+            out.append(Preformatted(text, style, maxLineLength=max_chars))
     return out
 
 
 def _plain(text: str) -> str:
-    text = normalize_math(text)
     text = re.sub(r"[*_`#]+", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
@@ -465,6 +595,11 @@ def render_markdown_pdf(
     context_line: str = "",
     created_at: datetime | None = None,
 ) -> bytes:
+    with _RENDER_LOCK:
+        return _render(markdown, context_line, created_at)
+
+
+def _render(markdown: str, context_line: str, created_at: datetime | None) -> bytes:
     markdown = markdown[:MAX_MARKDOWN_CHARS]
     st = _styles()
     blocks = parse_blocks(markdown)
@@ -495,7 +630,7 @@ def render_markdown_pdf(
         )
         canvas.restoreState()
 
-    def build(tables_as_cards: bool) -> bytes:
+    def build(body) -> bytes:
         buffer = BytesIO()
         doc = SimpleDocTemplate(
             buffer,
@@ -507,18 +642,32 @@ def render_markdown_pdf(
             title=title,
             author="Acenta",
         )
-        head = [_para(inline(title), st["title"])]
+        head = [_heading(title, st["title"])]
         if meta:
             head.append(_para(escape(_drop_unsupported(meta)), st["meta"]))
         head.append(HRFlowable(width="100%", thickness=0.6, color=RULE, spaceAfter=10))
-        story = [
-            KeepTogether(head),
-            *_flowables(blocks, doc.width, st, tables_as_cards=tables_as_cards),
-        ]
-        doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
+        doc.build(
+            [KeepTogether(head), *body(doc.width)],
+            onFirstPage=on_page,
+            onLaterPages=on_page,
+        )
         return buffer.getvalue()
 
-    try:
-        return build(tables_as_cards=False)
-    except LayoutError:
-        return build(tables_as_cards=True)
+    def plain(width: float) -> list:
+        return [
+            Paragraph(escape(_drop_unsupported(line)), st["body"])
+            for line in markdown.split("\n")
+            if line.strip()
+        ]
+
+    for cards in (False, True):
+        try:
+            return build(
+                lambda width, c=cards: _flowables(blocks, width, st, tables_as_cards=c)
+            )
+        except LayoutError:
+            continue
+        except Exception as error:
+            # Sin el mensaje: reportlab cita en él texto de la docente.
+            logger.warning("pdf_layout_failed type=%s", type(error).__name__)
+    return build(plain)

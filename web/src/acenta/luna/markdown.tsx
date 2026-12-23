@@ -4,6 +4,9 @@
  * Sólo cubre lo que escribe el modelo (títulos, párrafos, listas, tablas,
  * citas, separadores, negritas/cursivas, código y fórmulas sencillas). No usa
  * innerHTML: todo el texto llega como nodos de texto de React.
+ *
+ * Las expresiones regulares corren sobre texto del modelo en cada pintado:
+ * deben ser lineales o llevar tope.
  */
 import { Fragment, type ReactNode } from "react";
 
@@ -45,7 +48,8 @@ const SYMBOL_RE = new RegExp(
 );
 const FRAC_RE = /\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
 const TEXT_RE = /\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}/g;
-const MATH_DELIMS_RE = /\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g;
+// El `(?!\d)` deja «$$50 y $$60» como dinero.
+const MATH_DELIMS_RE = /\\\(([\s\S]{1,1000}?)\\\)|\\\[([\s\S]{1,1000}?)\\\]|\$\$([\s\S]{1,1000}?)\$\$(?!\d)/g;
 
 /** Convierte LaTeX sencillo (\frac, \square, \times…) en texto legible. */
 export function normalizeMath(text: string): string {
@@ -61,11 +65,34 @@ export function normalizeMath(text: string): string {
   return out;
 }
 
+/** Normaliza las fórmulas (aunque ocupen varias líneas), salvo en el código. */
+function normalizeOutsideCode(markdown: string): string {
+  const out: string[] = [];
+  let prose: string[] = [];
+  let fenced = false;
+  const flush = () => {
+    if (!prose.length) return;
+    const parts = prose.join("\n").split(/(`[^`]*`)/);
+    out.push(parts.map((part, i) => (i % 2 ? part : normalizeMath(part))).join(""));
+    prose = [];
+  };
+  for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
+    const fence = line.trim().startsWith("```");
+    if (fence || fenced) {
+      flush();
+      out.push(line);
+      fenced = fenced !== fence;
+    } else prose.push(line);
+  }
+  flush();
+  return out.join("\n");
+}
+
 // --- En línea
 
 const INLINE_RE =
   // Los guiones bajos sólo marcan énfasis alrededor de letras: «_/4» es un espacio en blanco.
-  /(`[^`]+`)|(\*\*[^*]+?\*\*|__(?=\p{L})[^_]+?(?<=\p{L})__)|((?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w_])_(?=\p{L})[^_\n]+?(?<=\p{L})_(?![\w_]))|(\[[^\]]+\]\(https?:\/\/[^)\s]+\))/gu;
+  /(`[^`]+`)|(\*\*.{1,500}?\*\*(?!\*)|__(?=\p{L})[^_]+?(?<=\p{L})__)|((?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w_])_(?=\p{L})[^_\n]+?(?<=\p{L})_(?![\w_]))|(\[[^[\]]+\]\(https?:\/\/[^)\s"'<>]{1,2000}\))/gu;
 
 function renderInline(text: string, keyBase = "i"): ReactNode[] {
   const out: ReactNode[] = [];
@@ -80,11 +107,11 @@ function renderInline(text: string, keyBase = "i"): ReactNode[] {
     else if (bold) out.push(<strong key={key}>{renderInline(bold.slice(2, -2), key)}</strong>);
     else if (italic) out.push(<em key={key}>{renderInline(italic.slice(1, -1), key)}</em>);
     else if (link) {
-      const lm = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(link);
+      const lm = /^\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(link);
       out.push(
         lm ? (
           <a key={key} href={lm[2]} target="_blank" rel="noopener noreferrer">
-            {lm[1]}
+            {renderInline(lm[1], key)}
           </a>
         ) : (
           whole
@@ -109,33 +136,56 @@ function renderLines(lines: string[], keyBase: string): ReactNode[] {
 
 // --- Bloques
 
+type Item = { level: number; ordered: boolean; number: number; text: string };
+
 type Block =
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; lines: string[] }
-  | { kind: "list"; ordered: boolean; start: number; items: { level: number; text: string }[] }
+  | { kind: "list"; items: Item[] }
   | { kind: "table"; rows: string[][] }
   | { kind: "quote"; lines: string[] }
   | { kind: "rule" }
   | { kind: "code"; lines: string[] };
 
-const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const MAX_LIST_LEVEL = 6;
+const HEADING_RE = /^(#{1,6})\s+(\S.*)?$/;
 const RULE_RE = /^\s*([-*_])(\s*\1){2,}\s*$/;
-const UL_RE = /^(\s*)[-*+•]\s+(.*)$/;
-const OL_RE = /^(\s*)(\d+)[.)]\s+(.*)$/;
-const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const UL_RE = /^(\s*)[-*+•]\s+(\S.*)?$/;
+const OL_RE = /^(\s*)(\d{1,9})[.)]\s+(\S.*)?$/;
+// Se aplica a la línea sin espacios en los extremos.
+const TABLE_SEP_RE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/;
+
+/** Quita los `#` de cierre («## Título ##»), sin tocar «C#». */
+function headingText(raw: string): string {
+  const text = raw.trimEnd();
+  // Sin regex con `+$`: retrocede de forma cuadrática.
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  if (end === text.length || (end > 0 && !/\s/.test(text[end - 1]))) return text;
+  return text.slice(0, end).trimEnd();
+}
+
+function listItem(line: string): Item | null {
+  const um = UL_RE.exec(line);
+  const om = um ? null : OL_RE.exec(line);
+  const m = um ?? om;
+  if (!m) return null;
+  const level = Math.min(Math.floor(m[1].replace(/\t/g, "    ").length / 2), MAX_LIST_LEVEL);
+  return { level, ordered: Boolean(om), number: om ? Number(om[2]) : 0, text: (om ? om[3] : m[2]) ?? "" };
+}
 
 function splitRow(line: string): string[] {
   let s = line.trim();
   if (s.startsWith("|")) s = s.slice(1);
   if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
-  return s.split(/(?<!\\)\|/).map((c) => c.trim());
+  return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 }
 
 const isTableStart = (lines: string[], i: number) =>
-  lines[i].includes("|") && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1]);
+  lines[i].includes("|") && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1].trim());
 
 export function parseBlocks(markdown: string): Block[] {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const lines = normalizeOutsideCode(markdown).split("\n");
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -155,7 +205,7 @@ export function parseBlocks(markdown: string): Block[] {
     }
     const h = HEADING_RE.exec(t);
     if (h) {
-      blocks.push({ kind: "heading", level: h[1].length, text: h[2] });
+      blocks.push({ kind: "heading", level: h[1].length, text: headingText(h[2] ?? "") });
       i++;
       continue;
     }
@@ -177,20 +227,17 @@ export function parseBlocks(markdown: string): Block[] {
       blocks.push({ kind: "quote", lines: q });
       continue;
     }
-    if (UL_RE.test(line) || OL_RE.test(line)) {
-      const first = OL_RE.exec(line);
-      const items: { level: number; text: string }[] = [];
+    if (listItem(line)) {
+      const items: Item[] = [];
       while (i < lines.length) {
         const cur = lines[i];
-        const um = UL_RE.exec(cur);
-        const om = OL_RE.exec(cur);
-        if (um) items.push({ level: Math.floor(um[1].replace(/\t/g, "    ").length / 2), text: um[2] });
-        else if (om) items.push({ level: Math.floor(om[1].replace(/\t/g, "    ").length / 2), text: om[3] });
+        const item = listItem(cur);
+        if (item) items.push(item);
         else if (cur.trim() && items.length && /^[ \t]/.test(cur)) items[items.length - 1].text += ` ${cur.trim()}`;
         else break;
         i++;
       }
-      blocks.push({ kind: "list", ordered: Boolean(first), start: first ? Number(first[2]) : 1, items });
+      blocks.push({ kind: "list", items });
       continue;
     }
     const para: string[] = [];
@@ -203,8 +250,7 @@ export function parseBlocks(markdown: string): Block[] {
         RULE_RE.test(cs) ||
         cs.startsWith("```") ||
         cs.startsWith(">") ||
-        UL_RE.test(cur) ||
-        OL_RE.test(cur) ||
+        listItem(cur) ||
         isTableStart(lines, i)
       )
         break;
@@ -216,21 +262,33 @@ export function parseBlocks(markdown: string): Block[] {
   return blocks;
 }
 
-function renderList(block: Extract<Block, { kind: "list" }>, key: string): ReactNode {
-  const Tag = block.ordered ? "ol" : "ul";
-  return (
-    <Tag key={key} start={block.ordered && block.start !== 1 ? block.start : undefined}>
-      {block.items.map((item, idx) => (
-        <li key={`${key}-${idx}`} style={item.level ? { marginLeft: `${item.level * 1.1}em` } : undefined}>
-          {renderInline(item.text, `${key}-${idx}`)}
-        </li>
-      ))}
-    </Tag>
-  );
+/** Listas anidadas; cada elemento ordenado conserva el número que escribió el modelo. */
+function renderList(items: Item[], key: string): ReactNode[] {
+  const lists: { ordered: boolean; nodes: ReactNode[] }[] = [];
+  let i = 0;
+  while (i < items.length) {
+    const item = items[i];
+    let next = i + 1;
+    while (next < items.length && items[next].level > item.level) next++;
+    const itemKey = `${key}-${i}`;
+    let list = lists[lists.length - 1];
+    if (!list || list.ordered !== item.ordered) lists.push((list = { ordered: item.ordered, nodes: [] }));
+    list.nodes.push(
+      <li key={itemKey} value={item.ordered ? item.number : undefined}>
+        {renderInline(item.text, itemKey)}
+        {next > i + 1 && renderList(items.slice(i + 1, next), itemKey)}
+      </li>,
+    );
+    i = next;
+  }
+  return lists.map(({ ordered, nodes }, idx) => {
+    const Tag = ordered ? "ol" : "ul";
+    return <Tag key={`${key}-l${idx}`}>{nodes}</Tag>;
+  });
 }
 
 export function LunaMarkdown({ text }: { text: string }) {
-  const blocks = parseBlocks(normalizeMath(text));
+  const blocks = parseBlocks(text);
   return (
     <div className="luna-md">
       {blocks.map((block, idx) => {
@@ -245,13 +303,13 @@ export function LunaMarkdown({ text }: { text: string }) {
           case "paragraph":
             return <p key={key}>{renderLines(block.lines, key)}</p>;
           case "list":
-            return renderList(block, key);
+            return <Fragment key={key}>{renderList(block.items, key)}</Fragment>;
           case "table": {
             const [head, ...body] = block.rows;
             const width = Math.max(...block.rows.map((r) => r.length));
             const pad = (r: string[]) => [...r, ...Array(width - r.length).fill("")];
             return (
-              <div key={key} className="luna-md-table" role="region" aria-label="Tabla" tabIndex={0}>
+              <div key={key} className="luna-md-table" role="region" aria-label={`Tabla: ${head.join(", ")}`} tabIndex={0}>
                 <table>
                   <thead>
                     <tr>{pad(head).map((c, j) => <th key={j} scope="col">{renderInline(c, `${key}-h${j}`)}</th>)}</tr>
@@ -279,5 +337,9 @@ export function LunaMarkdown({ text }: { text: string }) {
 
 /** Una respuesta «de material» (planeación, actividad…) merece botones de exportar. */
 export function isExportableReply(text: string): boolean {
-  return text.length >= 400 || /^#{1,3}\s/m.test(text) || /^\s*\|.*\|\s*$/m.test(text);
+  const isTableRow = (line: string) => {
+    const t = line.trim();
+    return t.length > 1 && t.startsWith("|") && t.endsWith("|");
+  };
+  return text.length >= 400 || /^#{1,3}\s/m.test(text) || text.split("\n").some(isTableRow);
 }
