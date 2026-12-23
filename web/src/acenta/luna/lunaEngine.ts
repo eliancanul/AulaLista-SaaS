@@ -133,7 +133,14 @@ export type LunaOrder =
   | { kind: "absent" | "late" | "present"; students: GivenMention[]; date: ISODate }
   | { kind: "all-present"; date: ISODate }
   | { kind: "annex-done" | "annex-not-done"; students: GivenMention[]; annexNumber: number }
-  | { kind: "instrument"; query: string; preferred: InstrumentKind; students: GivenMention[] }
+  | {
+      kind: "instrument";
+      query: string;
+      preferred: InstrumentKind;
+      students: GivenMention[];
+      /** El ya elegido; sin él se busca por `query`. */
+      instrumentId?: string;
+    }
   | { kind: "absences" | "no-messages" | "no-conversion" }
   | { kind: "ficha"; moment: FichaMomentId }
   | { kind: "rezago"; period: string }
@@ -938,7 +945,10 @@ export function runLunaCommand(
   }
 
   const ordered =
-    order?.kind === "instrument" ? orderedInstrument(before.instruments, order.query, order.preferred) : null;
+    order?.kind === "instrument"
+      ? (before.instruments.find((i) => i.id === order.instrumentId) ??
+        orderedInstrument(before.instruments, order.query, order.preferred))
+      : null;
   if (order?.kind === "instrument" && !ordered) {
     return {
       turn: buildNoticeTurn(
@@ -965,7 +975,8 @@ export function runLunaCommand(
   // 9. Instruments in chat (#153): Lista de cotejo
   const checklist = instrumentFor(/\b(lista de cotejo|todo en si)\b/, "checklist");
   if (checklist) {
-    const defaultedYes = /\btodo en si\b/.test(norm);
+    // Llenarla exige una orden comprobada (`runDecision`): aquí no se sabe a qué lista ni a quién excluir.
+    const defaultedYes = Boolean(order) && /\btodo en si\b/.test(norm);
     const firstContent = checklist.items[0]?.contentId ?? before.contents[0]!.id;
     const undoOperationId =
       defaultedYes && !offline

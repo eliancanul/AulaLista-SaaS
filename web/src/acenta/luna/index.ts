@@ -31,5 +31,5 @@ export {
   rezagoToPlainText,
   rezagoToPrintHtml,
 } from "./documents";
-export { maskStudents, runDecision, type GroupDecision, type MaskedMessage } from "./decision";
+export { maskStudents, runDecision, runLocalCommand, type GroupDecision, type MaskedMessage } from "./decision";
 export * from "./types";

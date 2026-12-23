@@ -99,6 +99,23 @@ describe("SchoolContextStore", () => {
     expect(store.getActiveSchool().id).toBe("");
   });
 
+  it("no da la cuenta por vacía hasta que la carga termina bien", async () => {
+    const { api } = schoolServer({
+      schools: { items: [] },
+      groups: { items: [] },
+      selection: { group_id: null, subject_id: null, agent_mode: "orchestrator", revision: 0 },
+    } as unknown as ReturnType<typeof exampleSchoolApi>);
+    const store = new SchoolContextStore(api);
+    const loading = store.load();
+    expect(store.groupsKnown()).toBe(false);
+    await loading;
+    expect(store.groupsKnown()).toBe(true);
+
+    const failing = new SchoolContextStore(new AcentaApi(session, () => Promise.reject(new Error("red"))));
+    expect(await failing.load()).toBe(false);
+    expect(failing.groupsKnown()).toBe(false);
+  });
+
   it("remembers each school's last active subject when switching schools", () => {
     const store = seeded();
     expect(store.selectSubject("benito", "benito-cie")).toBe(true);

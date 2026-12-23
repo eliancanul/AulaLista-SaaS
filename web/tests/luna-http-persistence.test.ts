@@ -13,6 +13,7 @@ import {
   createInitialFichaPayload,
   createInitialRezagoPayload,
   rezagoPeriodKey,
+  runLocalCommand,
   runLunaCommand,
 } from "../src/acenta/luna";
 import { appendTurn, canReplay, replayPendingTurns } from "../src/acenta/luna/retry";
@@ -453,7 +454,7 @@ describe("Luna sobre HttpGroupRepository (#190)", () => {
     expect(server.getDoc().annex_marks.find((m) => m.student_id.endsWith("503"))?.done).toBe(true);
 
     // 5. Lista de cotejo «todo en sí, menos Diego» -> score <= 1 (1=Sí, 0=No) y sin celdas duplicadas
-    const chk = runLunaCommand("Lista de cotejo: todo en sí, menos Diego", repo, DEFAULT_PRINTER_PREFS);
+    const chk = runLocalCommand("Lista de cotejo: todo en sí, menos Diego", repo, DEFAULT_PRINTER_PREFS);
     await repo.flush();
     expect(chk.turn.undoOperationId).toBeTruthy();
     expect(repo.saveState().phase).toBe("synced");

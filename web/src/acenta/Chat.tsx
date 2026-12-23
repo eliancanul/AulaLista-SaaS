@@ -21,6 +21,7 @@ import {
   maskStudents,
   matchesLunaRule,
   runDecision,
+  runLocalCommand,
   runLunaCommand,
   runQuickTool,
   suggestStudents,
@@ -312,6 +313,11 @@ export function Chat({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeStatus = useAgentChat ? agentThread.status : thread.status;
   const activeDraft = useAgentChat ? agentThread.draft : thread.draft;
+  // Lo escrito antes de que cargaran los grupos pasa a la conversación del grupo; si no, desaparecería.
+  const earlyDraft = useAgentChat && !agentThread.draft && !thread.pending ? thread.draft : "";
+  useLayoutEffect(() => {
+    if (earlyDraft && controller.agentChat.setDraft(activeTarget.channelKey, earlyDraft)) controller.chat.setDraft("");
+  }, [controller, activeTarget.channelKey, earlyDraft]);
   const previous = useRef(activeStatus);
   const overflowRef = useRef<HTMLDivElement>(null);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -567,6 +573,7 @@ export function Chat({
     : !busy && !thread.pending && !thread.needsRefresh && state.activeLoaded && state.availability === "available";
 
   const [waitingGroup, setWaitingGroup] = useState<string | null>(null);
+  const [waitingSchools, setWaitingSchools] = useState(false);
   const [emptyGroupNotice, setEmptyGroupNotice] = useState<string | null>(null);
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
@@ -618,7 +625,7 @@ export function Chat({
       }
     }
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    const res = runLunaCommand(promptText, groupRepo, printerPrefs, { offline });
+    const res = runLocalCommand(promptText, groupRepo, printerPrefs, { offline });
     appendLunaResult(res);
   };
 
@@ -685,6 +692,11 @@ export function Chat({
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
+    if (!IS_DEMO && !controller.schools.groupsKnown()) {
+      // Sin saber si hay grupo, la orden se conserva en vez de contestar que no existe.
+      setWaitingSchools(true);
+      return;
+    }
     if (!IS_DEMO && !hasGroup && matchesLunaRule(trimmed)) {
       setEmptyGroupNotice(
         "Todavía no tienes un grupo creado (no invento datos). Crea primero tu escuela y grupo en Escuelas y grupos, configura tu Ciclo escolar y da de alta a tus Alumnos.",
@@ -1288,6 +1300,11 @@ export function Chat({
       </div>
       {(useAgentChat ? agentThread.error : thread.error) && (
         <p role="alert" className="chat-error">{useAgentChat ? agentThread.error : thread.error}</p>
+      )}
+      {waitingSchools && !controller.schools.groupsKnown() && (
+        <p role="status" className="chat-status">
+          Todavía no cargan tus grupos. Tu mensaje sigue aquí; envíalo en un momento.
+        </p>
       )}
       {waitingGroup === lunaGroupId && !groupLoaded && (
         <p role="status" className="chat-status">

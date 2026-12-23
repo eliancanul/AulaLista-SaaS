@@ -129,6 +129,7 @@ export class SchoolContextStore {
   private listeners = new Set<() => void>();
   private closed = false;
   private persistEnabled = false;
+  private loaded = false;
   private pending = 0;
   private switchRequest = 0;
   private switchGuard: SwitchGuard | null = null;
@@ -222,6 +223,7 @@ export class SchoolContextStore {
       const subject =
         active?.subjects.find((sub) => sub.id === selection.subject_id) ?? active?.subjects[0];
       if (active && subject) active.lastSubjectId = subject.id;
+      this.loaded = true;
       this.emit({
         ...this.state,
         schools,
@@ -235,6 +237,11 @@ export class SchoolContextStore {
       if (!this.closed) this.emit({ ...this.state, syncStatus: "error" });
       return false;
     }
+  }
+
+  /** Falso mientras no se sepa si la cuenta tiene grupos: aún no carga o falló la carga. */
+  groupsKnown(): boolean {
+    return this.loaded || !this.api || this.hasGroups();
   }
 
   hasGroups(): boolean {
