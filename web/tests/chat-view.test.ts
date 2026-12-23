@@ -20,7 +20,7 @@ it("renders escaped text, multiline answers and observed usage separately from r
   server.documents.set(chatId, doc); await c.chat.open(chatId);
   const html = render(c);
   expect(html).toContain("&lt;script&gt;private()&lt;/script&gt;\nPregunta");
-  expect(html).toContain("&lt;img src=x onerror=private()&gt;\nRespuesta");
+  expect(html).toContain("&lt;img src=x onerror=private()&gt;<br/>Respuesta");
   expect(html).not.toContain("<script>"); expect(html).not.toContain("<img src=\"x\"");
   expect(html).toContain("Tokens de entrada observados"); expect(html).toContain("23");
   expect(html).toContain("0.000120 USD"); expect(html).toContain("Reserva del intento");

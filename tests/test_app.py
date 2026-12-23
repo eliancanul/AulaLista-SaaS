@@ -140,6 +140,10 @@ def test_health_and_fail_closed_material_routes_are_registered(client):
         ("/scopes/{scope_id}/agent-chat/capability", {"GET"}),
         ("/scopes/{scope_id}/agent-chat/channels", {"GET"}),
         ("/scopes/{scope_id}/agent-chat/channels/{channel_key}", {"GET"}),
+        (
+            "/scopes/{scope_id}/agent-chat/channels/{channel_key}/turns/{number}/pdf",
+            {"GET"},
+        ),
         ("/scopes/{scope_id}/agent-chat/channels/{channel_key}/turns", {"POST"}),
         ("/scopes/{scope_id}/agent-chat/channels/{channel_key}/context", {"POST"}),
         ("/scopes/{scope_id}/account", {"GET"}),

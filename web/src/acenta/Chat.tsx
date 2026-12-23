@@ -26,6 +26,8 @@ import {
   type PrinterPrefs,
   type QuickToolAction,
 } from "./luna";
+import { LunaMarkdown, isExportableReply } from "./luna/markdown";
+import { TurnExportActions } from "./luna/TurnExportActions";
 import "./chat.css";
 import "./luna/luna.css";
 
@@ -998,7 +1000,18 @@ export function Chat({
                       <span className="sr-only">Luna</span>
                     </h2>
                     {turn.state === "succeeded" ? (
-                      <p>{turn.assistant_text}</p>
+                      <>
+                        <LunaMarkdown text={turn.assistant_text ?? ""} />
+                        {turn.assistant_text && isExportableReply(turn.assistant_text) && (
+                          <TurnExportActions
+                            api={controller.api}
+                            channelKey={activeTarget.channelKey}
+                            turnNumber={turn.number}
+                            text={turn.assistant_text}
+                            onOpenDocuments={() => controller.navigate("documents")}
+                          />
+                        )}
+                      </>
                     ) : (
                       <p>Este intento no pudo completarse. Puedes volver a intentarlo.</p>
                     )}
@@ -1031,7 +1044,7 @@ export function Chat({
                       <LunaAvatar />
                       <span className="sr-only">Luna</span>
                     </h2>
-                    {turn.state === "succeeded" ? <p>{turn.assistant_text}</p> :
+                    {turn.state === "succeeded" ? <LunaMarkdown text={turn.assistant_text ?? ""} /> :
                       <p>{turn.state === "failed" ? "Este intento falló. No hay respuesta confirmada." : turn.state === "generating" ? "Respuesta en proceso; consulta su estado." : "Resultado incierto; consulta su estado antes de enviar otro mensaje."}</p>}
                     <div className="chat-turn-meta">
                       <p className="chat-note">Contexto usado · revisión {turn.context_revision}</p>

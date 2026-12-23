@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from uuid import UUID
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -16,6 +18,7 @@ from aulalista_api.agent_chat import (
 )
 from aulalista_api.material_routes import Actor, Operation, bounded_content
 from aulalista_api.materials import MaterialError
+from aulalista_api.pdf_markdown import document_title, render_markdown_pdf
 
 
 def _json_response(value: dict, status: int = 200) -> JSONResponse:
@@ -32,6 +35,14 @@ async def _parse_json(request: Request, model):
         return model.model_validate_json(content)
     except ValidationError:
         raise MaterialError(422, "invalid_request") from None
+
+
+def _pdf_filename(title: str) -> str:
+    ascii_title = (
+        unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    )
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", ascii_title).strip("_")[:60]
+    return f"{slug or 'material_luna'}.pdf"
 
 
 def install_agent_chat_routes(app: FastAPI, engine, *, provider=None) -> None:
@@ -53,6 +64,43 @@ def install_agent_chat_routes(app: FastAPI, engine, *, provider=None) -> None:
     @app.get("/scopes/{scope_id}/agent-chat/channels/{channel_key}")
     def read_agent_channel(scope_id: UUID, channel_key: str, actor: Actor):
         return _json_response(service.get_channel(actor, scope_id, channel_key))
+
+    @app.get("/scopes/{scope_id}/agent-chat/channels/{channel_key}/turns/{number}/pdf")
+    async def download_agent_turn_pdf(
+        scope_id: UUID,
+        channel_key: str,
+        number: int,
+        actor: Actor,
+    ):
+        turn = await run_in_threadpool(
+            service.read_turn_for_export, actor, scope_id, channel_key, number
+        )
+        context_line = " · ".join(
+            part
+            for part in (
+                turn["school_name"],
+                turn["group_label"],
+                turn["subject_name"],
+            )
+            if part
+        )
+        pdf_bytes = await run_in_threadpool(
+            lambda: render_markdown_pdf(
+                turn["assistant_text"],
+                context_line=context_line,
+                created_at=turn["created_at"],
+            )
+        )
+        filename = _pdf_filename(document_title(turn["assistant_text"]))
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'inline; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post(
         "/scopes/{scope_id}/agent-chat/channels/{channel_key}/turns",
