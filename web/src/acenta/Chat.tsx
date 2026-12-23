@@ -655,9 +655,11 @@ export function Chat({
   }, [groupRepo]);
 
   /** Con IA, Luna entiende la orden aunque no use las palabras de las reglas; éstas quedan de respaldo. */
-  const decisionStep = (text: string): DecisionStep | undefined => {
+  const decisionStep = (draft: string): DecisionStep | undefined => {
     if (IS_DEMO || !groupRepo || !groupLoaded || !navigator.onLine) return undefined;
     const { students, today } = groupRepo.snapshot();
+    // Acentos en un solo carácter: las posiciones coinciden con las del texto sin acentos.
+    const text = draft.normalize("NFC");
     const masked = maskStudents(text, students);
     if (masked.text.length > 4096) return undefined;
     return {

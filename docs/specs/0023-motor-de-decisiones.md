@@ -49,7 +49,9 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **Qué se conserva.** Sólo el tipo de acción y su costo; nunca el mensaje ni los nombres que escribió.
 - **Números.** Un número de lista o de anexo sólo vale si la docente lo escribió. Un anexo escrito que aún no
   existe se crea al decir quién no lo entregó, como hasta ahora.
-- **«Todos».** Con una excepción o un alumno nombrado nunca se marca al grupo entero.
+- **«Todos».** Marcar al grupo entero exige reconocer la frase completa («vinieron todos», «no faltó
+  nadie»). Con una excepción, un subgrupo o una palabra desconocida, el mensaje sigue como conversación.
+  En «todo en sí, menos…» no se califica a nadie si la excepción no es clara.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
 ## Aceptación

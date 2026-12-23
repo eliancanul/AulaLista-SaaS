@@ -86,7 +86,10 @@ describe("nombres de la lista fuera del mensaje", () => {
     expect(mask("El anexo 3 de Julio Soto no está").text).toBe("El anexo 3 de [A1] no está");
     expect(mask("Faltó el 3 de Julio Soto").text).toBe("Faltó el 3 de [A1]");
     expect(maskStudents("Luna Martínez no vino", [student("1", "Luna Martínez, Diego")]).text).toBe("[A1] no vino");
-    expect(maskStudents("Faltó O’Brien", [student("1", "O'Brien, Ian")]).text).toBe("Faltó [A1]");
+    expect(mask("Vino el 3 de Julio de Soto").text).toBe("Vino el 3 de [A1]");
+    for (const name of ["O’Brien", "O´Brien", "OBrien"]) {
+      expect(maskStudents(`Faltó ${name}`, [student("1", "O'Brien, Ian")]).text).toBe("Faltó [A1]");
+    }
   });
 
   it("separa nombres seguidos sin coma, pero no inventa a quien no existe", () => {
@@ -141,7 +144,30 @@ describe("ejecutar la decisión", () => {
     expect(turn.assistantText).toContain("De «Bruno» no anoté nada");
   });
 
-  it.each(["No vino el 5", "Faltó #5", "Faltaron 5 y 8", "Faltaron 3, 5 y 8", "No llegó el cinco", "Faltó el número 5"])(
+  it.each([
+    "Vinieron todos", "Todo el grupo vino hoy", "Asistencia completa hoy", "No faltó nadie", "Hoy no hubo faltas",
+    "Nadie faltó", "Vinieron los 30", "Luna, hoy sí vinieron todos, gracias", "No faltó ninguno",
+  ])("«%s» es todo el grupo", (text) => {
+    const { repo, status, run } = setup();
+    repo.setAttendanceStatus(repo.snapshot().students[4]!.id, TODAY, "absent");
+    expect(run(text, attendance({ estado: "presente", todos: true, alumnos: [] }))).not.toBeNull();
+    expect(status("Regina")).toBe("present");
+  });
+
+  it.each(["Todo el salón entregó el anexo 6", "Todos trajeron el anexo número 6", "Hoy todos hicieron el anexo #6"])(
+    "«%s» marca el anexo a todos",
+    (text) => {
+      const { run } = setup();
+      const { turn } = run(text, annex({ numero: 6, alumnos_son: "entregaron", alumnos: [] }))!;
+      expect(turn.payload).toMatchObject({ kind: "annex", annexNumber: 6 });
+    },
+  );
+
+  it.each([
+    "No vino el 5", "Faltó #5", "Faltaron 5 y 8", "Faltaron 3, 5 y 8", "No llegó el cinco", "Faltó el número 5",
+    "Faltó Regina y 5", "Faltaron 5 y Regina", "El alumno 5 no vino", "La alumna 5 faltó", "Faltó 5", "Faltas: 5",
+    "Faltaron 5, 8, y 12", "Faltaron 3 5 8", "Faltaron el cinco y el ocho", "Ponle falta al 5", "Faltó el n.º 5",
+  ])(
     "acepta números de lista: %s",
     (text) => {
       const { repo, run } = setup();
@@ -151,7 +177,10 @@ describe("ejecutar la decisión", () => {
     },
   );
 
-  it.each(["todo en sí menos #5", "todo en sí, menos el 5", "todo en sí excepto Regina, que no terminó"])(
+  it.each([
+    "todo en sí menos #5", "todo en sí, menos el 5", "todo en sí excepto Regina, que no terminó",
+    "todo en sí a excepción de Regina", "todo en sí con excepción del 5", "todo en sí menos el n.º 5",
+  ])(
     "«%s» deja al número 5 en No",
     (order) => {
       const { repo, id, run } = setup();
@@ -167,11 +196,21 @@ describe("ejecutar la decisión", () => {
     },
   );
 
-  it("no califica a nadie si no reconoce la excepción", () => {
+  it.each([
+    "Lista de cotejo del huerto: todo en sí menos Kevin",
+    "Huerto: todo en sí, pero Regina no",
+    "Huerto: todo en sí, Regina en no",
+    "Huerto: todo en sí, Kevin no",
+    "Huerto: Regina no, los demás todo en sí",
+    "Huerto: todo en sí menos Regina que no trajo nada y el 8",
+    "Huerto: todo en sí menos Regina porque no trajo y Bruno",
+    "Huerto: todo en sí menos Regina. Tampoco Bruno",
+    "Huerto: todo en sí menos Regina y Kevin",
+  ])("«%s»: no califica a nadie si la excepción no es clara", (text) => {
     const { repo, run } = setup();
     const before = structuredClone(repo.snapshot());
-    const { turn } = run("Lista de cotejo del huerto: todo en sí menos Kevin", { kind: "calificar", tipo: "cotejo", producto: "huerto" })!;
-    expect(turn.assistantText).toContain("Kevin");
+    const { turn } = run(text, { kind: "calificar", tipo: "cotejo", producto: "huerto" })!;
+    expect(turn.assistantText).toContain("no califiqué a nadie");
     expect(repo.snapshot()).toEqual(before);
   });
 
@@ -216,6 +255,18 @@ describe("ejecutar la decisión", () => {
     ["Nadie entregó el anexo 1", annex({ alumnos: [] })],
     ["Vinieron todos menos Regina", attendance({ estado: "presente", todos: true, alumnos: [] })],
     ["Vinieron todos menos el 5", attendance({ estado: "presente", todos: true, alumnos: [] })],
+    ...["Vinieron todas las niñas", "Vinieron todos, Kevin no", "Vinieron todos quitando a Kevin", "Nadie vino", "Faltaron todos", "Todos llegaron tarde", "Vinieron los 12"].map(
+      (text): [string, GroupDecision] => [text, attendance({ estado: "presente", todos: true, alumnos: [] })],
+    ),
+    ...["Todos olvidaron el anexo 44", "Todos deben el anexo 44", "Todas las niñas entregaron el anexo 44", "Todo el equipo rojo entregó el anexo 44", "Anexo 44"].map(
+      (text): [string, GroupDecision] => [text, annex({ numero: 44, alumnos: [] })],
+    ),
+    ["El 14 no trajo el anexo", annex({ numero: 14, alumnos: ["#14"] })],
+    ["Regina no trajo el anexo del 14 de octubre", annex({ numero: 14 })],
+    ["Regina no trajo los anexos 3 y 4", annex({ numero: 3 })],
+    ["Faltaron los 5 del equipo rojo", attendance({ alumnos: ["#5"] })],
+    ["Regina no trajo el anexo 5", attendance({ alumnos: ["#5"] })],
+    ["Regina, del 5.º A, no vino", attendance({ alumnos: ["#5"] })],
     ["No vinieron todos", attendance({ estado: "presente", todos: true, alumnos: [] })],
     ["Todos entregaron el anexo 1 menos Regina", annex({ alumnos_son: "entregaron", alumnos: [] })],
     ["Faltó Regina", attendance({ alumnos: ["#5"] })],
