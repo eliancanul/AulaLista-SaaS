@@ -21,6 +21,7 @@ import {
   maskStudents,
   matchesLunaRule,
   runDecision,
+  runLocalCommand,
   runLunaCommand,
   runQuickTool,
   suggestStudents,
@@ -624,7 +625,7 @@ export function Chat({
       }
     }
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    const res = runLunaCommand(promptText, groupRepo, printerPrefs, { offline });
+    const res = runLocalCommand(promptText, groupRepo, printerPrefs, { offline });
     appendLunaResult(res);
   };
 
@@ -693,7 +694,6 @@ export function Chat({
     if (!trimmed) return;
     if (!IS_DEMO && !controller.schools.groupsKnown()) {
       // Sin saber si hay grupo, la orden se conserva en vez de contestar que no existe.
-      if (controller.schools.snapshot().syncStatus === "error") void controller.schools.load();
       setWaitingSchools(true);
       return;
     }
@@ -1303,9 +1303,7 @@ export function Chat({
       )}
       {waitingSchools && !controller.schools.groupsKnown() && (
         <p role="status" className="chat-status">
-          {controller.schools.snapshot().syncStatus === "error"
-            ? "No pude cargar tus grupos. Tu mensaje sigue aquí; revisa tu conexión y vuelve a enviarlo."
-            : "Todavía no cargan tus grupos. Tu mensaje sigue aquí; envíalo en un momento."}
+          Todavía no cargan tus grupos. Tu mensaje sigue aquí; envíalo en un momento.
         </p>
       )}
       {waitingGroup === lunaGroupId && !groupLoaded && (

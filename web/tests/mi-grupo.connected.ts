@@ -498,6 +498,22 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(stillLoading).toHaveCount(0);
   await expect(composer).toHaveValue("Hoy faltó Mateo");
   await page.unroute(/\/scopes\/[^/]+\/schools$/);
+
+  // Si esa carga falla, la pantalla lo dice y al reintentar el mensaje sigue escrito.
+  let failSchools = () => {};
+  const schoolsFail = new Promise<void>((resolve) => { failSchools = resolve; });
+  await page.route(/\/scopes\/[^/]+\/schools$/, async (route) => { await schoolsFail; await route.abort("failed"); });
+  await page.reload();
+  await openSection(page, "Inicio");
+  await composer.fill("Hoy faltó Mateo");
+  await composer.press("Enter");
+  await expect(stillLoading).toBeVisible();
+  failSchools();
+  await expect(page.getByRole("heading", { name: "No pudimos cargar tus escuelas" })).toBeVisible();
+  await page.unroute(/\/scopes\/[^/]+\/schools$/);
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(composer).toHaveValue("Hoy faltó Mateo");
+  await expect(stillLoading).toHaveCount(0);
   await composer.fill("");
 
   // ------------------------------------------------------------------ (e) Offline mode («Pendiente de enviar») + beforeunload + recovery

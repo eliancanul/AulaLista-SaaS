@@ -1,5 +1,6 @@
 import type { GroupRepository } from "../grupo";
-import { runLunaCommand } from "./lunaEngine";
+import { runLocalCommand } from "./decision";
+import type { runLunaCommand } from "./lunaEngine";
 import type { LunaTurn, PrinterPrefs } from "./types";
 
 /** Una corrección tapa la tarjeta anterior, salvo que siga pendiente: esa aún debe enviarse, en su orden. */
@@ -30,7 +31,7 @@ export function replayPendingTurns(turns: readonly LunaTurn[], repo: GroupReposi
       next.push(waiting && !unreadable && onlyId ? { ...turn, status: "saved" } : turn);
       continue;
     }
-    const result = runLunaCommand(turn.userText, repo, nextPrinter, { offline: false });
+    const result = runLocalCommand(turn.userText, repo, nextPrinter, { offline: false });
     if (result.nextPrinter) nextPrinter = result.nextPrinter;
     announcements.push(result.turn.assistantText);
     next = appendTurn(next, { turn: { ...result.turn, id: turn.id }, replacesKind: result.replacesKind });
