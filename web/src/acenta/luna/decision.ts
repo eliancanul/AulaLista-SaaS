@@ -184,9 +184,13 @@ const DONE: Record<Claim, string> = {
   no_entregaron: `(?:no\\s+${BRIEF}${GAVE}|olvido|olvidaron|debe|deben|se\\s+les?\\s+(?:olvido|paso))`,
 };
 
+/** «Faltaron 5», «vinieron como diez»: cuántos, no quién. «Faltaron 5 y Regina» sí es la número 5. */
+const HOW_MANY = "\\w+(?:aron|ieron) (?:como |casi |solo |unos )?(?:\\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|quince|veinte)\\b(?!\\s*(?:(?:,|y|ni)?\\s*#?\\d|(?:y|ni)?\\s*\\[))";
 /** El grupo entero o una parte de él, sin nombres. */
-const GROUP =
-  /\b(tod(o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|companer[oa]s|unic[oa]s?|ni|mitad|mayoria|l[oa]s otr[oa]s|much[oa]s|nin[oa]s|mas que|(grupo|salon|clase|asistencia) (enter[oa]|complet[oa]))\b/;
+const GROUP = new RegExp(
+  "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|companer[oa]s|vari[oa]s|algun[oa]s|otr[oa]s|poc[oa]s|unic[oa]s?|ni|mitad|mayoria|" +
+    `much[oa]s|nin[oa]s|mas que|asistencia (?:enter|complet)[oa]|(?:el|mi|la) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|completos|${HOW_MANY})\\b`,
+);
 
 /** A quién le pasó lo que se acaba de decir: en «faltó A, B sí vino» sólo a A. */
 const OBJECT = PEOPLE.replace(/\)\*$/, `(?!\\s+(?:si|no|tambien|tampoco|se|con|tuvo|tiene|debe|olvid\\w+|falt\\w+|entro|${CAME.slice(3, -1)}|${GAVE.slice(3, -1)})\\b))*`);
@@ -273,7 +277,7 @@ function saysOf(said: string, claim: Claim, refs: string[]): boolean {
 function isStated(masked: string, claim: Claim, refs: string[]): boolean {
   const plain = normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " ");
   // «Faltaron 5 niños», «anexo 5»: ese número no es de nadie, y al buscarlo no se encontrará.
-  const mentioned = new Set(idsIn(plain.replace(/\banexo\s*#?\d+|\b\d+ (?:nin|alumn)[oa]s\b/g, " ")));
+  const mentioned = new Set(idsIn(plain.replace(/\banexo\s*#?\d+|\b\d+ (?:nin|alumn)[oa]s\b/g, " ").replace(new RegExp(HOW_MANY, "g"), " ")));
   if (!refs.every((ref) => mentioned.has(idOf(ref)))) return true;
   const read = readGroupPhrase(plain);
   if (read) {
@@ -320,6 +324,12 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "No me quedó claro quién sí y quién no, así que no guardé nada.", SAY_IT[claim], SHOW_LIST, "bitacora"),
 });
 
+const WEEKDAYS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+const OTHER_DAY = /\b(?:ayer|antier|antes de ayer|anteayer|(?:el|este) (?:lunes|martes|miercoles|jueves|viernes))\b/;
+const otherDay = (text: string): LunaExecutionResult => ({
+  turn: buildNoticeTurn(text, "Eso es de otro día, así que no guardé nada en el de hoy.", "Anótalo en la Bitácora en su fecha, o dime sólo lo de hoy.", SHOW_LIST, "bitacora"),
+});
+
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -352,7 +362,7 @@ export function runLocalCommand(
             ? "no_entregaron"
             : null;
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
-  const mixed = claim === "falta" && /\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said);
+  const mixed = (claim === "falta" && /\bfalt\w+ .*\b(?:de|por) (?:traer|entregar|hacer) .*\banexo\b/.test(said)) || (claim === "falta" && /\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said));
   // «El anexo 1 sólo lo hizo Regina»: las reglas anotarían que no lo entregó.
   // «Faltó Bruno, Regina no»: anotarían a los dos.
   const spared = (ref: string) => claim !== "no_entregaron" && saidNo(spellOutSame(said), ref);
@@ -361,6 +371,8 @@ export function runLocalCommand(
     refs.some((ref) => spared(ref) || (!saysOf(said, claim, [ref]) && saysOf(said, claim === "si" ? "falta" : "si", [ref])));
   // «Regina sí vino, los demás no»: corregirían sólo a Regina y callarían lo del resto.
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
+  // Las reglas de texto siempre anotan hoy.
+  if (claim && claim !== "no_entregaron" && refs.length && OTHER_DAY.test(said) && !/\banexo\b/.test(said)) return otherDay(text);
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
   return runLunaCommand(text, repo, printer, { offline });
 }
@@ -447,6 +459,9 @@ export function runDecision(
 
   switch (decision.kind) {
     case "asistencia": {
+      // La frase dice «ayer» o «el lunes» y la decisión trae hoy.
+      const said = normalizeText(text);
+      if (decision.fecha === state.today && OTHER_DAY.test(said) && !/\bhoy\b/.test(said) && !said.includes(WEEKDAYS[new Date(`${state.today}T12:00:00`).getDay()]!)) return otherDay(text);
       const day = captureDay(decision.fecha, state);
       if (!day && !state.schoolYear.start) {
         return notice(

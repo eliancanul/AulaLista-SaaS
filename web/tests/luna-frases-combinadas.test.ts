@@ -96,6 +96,23 @@ phrases.push(
     .map((text): Phrase => ({ text, regina: "falta", rest: "falta" })),
   ...["Ni siquiera Regina faltó", "Creí que Regina faltó pero sí vino"].map((text): Phrase => ({ text, regina: "presente", rest: "presente" })),
 );
+// Estilo de nota, y «ni… ni…» sin verbo.
+for (const [said, regina, bruno] of [
+  ["Vinieron todos menos Regina. Retardo: Bruno", "falta", "retardo"],
+  ["Todos vinieron menos Regina. Llegó tarde: Bruno", "falta", "retardo"],
+  ["Vinieron todos, hasta Regina. Retardo: Bruno", "presente", "retardo"],
+  ["Regina sí vino. Retardo: Bruno. Los demás presentes", "presente", "retardo"],
+  ["Regina ya llegó, tarde: Bruno, los demás sí", "presente", "retardo"],
+  ["Nadie llegó tarde, Regina tampoco. Faltó: Bruno", "presente", "falta"],
+  ["Faltaron dos, Regina y Bruno, los demás sí", "falta", "falta"],
+  ["Ni Regina ni Bruno, los demás sí", "falta", "falta"],
+  ["Ni Regina ni Bruno, todos los demás vinieron", "falta", "falta"],
+] as [string, State, State][]) phrases.push({ text: said, regina, bruno, rest: "presente" });
+phrases.push(
+  ...["Ni Regina, los demás sí", "Regina está enferma, los demás sí vinieron", "Hoy completos menos Regina", "Vino el grupo menos Regina"].map((text): Phrase => ({ text, regina: "falta", rest: "presente" })),
+  { text: "Vino la clase, Regina también", regina: "presente", rest: "presente" },
+);
+
 /** Con palabras que no se conocen, preguntar también con la decisión correcta es lo esperado. */
 const UNKNOWN = /apareció por|de plano|Regina ya|, los demás aquí|avis/;
 
@@ -169,6 +186,22 @@ describe("se pregunta siempre", () => {
     "Vinieron todos, le falta a Regina",
     "Regina no faltó por enfermedad, los demás sí vinieron",
     "Regina no vino porque sí, vinieron todos",
+    "Regina llegó tarde, Regina no vino, los demás sí",
+    "Faltó Regina, Bruno y Mateo llegaron tarde, los demás bien",
+    "Regina sí vino, tarde, Bruno, los demás presentes",
+    "Regina, los demás sí",
+    "Hoy ni Regina, Bruno sí pero tarde, los demás a tiempo",
+    "Regina sí vino pero tarde los demás presentes",
+    "Faltó Regina y varios más",
+    "Faltaron 5, entre ellos Regina",
+    "Faltaron como diez, Regina también",
+    "Regina no vino, faltó Bruno, los demás no",
+    "Regina: tarde Bruno: presente, los demás sí",
+    "Regina sí pero tarde los demás ya",
+    "Regina sí pero tarde nadie más vino",
+    "Ni Regina, Bruno: tarde, los demás sí",
+    "Regina: tarde Bruno vino, los demás sí",
+    "Regina no vino, varios tampoco",
     "Regina vino, Regina no vino, los demás sí",
     "Faltó Regina, Bruno y los demás vinieron",
   ])("«%s»", (text) => {
@@ -186,4 +219,31 @@ describe("se pregunta siempre", () => {
       expect(repo.snapshot()).toEqual(before);
     }
   });
+});
+
+it.each(["ni Regina ni Bruno, los demás sí", "ni Regina, los demás ya"])("«Anexo 1: %s»: no lo entregaron", (said) => {
+  const text = `Anexo 1: ${said}`;
+  const alumnos = said.includes("Bruno") ? ["A1", "A2"] : ["A1"];
+  for (const alumnos_son of ["entregaron", "no_entregaron"] as const) {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const { turn } = runDecision({ kind: "anexo", numero: 1, alumnos_son, alumnos, no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS)!;
+    expect(turn.payload.kind).toBe(alumnos_son === "entregaron" ? "limits" : "annex");
+  }
+});
+
+it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina"])(
+  "sin IA, «%s» no se anota hoy",
+  (text) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const before = structuredClone(repo.snapshot());
+    expect(runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.assistantText).toContain("otro día");
+    expect(repo.snapshot()).toEqual(before);
+  },
+);
+
+it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina llegó tarde, los demás a tiempo"])("con IA, «%s» no se guarda con la fecha de hoy", (text) => {
+  const repo = new MemoryGroupRepository(structuredClone(base));
+  const before = structuredClone(repo.snapshot());
+  runDecision({ kind: "asistencia", estado: "retardo", todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);
+  expect(repo.snapshot()).toEqual(before);
 });

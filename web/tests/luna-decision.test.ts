@@ -448,11 +448,12 @@ describe("ejecutar la decisión", () => {
       ["que faltó por ir al dentista", "falta", "absent"],
       ["que faltó por hacer su examen médico", "falta", "absent"],
       ["que faltó por hacer un viaje", "falta", "absent"],
-      ["que llegó tarde el lunes", "retardo", "late"],
+      ["que llegó tarde el jueves", "retardo", "late"],
       ["que llegó tarde con su mamá", "retardo", "late"],
     ] as const)("«…menos Regina %s» sí es asistencia", (why, estado, expected) => {
       const text = `Todo en sí menos Regina ${why}`;
-      for (const withAi of [true, false]) {
+      // Sin IA sólo se anota hoy: «el jueves» se pregunta.
+      for (const withAi of /jueves/.test(why) ? [true] : [true, false]) {
         const { repo, decide, local } = lists("Experimento del agua");
         const { grades } = structuredClone(repo.snapshot());
         const regina = repo.snapshot().students.find((s) => s.name.includes("Regina"))!.id;

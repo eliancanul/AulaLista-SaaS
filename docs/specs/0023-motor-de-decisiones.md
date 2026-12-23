@@ -55,7 +55,7 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **El grupo y alguien.** «Todos vinieron menos Regina» se lee completo con una gramática cerrada
   (`luna/groupPhrase.ts`), con y sin IA. De esa persona sólo se guarda lo que la frase dice de ella; si al resto le pasó lo
   mismo, tampoco se guarda, porque quedaría como presente. Una palabra desconocida, dos días distintos o un sujeto dudoso
-  se preguntan. Las frases que sólo hablan de alumnos nombrados no pasan por esta lectura completa.
+  se preguntan. Sin IA sólo se anota hoy: si la frase dice «ayer» o «el lunes», se avisa y no se guarda. Las frases que sólo hablan de alumnos nombrados no pasan por esta lectura completa.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
 ## Aceptación
