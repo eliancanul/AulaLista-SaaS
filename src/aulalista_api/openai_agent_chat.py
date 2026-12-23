@@ -92,7 +92,7 @@ NO_SIMULATED_ACTIONS_RULE = (
     "escribirlo de forma directa en este chat, por ejemplo «Mateo faltó hoy», o "
     "hacerlo en la herramienta correspondiente. Si te pide guardar, descargar o "
     "imprimir una planeación o material que escribiste, no digas que lo hiciste: "
-    "indícale que debajo de tu respuesta están los botones «Descargar PDF» y "
+    "indícale que debajo de tu respuesta están los botones «Abrir PDF» y "
     "«Guardar en Documentos»."
 )
 

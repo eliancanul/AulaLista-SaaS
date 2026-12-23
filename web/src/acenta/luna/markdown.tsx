@@ -47,22 +47,38 @@ const SYMBOL_RE = new RegExp(
   "g",
 );
 const FRAC_RE = /\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
+// Numerador o denominador que necesita paréntesis al escribirse con «/».
+const OPERATOR_RE = /[-+*/=<>×÷·±−≤≥≠≈→]/;
 const TEXT_RE = /\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}/g;
 // El `(?!\d)` deja «$$50 y $$60» como dinero.
 const MATH_DELIMS_RE = /\\\(([\s\S]{1,1000}?)\\\)|\\\[([\s\S]{1,1000}?)\\\]|\$\$([\s\S]{1,1000}?)\$\$(?!\d)/g;
 
+function fraction(_m: string, num: string, den: string, offset: number, source: string): string {
+  const [a, b] = [num, den].map((raw) => {
+    const part = raw.trim();
+    return OPERATOR_RE.test(part) && !(part.startsWith("(") && part.endsWith(")")) ? `(${part})` : part;
+  });
+  // «2\frac{1}{2}» es un número mixto: «2 1/2», nunca «21/2».
+  const mixed = offset > 0 && /[0-9]/.test(source[offset - 1]);
+  return `${mixed ? " " : ""}${a}/${b}`;
+}
+
+function plainMath(expr: string): string {
+  // Los símbolos van antes que las fracciones: los operadores deciden los paréntesis.
+  let out = expr.replace(TEXT_RE, "$1").replace(SYMBOL_RE, (m) => LATEX_SYMBOLS[m] ?? m);
+  for (let i = 0; i < 4; i++) out = out.replace(FRAC_RE, fraction); // anidadas sencillas
+  return out;
+}
+
 /** Convierte LaTeX sencillo (\frac, \square, \times…) en texto legible. */
 export function normalizeMath(text: string): string {
-  const clean = (expr: string) => {
-    for (let i = 0; i < 4; i++) expr = expr.replace(FRAC_RE, "$1/$2");
-    expr = expr.replace(TEXT_RE, "$1").replace(SYMBOL_RE, (m) => LATEX_SYMBOLS[m] ?? m);
-    return expr.replace(/[{}]/g, "").trim();
-  };
-  let out = text.replace(MATH_DELIMS_RE, (_m, a, b, c) => clean(a ?? b ?? c ?? ""));
-  if (out.includes("\\")) {
-    out = out.replace(FRAC_RE, "$1/$2").replace(SYMBOL_RE, (m) => LATEX_SYMBOLS[m] ?? m);
-  }
-  return out;
+  const out = text.replace(MATH_DELIMS_RE, (_m, a, b, c, offset: number, source: string) => {
+    const expr = String(a ?? b ?? c ?? "").trim();
+    const mixed = offset > 0 && /[0-9]/.test(source[offset - 1]) && /^\\[dt]?frac/.test(expr);
+    const clean = plainMath(expr).replace(/[{}]/g, "").trim();
+    return mixed ? ` ${clean}` : clean;
+  });
+  return out.includes("\\") ? plainMath(out) : out;
 }
 
 /** Normaliza las fórmulas (aunque ocupen varias líneas), salvo en el código. */
@@ -92,26 +108,36 @@ function normalizeOutsideCode(markdown: string): string {
 
 const INLINE_RE =
   // Los guiones bajos sólo marcan énfasis alrededor de letras: «_/4» es un espacio en blanco.
-  /(`[^`]+`)|(\*\*.{1,500}?\*\*(?!\*)|__(?=\p{L})[^_]+?(?<=\p{L})__)|((?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w_])_(?=\p{L})[^_\n]+?(?<=\p{L})_(?![\w_]))|(\[[^[\]]+\]\(https?:\/\/[^)\s"'<>]{1,2000}\))/gu;
+  /(`[^`]+`)|(\*\*.{1,500}?\*\*(?!\*)|__(?=\p{L})[^_]+?(?<=\p{L})__)|((?<![\w*])\*(?!\s)[^*]+?(?<!\s)\*(?!\w)|(?<![\w_])_(?=\p{L})[^_\n]+?(?<=\p{L})_(?![\w_]))|(\[[^[\]]+\]\(https?:\/\/[^)\s"'<>]{1,2000}\))|\\([*_`#|])/gu;
+// «<br>» sólo se respeta en celdas de tabla.
+const BR_RE = /<br\s{0,5}\/?>/i;
 
-function renderInline(text: string, keyBase = "i"): ReactNode[] {
+function renderInline(text: string, keyBase = "i", cell = false): ReactNode[] {
   const out: ReactNode[] = [];
+  const plain = (part: string) => {
+    if (!cell) return void out.push(part);
+    part.split(BR_RE).forEach((piece, i) => {
+      if (i) out.push(<br key={`${keyBase}-br${out.length}`} />);
+      if (piece) out.push(piece);
+    });
+  };
   let last = 0;
   let n = 0;
   for (const m of text.matchAll(INLINE_RE)) {
     const idx = m.index ?? 0;
-    if (idx > last) out.push(text.slice(last, idx));
+    if (idx > last) plain(text.slice(last, idx));
     const key = `${keyBase}-${n++}`;
-    const [whole, code, bold, italic, link] = m;
+    const [whole, code, bold, italic, link, escaped] = m;
     if (code) out.push(<code key={key}>{code.slice(1, -1)}</code>);
-    else if (bold) out.push(<strong key={key}>{renderInline(bold.slice(2, -2), key)}</strong>);
-    else if (italic) out.push(<em key={key}>{renderInline(italic.slice(1, -1), key)}</em>);
+    else if (bold) out.push(<strong key={key}>{renderInline(bold.slice(2, -2), key, cell)}</strong>);
+    else if (italic) out.push(<em key={key}>{renderInline(italic.slice(1, -1), key, cell)}</em>);
+    else if (escaped) out.push(escaped);
     else if (link) {
       const lm = /^\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(link);
       out.push(
         lm ? (
           <a key={key} href={lm[2]} target="_blank" rel="noopener noreferrer">
-            {renderInline(lm[1], key)}
+            {renderInline(lm[1], key, cell)}
           </a>
         ) : (
           whole
@@ -120,7 +146,7 @@ function renderInline(text: string, keyBase = "i"): ReactNode[] {
     }
     last = idx + whole.length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) plain(text.slice(last));
   return out;
 }
 
@@ -184,6 +210,28 @@ function splitRow(line: string): string[] {
 const isTableStart = (lines: string[], i: number) =>
   lines[i].includes("|") && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1].trim());
 
+/**
+ * «1. 1. 1.» se numera 1, 2, 3; los saltos escritos («1.», «5.») se respetan.
+ * La cuenta sigue entre listas separadas sólo por líneas en blanco.
+ */
+function numberLists(blocks: Block[]): void {
+  const last = new Map<number, { written: number; shown: number }>(); // por nivel
+  for (const block of blocks) {
+    if (block.kind !== "list") {
+      last.clear();
+      continue;
+    }
+    for (const item of block.items) {
+      for (const level of [...last.keys()]) if (level > item.level) last.delete(level);
+      if (!item.ordered) continue;
+      const written = item.number;
+      const previous = last.get(item.level);
+      if (previous?.written === written) item.number = previous.shown + 1;
+      last.set(item.level, { written, shown: item.number });
+    }
+  }
+}
+
 export function parseBlocks(markdown: string): Block[] {
   const lines = normalizeOutsideCode(markdown).split("\n");
   const blocks: Block[] = [];
@@ -233,7 +281,8 @@ export function parseBlocks(markdown: string): Block[] {
         const cur = lines[i];
         const item = listItem(cur);
         if (item) items.push(item);
-        else if (cur.trim() && items.length && /^[ \t]/.test(cur)) items[items.length - 1].text += ` ${cur.trim()}`;
+        else if (/^[ \t]/.test(cur) && cur.trim() && !cur.trim().startsWith("```") && !isTableStart(lines, i))
+          items[items.length - 1].text += `\n${cur.trim()}`;
         else break;
         i++;
       }
@@ -259,6 +308,7 @@ export function parseBlocks(markdown: string): Block[] {
     }
     blocks.push({ kind: "paragraph", lines: para });
   }
+  numberLists(blocks);
   return blocks;
 }
 
@@ -275,7 +325,7 @@ function renderList(items: Item[], key: string): ReactNode[] {
     if (!list || list.ordered !== item.ordered) lists.push((list = { ordered: item.ordered, nodes: [] }));
     list.nodes.push(
       <li key={itemKey} value={item.ordered ? item.number : undefined}>
-        {renderInline(item.text, itemKey)}
+        {renderLines(item.text.split("\n"), itemKey)}
         {next > i + 1 && renderList(items.slice(i + 1, next), itemKey)}
       </li>,
     );
@@ -312,11 +362,11 @@ export function LunaMarkdown({ text }: { text: string }) {
               <div key={key} className="luna-md-table" role="region" aria-label={`Tabla: ${head.join(", ")}`} tabIndex={0}>
                 <table>
                   <thead>
-                    <tr>{pad(head).map((c, j) => <th key={j} scope="col">{renderInline(c, `${key}-h${j}`)}</th>)}</tr>
+                    <tr>{pad(head).map((c, j) => <th key={j} scope="col">{renderInline(c, `${key}-h${j}`, true)}</th>)}</tr>
                   </thead>
                   <tbody>
                     {body.map((row, r) => (
-                      <tr key={r}>{pad(row).map((c, j) => <td key={j}>{renderInline(c, `${key}-${r}-${j}`)}</td>)}</tr>
+                      <tr key={r}>{pad(row).map((c, j) => <td key={j}>{renderInline(c, `${key}-${r}-${j}`, true)}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
