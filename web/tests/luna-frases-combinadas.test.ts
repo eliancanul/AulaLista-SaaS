@@ -312,3 +312,13 @@ describe("números de lista con el grupo", () => {
     for (const son of ["entregaron", "no_entregaron"] as const) expect(run(text, son, alumnos), son).toBe(son === truth ? "annex" : "limits");
   });
 });
+
+it.each(["5 y 8 no trajeron el anexo 1", "Todos trajeron el anexo 1, 5 y 8 no lo trajeron", "8 y Regina no vinieron", "Faltaron Regina y 8", "Faltaron 8 y Regina"])(
+  "sin IA, «%s»: el número sin «#» no se da por bueno",
+  (text) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const before = structuredClone(repo.snapshot());
+    expect(runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.payload.kind).toBe("limits");
+    expect(repo.snapshot()).toEqual(before);
+  },
+);

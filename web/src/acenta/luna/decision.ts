@@ -329,6 +329,14 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "No me quedó claro quién sí y quién no, así que no guardé nada.", SAY_IT[claim], SHOW_LIST, "bitacora"),
 });
 
+const looseNumber = (said: string) =>
+  /\d/.test(
+    said
+      .replace(new RegExp(`\\b${DID_HOW_MANY}`, "g"), " ")
+      .replace(/\[a\d+\]|\banexos?\s*(?:numero\s+)?#?\d+|#\s*\d+|\b(?:el|la|al|numero|dia|a las|equipo)\s+\d+(?::\d+)?/g, " ")
+      .replace(/\b\d+ (?:de (?!l)\w+|nin\w+|alumn\w+|min\w*|horas?|faltas|dias?|veces|anos?|mas)\b/g, " "),
+  );
+
 const WEEKDAYS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const DAY = "lunes|martes|miercoles|jueves|viernes";
 const OTHER_DAY = new RegExp(
@@ -390,6 +398,8 @@ export function runLocalCommand(
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
+  // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
+  if (claim && looseNumber(said)) return unclear(text, claim);
   if (claim && refs.length && (mixed || contrary || restOut || !isStated(masked.text, claim, refs))) return unclear(text, claim);
   return runLunaCommand(text, repo, printer, { offline });
 }
