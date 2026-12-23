@@ -104,6 +104,7 @@ for (const [said, regina, bruno] of [
   ["Regina sí vino. Retardo: Bruno. Los demás presentes", "presente", "retardo"],
   ["Regina ya llegó, tarde: Bruno, los demás sí", "presente", "retardo"],
   ["Nadie llegó tarde, Regina tampoco. Faltó: Bruno", "presente", "falta"],
+  ["Faltas: Regina y Bruno. Los demás asistieron", "falta", "falta"],
   ["Faltaron dos, Regina y Bruno, los demás sí", "falta", "falta"],
   ["Ni Regina ni Bruno, los demás sí", "falta", "falta"],
   ["Ni Regina ni Bruno, todos los demás vinieron", "falta", "falta"],
@@ -193,6 +194,23 @@ describe("se pregunta siempre", () => {
     "Hoy ni Regina, Bruno sí pero tarde, los demás a tiempo",
     "Regina sí vino pero tarde los demás presentes",
     "Faltó Regina y varios más",
+    "Regina faltó, llegó tarde, los demás bien",
+    "Faltó medio salón, entre ellos Regina",
+    "Vino medio salón, Regina no vino",
+    "Faltaron bastantes, entre ellos Regina",
+    "Hoy faltó mucha gente, Regina también",
+    "Faltaron un montón, Regina también",
+    "Faltaron once, Regina también",
+    "Faltaron más de diez, Regina también",
+    "Once no vinieron, Regina tampoco",
+    "Faltó Regina y otro niño",
+    "Faltó Regina y uno más",
+    "Faltó Regina y alguien más",
+    "Faltó Regina y su hermano",
+    "Regina y sus primas no vinieron",
+    "Regina y dos más faltaron",
+    "Regina y una compañera no vinieron",
+    "Tuve 6 faltas, Regina entre ellas",
     "Faltaron 5, entre ellos Regina",
     "Faltaron como diez, Regina también",
     "Regina no vino, faltó Bruno, los demás no",
@@ -231,7 +249,7 @@ it.each(["ni Regina ni Bruno, los demás sí", "ni Regina, los demás ya"])("«A
   }
 });
 
-it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina"])(
+it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina", "Lunes: faltó Regina", "Mañana no viene Regina, faltó hoy Bruno", "El 1 de diciembre faltó Regina"])(
   "sin IA, «%s» no se anota hoy",
   (text) => {
     const repo = new MemoryGroupRepository(structuredClone(base));
@@ -241,7 +259,7 @@ it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie 
   },
 );
 
-it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina llegó tarde, los demás a tiempo"])("con IA, «%s» no se guarda con la fecha de hoy", (text) => {
+it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina llegó tarde, los demás a tiempo", "El jueves pasado Regina llegó tarde, los demás a tiempo"])("con IA, «%s» no se guarda con la fecha de hoy", (text) => {
   const repo = new MemoryGroupRepository(structuredClone(base));
   const before = structuredClone(repo.snapshot());
   runDecision({ kind: "asistencia", estado: "retardo", todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);

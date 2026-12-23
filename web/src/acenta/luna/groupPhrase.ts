@@ -71,7 +71,7 @@ const inOrder = (said: string) =>
     .replace(new RegExp(`\\b(\\w+ron) (\\w+)\\s*[,:]\\s*(?=(${SOME}))`, "g"), (all, verb: string, count: string, who: string) =>
       (COUNTS.indexOf(count) + 1 || Number(count)) === (who.match(/\d+/g) ?? []).length ? `${verb} ` : all)
     // «Retardo: Bruno» es de Bruno, no de quien se nombró antes.
-    .replace(/\b(retardos?|tarde|falto|faltaron|falta|faltan|ausentes?|presentes?|vino|vinieron|entrego|entregaron|debe|deben)\s*:\s*(?=a\s|el\s|la\s|\[|#)/g, (_, verb: string) => `${verb.replace(/^tarde$/, "con retardo")} `)
+    .replace(/\b(retardos?|tarde|falto|faltaron|faltas?|faltan|ausentes?|presentes?|vino|vinieron|entrego|entregaron|debe|deben)\s*:\s*(?=a\s|el\s|la\s|\[|#)/g, (_, verb: string) => `${verb.replace(/^tarde$/, "con retardo").replace("faltas", "faltaron")} `)
     .replace(/\b(?:faltaron|falto) (tod[oa]s) de (?:traer|entregar|hacer)\b/g, "$1 olvidaron")
     .replace(new RegExp(`\\b(tod[oa]s)\\s*,?\\s*(${BUT})\\s*,?\\s+((?:no\\s+)?\\w+ron)\\b(?!\\s+(?:\\[|#|el |la ))`, "g"), "$1 $3, $2")
     .replace(new RegExp(`\\b(tod[oa]s)\\s*,?\\s*(${BUT})\\s*,?\\s+(?=que\\s+(?:no vino|falto|llego tarde)\\b)`, "g"), "$1 presentes, $2 ")

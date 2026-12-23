@@ -184,12 +184,16 @@ const DONE: Record<Claim, string> = {
   no_entregaron: `(?:no\\s+${BRIEF}${GAVE}|olvido|olvidaron|debe|deben|se\\s+les?\\s+(?:olvido|paso))`,
 };
 
-/** «Faltaron 5», «vinieron como diez»: cuántos, no quién. «Faltaron 5 y Regina» sí es la número 5. */
-const HOW_MANY = "\\w+(?:aron|ieron) (?:como |casi |solo |unos )?(?:\\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|quince|veinte)\\b(?!\\s*(?:(?:,|y|ni)?\\s*#?\\d|(?:y|ni)?\\s*\\[))";
-/** El grupo entero o una parte de él, sin nombres. */
+/** «Faltaron 5», «vinieron más de diez», «once no vinieron», «y dos más»: cuántos, no quién. «Faltaron 5 y Regina» sí es la número 5. */
+const COUNT = "(?:\\d+|un[oa]?s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\\w+|veint\\w+|treinta|cuarenta)";
+const HOW_MANY =
+  `\\w+ron (?:como |casi |solo |mas de |menos de |cerca de |alrededor de )?${COUNT}\\b(?!\\s*(?:(?:,|y|ni)?\\s*#?\\d|(?:y|ni)?\\s*\\[))|` +
+  `(?<!(?:el|la|#|numero|anexo) ?)${COUNT} (?:(?:no|si|me|lo|la) )*\\w+ron|${COUNT} mas|${COUNT} faltas`;
+/** El grupo entero, una parte de él o alguien sin nombre: al guardar, los demás quedarían como presentes. */
 const GROUP = new RegExp(
-  "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|companer[oa]s|vari[oa]s|algun[oa]s|otr[oa]s|poc[oa]s|unic[oa]s?|ni|mitad|mayoria|" +
-    `much[oa]s|nin[oa]s|mas que|asistencia (?:enter|complet)[oa]|(?:el|mi|la) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|completos|${HOW_MANY})\\b`,
+  "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|vari[oa]s|algun[oa]s|otr[oa]s?(?! vez)|poc[oa]s|poquit[oa]s|unic[oa]s?|ni|mitad|tercio|mayoria|parte del|" +
+    "much[oa]s?|muchisim[oa]s|bastantes?|monton|gente|tant[oa]s|cuant[oa]s|nin[oa]s|alumn[oa]s|companer[oa]s?|un[oa]? (?:nin|alumn|chic)[oa]|(?:mas|solo) que|(?:alguien|quien) mas|y sus? \\w+|los de|pur[oa]s?|solo|complet[oa]s?|" +
+    `(?:el|mi|la|medi[oa]) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|${HOW_MANY})\\b`,
 );
 
 /** A quién le pasó lo que se acaba de decir: en «faltó A, B sí vino» sólo a A. */
@@ -325,7 +329,7 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
 });
 
 const WEEKDAYS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-const OTHER_DAY = /\b(?:ayer|antier|antes de ayer|anteayer|(?:el|este) (?:lunes|martes|miercoles|jueves|viernes))\b/;
+const OTHER_DAY = /\b(?:ayer|(?<!\b(?:la|esta) )manana|antier|antes de ayer|anteayer|(?:el|este) (?:lunes|martes|miercoles|jueves|viernes)|\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))\b|^(?:lunes|martes|miercoles|jueves|viernes)\b/;
 const otherDay = (text: string): LunaExecutionResult => ({
   turn: buildNoticeTurn(text, "Eso es de otro día, así que no guardé nada en el de hoy.", "Anótalo en la Bitácora en su fecha, o dime sólo lo de hoy.", SHOW_LIST, "bitacora"),
 });
@@ -459,9 +463,6 @@ export function runDecision(
 
   switch (decision.kind) {
     case "asistencia": {
-      // La frase dice «ayer» o «el lunes» y la decisión trae hoy.
-      const said = normalizeText(text);
-      if (decision.fecha === state.today && OTHER_DAY.test(said) && !/\bhoy\b/.test(said) && !said.includes(WEEKDAYS[new Date(`${state.today}T12:00:00`).getDay()]!)) return otherDay(text);
       const day = captureDay(decision.fecha, state);
       if (!day && !state.schoolYear.start) {
         return notice(
@@ -481,6 +482,9 @@ export function runDecision(
       }
       const found = resolve(decision.alumnos, decision.no_encontrados, day);
       if (!found) return null;
+      // La frase dice «ayer» o «el lunes» y la decisión trae hoy.
+      const said = normalizeText(text);
+      if (decision.fecha === state.today && OTHER_DAY.test(said) && !/\bhoy\b/.test(said) && (/\bpasado\b/.test(said) || !said.includes(WEEKDAYS[new Date(`${state.today}T12:00:00`).getDay()]!)) && !said.includes(` ${Number(state.today.slice(8))} de `)) return otherDay(text);
       if (found.problem) return found.problem;
       if (found.students.length) {
         // «Vinieron todos» y a la vez una lista se contradicen: mejor no adivinar.
