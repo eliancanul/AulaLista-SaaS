@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { TurnExportActions } from "../src/acenta/luna/TurnExportActions";
 import { LunaMarkdown, isExportableReply, normalizeMath, parseBlocks } from "../src/acenta/luna/markdown";
 
 const render = (text: string) => renderToStaticMarkup(createElement(LunaMarkdown, { text }));
@@ -60,7 +62,7 @@ describe("LunaMarkdown", () => {
   });
 
   it("keeps ordered list numbering and short replies as one paragraph", () => {
-    expect(parseBlocks("3. tres\n4. cuatro")[0]).toMatchObject({ kind: "list", ordered: true, start: 3 });
+    expect(parseBlocks("3. tres\n4. cuatro")[0]).toMatchObject({ kind: "list", items: [{ ordered: true, number: 3 }, { number: 4 }] });
     expect(render("Hola, ¿en qué te ayudo?")).toBe('<div class="luna-md"><p>Hola, ¿en qué te ayudo?</p></div>');
   });
 });
@@ -80,5 +82,71 @@ describe("blanks with underscores", () => {
     expect(html).toContain("___ aquí");
     expect(html).toContain("<em>clave</em>");
     expect(html).not.toContain("<strong>");
+  });
+});
+
+describe("tiempo acotado con texto adverso", () => {
+  const n = 60_000;
+  it.each([
+    ["título con espacios", "# a" + " ".repeat(n) + "x"],
+    ["separador de tabla", "a|b\n" + " ".repeat(n) + "x"],
+    ["líneas en blanco", "\n".repeat(n) + "x"],
+    ["almohadillas", "# " + "#".repeat(n) + "x"],
+    ["corchetes", "[".repeat(n)],
+    ["negritas sin cerrar", "__a ".repeat(n / 4)],
+    ["fórmulas sin cerrar", "\\(".repeat(n / 2)],
+  ])("%s", (_name, text) => {
+    const started = performance.now();
+    isExportableReply(text);
+    render(text);
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
+
+describe("numeración de ejercicios", () => {
+  it("keeps the number written by the model across blank lines and sublists", () => {
+    expect(render("1. a\n\n2. b\n\n3. c")).toContain('<li value="3">c</li>');
+    expect(render("1. Lee\n   - sub1\n   - sub2\n2. Resuelve\n3. Fin")).toBe(
+      '<div class="luna-md"><ol><li value="1">Lee<ul><li>sub1</li><li>sub2</li></ul></li><li value="2">Resuelve</li><li value="3">Fin</li></ol></div>',
+    );
+    expect(render("1. a\n5. b")).toContain('<li value="5">b</li>');
+  });
+});
+
+describe("casos límite", () => {
+  it("unescapes pipes in cells", () => {
+    expect(render("| a\\|b | c |\n|---|---|")).toContain(">a|b</th>");
+  });
+
+  it("does not read $$ money as a formula", () => {
+    expect(render("Usa $$50 y $$60")).toContain("Usa $$50 y $$60");
+    expect(render("$$3 \\times 4$$")).toContain("3 × 4");
+  });
+
+  it("supports emphasis nested inside bold", () => {
+    expect(render("**uno *dos* tres**")).toContain("<strong>uno <em>dos</em> tres</strong>");
+  });
+
+  it("leaves LaTeX inside code untouched and normalizes multi-line formulas", () => {
+    expect(render("```\n\\frac{1}{2}\n```")).toContain("\\frac{1}{2}");
+    expect(render("`\\times`")).toContain("<code>\\times</code>");
+    expect(render("\\[\n\\frac{1}{2}\n\\]")).toContain("<p>1/2</p>");
+  });
+
+  it("names each table by its columns", () => {
+    expect(render("| Sesión | Inicio |\n|---|---|")).toContain('aria-label="Tabla: Sesión, Inicio"');
+  });
+});
+
+describe("TurnExportActions", () => {
+  it("says it opens the PDF and keeps the status region in the page", () => {
+    const api = { session: { scopeId: "s" } } as never;
+    const html = renderToStaticMarkup(
+      createElement(TurnExportActions, { api, channelKey: "c", turnNumber: 1, text: "# T" }),
+    );
+    expect(html).toContain("Abrir PDF");
+    expect(html).toContain('role="status"');
+    const css = readFileSync(new URL("../src/acenta/chat.css", import.meta.url), "utf8");
+    expect(css).not.toContain(".luna-export-status:empty");
   });
 });

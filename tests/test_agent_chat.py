@@ -526,6 +526,11 @@ def test_agent_turn_pdf_export_is_scoped_and_formatted(auth_factory, runtime_dat
 
         missing = client.get(f"{base}/agent-chat/channels/{channel}/turns/99/pdf")
         assert missing.status_code == 404
+        for out_of_range in (0, 2_147_483_648):
+            bad = client.get(
+                f"{base}/agent-chat/channels/{channel}/turns/{out_of_range}/pdf"
+            )
+            assert bad.status_code == 422
         unknown = client.get(
             f"{base}/agent-chat/channels/subject:{uuid4()}:{MAT}/turns/{number}/pdf"
         )

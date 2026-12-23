@@ -66,7 +66,7 @@ export function TurnExportActions({
     <div className="luna-export-actions">
       <a className="luna-export-btn" href={pdfUrl} target="_blank" rel="noopener noreferrer">
         <UiIcon name="download" size={15} />
-        <span>Descargar PDF</span>
+        <span>Abrir PDF</span>
       </a>
       <button
         type="button"

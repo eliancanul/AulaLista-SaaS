@@ -6,7 +6,7 @@ import re
 import unicodedata
 from uuid import UUID
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -69,8 +69,8 @@ def install_agent_chat_routes(app: FastAPI, engine, *, provider=None) -> None:
     async def download_agent_turn_pdf(
         scope_id: UUID,
         channel_key: str,
-        number: int,
         actor: Actor,
+        number: int = Path(ge=1, le=2_147_483_647),
     ):
         turn = await run_in_threadpool(
             service.read_turn_for_export, actor, scope_id, channel_key, number
@@ -84,14 +84,16 @@ def install_agent_chat_routes(app: FastAPI, engine, *, provider=None) -> None:
             )
             if part
         )
-        pdf_bytes = await run_in_threadpool(
-            lambda: render_markdown_pdf(
-                turn["assistant_text"],
-                context_line=context_line,
-                created_at=turn["created_at"],
+
+        def export() -> tuple[bytes, str]:
+            markdown = turn["assistant_text"]
+            pdf = render_markdown_pdf(
+                markdown, context_line=context_line, created_at=turn["created_at"]
             )
-        )
-        filename = _pdf_filename(document_title(turn["assistant_text"]))
+            return pdf, _pdf_filename(document_title(markdown))
+
+        # Todo el análisis del texto va fuera del bucle de eventos.
+        pdf_bytes, filename = await run_in_threadpool(export)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

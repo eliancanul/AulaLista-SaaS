@@ -1352,6 +1352,7 @@
 .luna-md .luna-md-h3 { font-size: 15px; font-weight: 600; }
 .luna-md ul, .luna-md ol { margin: 0 0 12px; padding-left: 1.4em; }
 .luna-md li { margin: 3px 0; }
+.luna-md li > ul, .luna-md li > ol { margin: 3px 0 0; }
 .luna-md li::marker { color: var(--ac-action); }
 .luna-md strong { font-weight: 600; color: var(--ink); }
 .luna-md em { font-style: italic; }
@@ -1447,4 +1448,3 @@
   cursor: pointer;
 }
 .luna-export-status { font-size: 13px; color: var(--ink-3); }
-.luna-export-status:empty { display: none; }
