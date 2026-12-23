@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from functools import lru_cache
+from importlib.resources import files
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -84,96 +87,30 @@ NEM_PHASES: list[dict] = [
     },
 ]
 
-NEM_PDA_CATALOG: list[dict] = [
-    {
-        "id": "nem-f3-len-01",
-        "code": "F3-LEN-01",
-        "phase": "Fase 3",
-        "campo_formativo": "Lenguajes",
-        "title": "Lectura compartida y comprensión de cuentos breves",
-        "description": "Identifica personajes, lugares y secuencia de hechos en narraciones cortas.",
-    },
-    {
-        "id": "nem-f3-sab-01",
-        "code": "F3-SAB-01",
-        "phase": "Fase 3",
-        "campo_formativo": "Saberes y Pensamiento Científico",
-        "title": "Construcción de la noción de suma y resta",
-        "description": "Resuelve situaciones cotidianas de agrupar, agregar y quitar hasta centenas.",
-    },
-    {
-        "id": "nem-f4-sab-01",
-        "code": "F4-SAB-01",
-        "phase": "Fase 4",
-        "campo_formativo": "Saberes y Pensamiento Científico",
-        "title": "Fracciones equivalentes y comparación en contextos reales",
-        "description": "Representa e interpreta fracciones (medios, cuartos, octavos, tercios, sextos) con material gráfico y problemas cotidianos.",
-    },
-    {
-        "id": "nem-f4-sab-02",
-        "code": "F4-SAB-02",
-        "phase": "Fase 4",
-        "campo_formativo": "Saberes y Pensamiento Científico",
-        "title": "Estados físicos y ciclo del agua",
-        "description": "Describe y representa los cambios de estado del agua y su relación con el entorno comunitario.",
-    },
-    {
-        "id": "nem-f4-len-01",
-        "code": "F4-LEN-01",
-        "phase": "Fase 4",
-        "campo_formativo": "Lenguajes",
-        "title": "Comprensión y producción de textos instructivos y expositivos",
-        "description": "Analiza la estructura de textos informativos y produce borradores revisando claridad y ortografía.",
-    },
-    {
-        "id": "nem-f4-eti-01",
-        "code": "F4-ETI-01",
-        "phase": "Fase 4",
-        "campo_formativo": "Ética, Naturaleza y Sociedades",
-        "title": "Pueblos originarios y vida cotidiana en el México antiguo",
-        "description": "Reconoce aportes culturales, organización social y relación con la naturaleza de culturas mesoamericanas.",
-    },
-    {
-        "id": "nem-f4-hum-01",
-        "code": "F4-HUM-01",
-        "phase": "Fase 4",
-        "campo_formativo": "De lo Humano y lo Comunitario",
-        "title": "Convivencia escolar y acuerdos comunitarios",
-        "description": "Propone acuerdos de colaboración, respeto y resolución pacífica de conflictos en el aula.",
-    },
-    {
-        "id": "nem-f5-sab-01",
-        "code": "F5-SAB-01",
-        "phase": "Fase 5",
-        "campo_formativo": "Saberes y Pensamiento Científico",
-        "title": "Proporcionalidad, porcentajes y gráficas de datos",
-        "description": "Resuelve problemas de proporcionalidad directa y porcentajes interpretando tablas y gráficas.",
-    },
-    {
-        "id": "nem-f5-len-01",
-        "code": "F5-LEN-01",
-        "phase": "Fase 5",
-        "campo_formativo": "Lenguajes",
-        "title": "Textos argumentativos y debate informado",
-        "description": "Formula argumentos sustentados en fuentes confiables distinguiendo hechos de opiniones.",
-    },
-    {
-        "id": "nem-f6-sab-01",
-        "code": "F6-SAB-01",
-        "phase": "Fase 6",
-        "campo_formativo": "Saberes y Pensamiento Científico",
-        "title": "Ecuaciones lineales y modelación algebraica",
-        "description": "Plantea y resuelve ecuaciones de primer grado modelando situaciones de cambio y variación.",
-    },
-    {
-        "id": "nem-f6-eti-01",
-        "code": "F6-ETI-01",
-        "phase": "Fase 6",
-        "campo_formativo": "Ética, Naturaleza y Sociedades",
-        "title": "Derechos humanos, ciudadanía democrática y memoria histórica",
-        "description": "Analiza procesos históricos y mecanismos de participación ciudadana en la comunidad.",
-    },
-]
+
+@lru_cache(maxsize=1)
+def official_pdas() -> tuple[dict, ...]:
+    """PDA de primaria con el texto literal de los Programas Sintéticos de la SEP (2025).
+
+    Cada elemento es un PDA de un grado; `title` es su Contenido y `page` la hoja del PDF.
+    """
+    raw = files("aulalista_api").joinpath("data/pda_primaria.json").read_text("utf-8")
+    campos = {campo["id"]: campo["name"] for campo in NEM_CAMPOS_FORMATIVOS}
+    return tuple(
+        {
+            "id": f"f{item['fase']}-{item['campo']}-{item['numero']:02}-{grade}-{n:02}",
+            "code": f"{grade}.º · {item['numero']}.{n}",
+            "phase": f"Fase {item['fase']}",
+            "grade": int(grade),
+            "campo_formativo": campos[item["campo"]],
+            "title": item["contenido"],
+            "description": text,
+            "page": item["pagina"],
+        }
+        for item in json.loads(raw)["contenidos"]
+        for grade, texts in item["pda"].items()
+        for n, text in enumerate(texts, start=1)
+    )
 
 
 class CurricularProfile(Base):
@@ -212,8 +149,8 @@ class PdaItemModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=64)
     code: str = Field(default="", max_length=32)
-    title: str = Field(min_length=1, max_length=200)
-    description: str = Field(default="", max_length=500)
+    title: str = Field(min_length=1, max_length=500)
+    description: str = Field(default="", max_length=1000)
 
 
 class CurricularProfileUpsertRequest(BaseModel):
@@ -301,8 +238,9 @@ def resolve_curricular_context_text(
         parts.append("Ejes articuladores: " + ", ".join(chosen.ejes_articuladores[:7]))
     if chosen.pdas:
         pda_lines = [
-            f"- [{p.get('code') or p.get('id')}] {p.get('title', '')}"
-            for p in chosen.pdas[:6]
+            f"- [{p.get('code') or p.get('id')}] {p['title']}"
+            + (f" PDA: {p['description']}" if p.get("description") else "")
+            for p in chosen.pdas[:12]
             if isinstance(p, dict) and p.get("title")
         ]
         if pda_lines:
@@ -316,14 +254,14 @@ class CurriculumService:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
 
-    def catalog(self, actor, scope_id: UUID) -> dict:
+    def catalog(self, actor, scope_id: UUID, grade: int | None = None) -> dict:
         with Session(self.engine) as db:
             authorize(db, actor, scope_id)
         return {
             "phases": NEM_PHASES,
             "campos_formativos": NEM_CAMPOS_FORMATIVOS,
             "ejes_articuladores": NEM_EJES_ARTICULADORES,
-            "pdas": NEM_PDA_CATALOG,
+            "pdas": [p for p in official_pdas() if grade in (None, p["grade"])],
         }
 
     def list_profiles(self, actor, scope_id: UUID) -> dict:

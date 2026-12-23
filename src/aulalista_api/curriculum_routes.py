@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -21,8 +22,12 @@ def install_curriculum_routes(app: FastAPI, engine) -> None:
     app.state.curriculum = service
 
     @app.get("/scopes/{scope_id}/curriculum/catalog", tags=["curriculum"])
-    async def get_curriculum_catalog(scope_id: UUID, actor=Depends(require_actor)):
-        doc = await run_in_threadpool(service.catalog, actor, scope_id)
+    async def get_curriculum_catalog(
+        scope_id: UUID,
+        grade: Annotated[int | None, Query(ge=1, le=6)] = None,
+        actor=Depends(require_actor),
+    ):
+        doc = await run_in_threadpool(service.catalog, actor, scope_id, grade)
         return JSONResponse(doc, headers={"Cache-Control": "no-store"})
 
     @app.get("/scopes/{scope_id}/curriculum/profiles", tags=["curriculum"])

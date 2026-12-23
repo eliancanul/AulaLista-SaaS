@@ -50,8 +50,14 @@ export interface AnnexRevisionSummary {
   created_at: string;
 }
 
-export async function getCurriculumCatalog(api: AcentaApi): Promise<CurriculumCatalog> {
-  return (await api.scopedJson("curriculum/catalog")) as CurriculumCatalog;
+/** Grado de primaria (1 a 6) escrito en «3.º A» o «3.º de primaria». */
+export function primaryGrade(grade: string): number | null {
+  const found = /secundaria/i.test(grade) ? null : grade.match(/[1-6]/);
+  return found ? Number(found[0]) : null;
+}
+
+export async function getCurriculumCatalog(api: AcentaApi, grade: number | null): Promise<CurriculumCatalog> {
+  return (await api.scopedJson(`curriculum/catalog${grade ? `?grade=${grade}` : ""}`)) as CurriculumCatalog;
 }
 
 export async function listCurricularProfiles(api: AcentaApi): Promise<CurricularProfile[]> {
