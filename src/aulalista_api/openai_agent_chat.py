@@ -17,6 +17,7 @@ from typing import Any, Literal, Protocol
 import requests
 
 from aulalista_api.pdf_markdown import MAX_MARKDOWN_CHARS
+from aulalista_api.planning_rules import fill_pdas, planning_rules, wants_planning
 
 DEFAULT_CHAT_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -62,6 +63,7 @@ class AgentPromptContext:
     other_schools: tuple[str, ...] = ()
     orchestrator_brief: str = ""
     recent_subject_annexes: tuple[str, ...] = ()
+    student_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -616,7 +618,7 @@ def _delivered_message(title: str) -> str:
     return f"Preparé «{title}». Revísalo antes de usarlo con tu grupo."
 
 
-def _parse_reply(raw: str) -> tuple[str, ProductDocument | None]:
+def _parse_reply(raw: str, grade: str = "") -> tuple[str, ProductDocument | None]:
     """Separa el mensaje del material; sin mensaje ni material válidos es un error."""
     try:
         value = json.loads(raw)
@@ -640,6 +642,8 @@ def _parse_reply(raw: str) -> tuple[str, ProductDocument | None]:
             message = _delivered_message(title)
     elif not message or len(message) > 1200:
         message = _delivered_message(document.title)
+    if document is not None:
+        document = replace(document, markdown=fill_pdas(document.markdown, grade))
     if document is not None and len(document.markdown) > MAX_DOCUMENT_CHARS:
         # Recortarlo entregaría un material a medias sin decirlo.
         raise AgentChatProviderError("chat_incomplete", status=502)
@@ -695,9 +699,14 @@ class OpenAIAgentChatProvider:
                     + prepared_messages[0]["content"]
                 ),
             }
+        instructions = build_agent_instructions(context)
+        if wants_planning([m["content"] for m in messages if m["role"] == "user"]):
+            instructions += "\n\n" + planning_rules(
+                context.grade, context.student_count
+            )
         payload: dict[str, Any] = {
             "model": self._model,
-            "instructions": build_agent_instructions(context),
+            "instructions": instructions,
             "input": prepared_messages,
             "text": {
                 "format": {
@@ -746,7 +755,7 @@ class OpenAIAgentChatProvider:
         payload = self.build_payload(context=context, messages=messages)
         body, reply = self._completed(payload)
         try:
-            text, document = _parse_reply(_extract_response_text(body))
+            text, document = _parse_reply(_extract_response_text(body), context.grade)
         except AgentChatProviderError as error:
             error.reply = reply
             raise

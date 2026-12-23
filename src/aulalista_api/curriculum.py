@@ -77,6 +77,62 @@ NEM_CAMPOS_FORMATIVOS: list[dict] = [
     },
 ]
 
+# Metodología que la SEP sugiere para cada campo, con sus momentos en orden. Es una guía:
+# la docente puede cambiarla o combinarla.
+NEM_METODOLOGIAS: list[dict] = [
+    {
+        "campo": "Lenguajes",
+        "name": "Aprendizaje Basado en Proyectos Comunitarios",
+        "structure": "3 fases y 11 momentos",
+        "stages": [
+            "Planeación: Identificación, Recuperación, Planificación",
+            "Acción: Acercamiento, Comprensión y producción, Reconocimiento, Concreción",
+            "Intervención: Integración, Difusión, Consideraciones, Avances",
+        ],
+        "product": "una obra, un texto o una expresión artística que atiende una situación del entorno",
+    },
+    {
+        "campo": "Saberes y Pensamiento Científico",
+        "name": "Aprendizaje Basado en Indagación con enfoque STEAM",
+        "structure": "5 fases",
+        "stages": [
+            "Saberes previos e identificación de la problemática",
+            "Diseño y desarrollo de la indagación",
+            "Organización de las respuestas",
+            "Presentación y aplicación de los resultados",
+            "Metacognición",
+        ],
+        "product": "una solución o un prototipo que sale de investigar un fenómeno",
+    },
+    {
+        "campo": "Ética, Naturaleza y Sociedades",
+        "name": "Aprendizaje Basado en Problemas (ABP)",
+        "structure": "6 momentos",
+        "stages": [
+            "Presentemos",
+            "Recolectemos",
+            "Formulemos el problema",
+            "Organicemos la experiencia",
+            "Vivamos la experiencia",
+            "Resultados y análisis",
+        ],
+        "product": "una solución justificada a un reto social, histórico o ambiental visto desde varias perspectivas",
+    },
+    {
+        "campo": "De lo Humano y lo Comunitario",
+        "name": "Aprendizaje Servicio (AS)",
+        "structure": "5 etapas",
+        "stages": [
+            "Punto de partida",
+            "Lo que sé y lo que quiero saber",
+            "Organicemos las actividades",
+            "Creatividad en marcha",
+            "Compartimos y evaluamos lo aprendido",
+        ],
+        "product": "una acción o un servicio directo para la escuela o la localidad",
+    },
+]
+
 NEM_PHASES: list[dict] = [
     {"id": "Fase 3", "grades": ["1.º de primaria", "2.º de primaria"]},
     {"id": "Fase 4", "grades": ["3.º de primaria", "4.º de primaria"]},

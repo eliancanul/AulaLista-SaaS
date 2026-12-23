@@ -11,7 +11,39 @@ Referencias aprobadas como base el 23 de diciembre de 2026: [mockups/0025](mocku
 5. **Anexos que se resuelven.** El dibujo da información necesaria. En 1.º: poco texto, letra grande y renglones. Se imprimen en blanco y negro.
 6. **Rúbricas del proyecto.** Cada nivel describe algo de ese trabajo; no «excelente, bueno, regular».
 
+7. **La metodología del campo.** Cada proyecto sigue la que la SEP sugiere para su campo principal y rotula las sesiones con sus momentos (tabla de abajo). También dice su escenario.
+
 Escuela, fechas, nombres, texto de los PDA, tablas y dibujos los pone el código; el modelo sólo escribe lo que cambia.
+
+## Metodología por campo
+
+Pedido de una docente, 23 de diciembre de 2026. Es una guía: ella puede cambiarla o combinarla.
+
+| Campo principal | Metodología | Estructura | Termina en |
+|---|---|---|---|
+| Lenguajes | Proyectos Comunitarios | 3 fases, 11 momentos | Obra, texto o expresión artística |
+| Saberes y Pensamiento Científico | Indagación con enfoque STEAM | 5 fases | Solución o prototipo |
+| Ética, Naturaleza y Sociedades | Aprendizaje Basado en Problemas | 6 momentos | Solución justificada |
+| De lo Humano y lo Comunitario | Aprendizaje Servicio | 5 etapas | Acción o servicio directo |
+
+Escenarios: de aula, escolar y comunitario. Los nombres de los momentos viven en `NEM_METODOLOGIAS` (`curriculum.py`).
+
+## Elementos mínimos de una planeación
+
+La SEP no obliga a un formato único; estos apartados son los que Luna entrega siempre (`planning_rules.py`), también en una sola clase:
+
+1. Identificación: escuela, docente, fase, grado y grupo, fechas, sesiones, escenario y metodología.
+2. Situación problema: lo que detona el trabajo.
+3. Propósito.
+4. Contenidos y PDA.
+5. Ejes articuladores y cómo se notan.
+6. Producto.
+7. Secuencia: sesiones con momento, organización, inicio, desarrollo, cierre, recursos y evidencia.
+8. Recursos y Libros de Texto Gratuitos, sin inventar páginas.
+9. Ajustes razonables.
+10. Evaluación formativa: criterios, momentos, instrumentos, auto, co y heteroevaluación, y qué hacer si no se logra.
+
+Sólo las órdenes de planear reciben estas reglas y el catálogo de su grado (unos 11,000 tokens). El modelo escribe una marca con claves cortas (`{{PDA S7.1, L10.2}}`) y el código la cambia por la tabla literal. El número de estudiantes sale de la lista del grupo; no viaja ningún nombre. Docente y fechas quedan en blanco si no se dijeron. Secundaria y preescolar aún no tienen catálogo: la tabla queda para llenar y Luna lo avisa.
 
 ## Catálogo (primer corte)
 
