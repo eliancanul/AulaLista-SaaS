@@ -35,6 +35,10 @@ from aulalista_api.documents import (
     check_generated_pdf,
 )
 from aulalista_api.group_records import Student
+from aulalista_api.instrument import kind_label
+from aulalista_api.instrument_rules import HISTORY_MARK as INSTRUMENT_HISTORY_MARK
+from aulalista_api.instrument_rules import SOURCE_MARK as INSTRUMENT_SOURCE_MARK
+from aulalista_api.instrument_rules import instrument_source
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.openai_agent_chat import (
     MATERIAL_START_RE,
@@ -49,6 +53,7 @@ from aulalista_api.openai_agent_chat import (
     detect_delegated_subject,
     load_agent_chat_provider_from_env,
 )
+from aulalista_api.pdf_instrument import render_instrument_pdf
 from aulalista_api.pdf_markdown import render_markdown_pdf
 from aulalista_api.school_groups import (
     ClassGroup,
@@ -265,8 +270,8 @@ def _channel_summary(channel: AgentChatChannel) -> dict:
     }
 
 
-# Un turno entrega hasta tres PDF, en este orden: material, hojas y respuestas.
-_DOCUMENT_KINDS = ("documento", "hojas", "respuestas")
+# Un turno entrega hasta cuatro PDF, en este orden.
+_DOCUMENT_KINDS = ("documento", "instrumento", "hojas", "respuestas")
 
 
 def _document_ids(turn: AgentChatTurn) -> tuple[UUID, ...]:
@@ -326,6 +331,9 @@ def _delivered_source(documents: Sequence[TeacherDocument]) -> str:
             continue
         if text_.startswith(SOURCE_MARK):
             parts.append(f"{HISTORY_MARK}\n{text_.removeprefix(SOURCE_MARK)}")
+        elif text_.startswith(INSTRUMENT_SOURCE_MARK):
+            data = text_.removeprefix(INSTRUMENT_SOURCE_MARK)
+            parts.append(f"{INSTRUMENT_HISTORY_MARK}\n{data}")
         else:
             parts.append(f"[Documento entregado]\n{text_}")
     return "\n\n".join(parts)
@@ -391,6 +399,16 @@ def _history_messages(
         messages.append({"role": "user", "content": turn.user_text})
         messages.append({"role": "assistant", "content": content})
     return messages
+
+
+def _active_students(scope_id: UUID, group_id: UUID) -> tuple:
+    """Filtro de la lista vigente del grupo: sin bajas ni capturas anuladas."""
+    return (
+        Student.scope_id == scope_id,
+        Student.group_id == group_id,
+        Student.voided_at.is_(None),
+        Student.left_on.is_(None),
+    )
 
 
 def _turn_payload(
@@ -945,12 +963,7 @@ class AgentChatService:
                 student_count=session.scalar(
                     select(func.count())
                     .select_from(Student)
-                    .where(
-                        Student.scope_id == scope_id,
-                        Student.group_id == group_id,
-                        Student.voided_at.is_(None),
-                        Student.left_on.is_(None),
-                    )
+                    .where(*_active_students(scope_id, group_id))
                 ),
             )
 
@@ -972,22 +985,31 @@ class AgentChatService:
             raise MaterialError(502, "chat_transport_error") from None
 
         finished = datetime.now(UTC)
+        # Los nombres se leen ya con la respuesta en mano: nunca pasan por la IA.
+        students: list[tuple[int, str]] = []
+        if reply.instrument is not None:
+            try:
+                students = self._group_list(actor, scope_id, group_id)
+            except MaterialError as error:
+                self._mark_failed(turn_id, error.detail, reply)
+                raise
         # (tipo, texto de origen, PDF, validación) de cada PDF que se va a guardar.
         files = []
         try:
             # Fuera de la transacción: componer el PDF tarda y no necesita la base.
+            context_line = " · ".join(
+                part
+                for part in (
+                    prompt_context.school_name,
+                    prompt_context.grade,
+                    prompt_context.subject_name,
+                )
+                if part
+            )
             if reply.document is not None:
                 pdf = render_markdown_pdf(
                     _with_title(reply.document),
-                    context_line=" · ".join(
-                        part
-                        for part in (
-                            prompt_context.school_name,
-                            prompt_context.grade,
-                            prompt_context.subject_name,
-                        )
-                        if part
-                    ),
+                    context_line=context_line,
                     created_at=finished,
                 )
                 files.append(
@@ -996,6 +1018,24 @@ class AgentChatService:
                         reply.document.markdown,
                         pdf,
                         check_generated_pdf(reply.document.title, pdf),
+                    )
+                )
+            if reply.instrument is not None:
+                pdf = render_instrument_pdf(
+                    reply.instrument,
+                    students,
+                    context_line=context_line,
+                    created_at=finished,
+                )
+                label = kind_label(reply.instrument)
+                files.append(
+                    (
+                        "instrumento",
+                        instrument_source(reply.instrument),
+                        pdf,
+                        check_generated_pdf(
+                            f"{label} - {reply.instrument.titulo}", pdf
+                        ),
                     )
                 )
             if reply.sheets:
@@ -1128,12 +1168,26 @@ class AgentChatService:
                     "turn": _turn_payload(turn, documents),
                 }
         except MaterialError as error:
-            self._mark_failed(turn_id, error.code, reply)
+            self._mark_failed(turn_id, error.detail, reply)
             raise
         except Exception:
             # Sin esto el turno quedaría «generando» para siempre.
             self._mark_failed(turn_id, "chat_save_error", reply)
             raise MaterialError(502, "chat_save_error") from None
+
+    def _group_list(
+        self, actor: UUID, scope_id: UUID, group_id: UUID
+    ) -> list[tuple[int, str]]:
+        """Número y nombre de la lista vigente, con la misma autorización que el turno."""
+        with Session(self.engine) as session:
+            authorize(session, actor, scope_id)
+            load_group(session, scope_id, group_id)
+            rows = session.execute(
+                select(Student.list_number, Student.name)
+                .where(*_active_students(scope_id, group_id))
+                .order_by(Student.list_number)
+            ).all()
+        return [(number, name) for number, name in rows]
 
     def _mark_failed(
         self, turn_id: UUID, error_code: str, reply: AgentChatReply | None = None

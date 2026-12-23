@@ -18,6 +18,14 @@ from typing import Any, Literal, Protocol
 
 import requests
 
+from aulalista_api.instrument import Instrument
+from aulalista_api.instrument_rules import (
+    InstrumentError,
+    build_instrument,
+    instrument_instructions,
+    instrument_schema,
+    offers_instrument,
+)
 from aulalista_api.pdf_markdown import MAX_MARKDOWN_CHARS
 from aulalista_api.planning_rules import (
     MAX_PDAS,
@@ -111,6 +119,8 @@ class AgentChatReply:
     # Hojas con dibujos ya validadas y dibujadas, y el título del PDF que las junta.
     sheets: tuple[ProductSheet, ...] = ()
     sheets_title: str = ""
+    # Ya validado; el PDF se compone al guardar, con la lista del grupo.
+    instrument: Instrument | None = None
     retried: bool = False
 
 
@@ -195,9 +205,11 @@ REPLY_SCHEMA: dict[str, Any] = {
 }
 
 
-def _reply_schema(grade: int | None, sheets: int | None = None) -> dict[str, Any]:
-    """Al planear, el documento lleva los PDA; con hojas, sus datos (listas cerradas)."""
-    if grade is None and sheets is None:
+def _reply_schema(
+    grade: int | None, sheets: int | None = None, instrument: bool = False
+) -> dict[str, Any]:
+    """Al planear, el documento lleva los PDA; con hojas o instrumento, sus datos."""
+    if grade is None and sheets is None and not instrument:
         return REPLY_SCHEMA
     schema = deepcopy(REPLY_SCHEMA)
     document = schema["properties"]["documento"]["anyOf"][0]
@@ -211,6 +223,9 @@ def _reply_schema(grade: int | None, sheets: int | None = None) -> dict[str, Any
     if sheets is not None:
         # Antes del contenido: así las sesiones citan hojas que ya existen.
         fields["hojas"], schema["$defs"] = sheets_schema(sheets)
+    if instrument:
+        fields["instrumento"], defs = instrument_schema()
+        schema["$defs"] = {**schema.get("$defs", {}), **defs}
     fields["contenido"] = {"type": "string"}
     document["properties"] = fields
     document["required"] = list(fields)
@@ -675,12 +690,15 @@ def _is_list_of_sheets(value: Any) -> bool:
 
 
 def _parse_reply(
-    raw: str, grade: int | None = None, sheets: bool = False
+    raw: str,
+    grade: int | None = None,
+    sheets: bool = False,
+    instrument: bool = False,
 ) -> tuple[str, ProductDocument | None]:
     """Separa el mensaje del material; sin mensaje ni material válidos es un error.
 
     `grade` es el del catálogo de PDA que se le ofreció al modelo, si se le ofreció.
-    Con `sheets`, el contenido puede ir vacío si el documento trae hojas.
+    Con `sheets` o `instrument`, el contenido puede ir vacío si el documento los trae.
     """
     pdas: list[str] = []
     try:
@@ -694,6 +712,9 @@ def _parse_reply(
             pdas = [str(key) for key in produced.get("pda") or []]
             if markdown:
                 document = ProductDocument(title or "Material de Luna", markdown)
+            elif instrument and isinstance(produced.get("instrumento"), dict):
+                if not message or len(message) > 1200:
+                    message = _delivered_message(title or "Instrumento de evaluación")
             elif not (sheets and _is_list_of_sheets(produced.get("hojas"))):
                 raise ValueError("documento vacío")
             elif not message or len(message) > 1200:
@@ -724,21 +745,30 @@ def _parse_reply(
 
 @dataclass(frozen=True)
 class _Attempt:
-    """Una respuesta del modelo ya leída, con las hojas que sí se pudieron dibujar."""
+    """Una respuesta del modelo ya leída, con lo que sí se pudo armar."""
 
     text: str
     document: ProductDocument | None
     title: str
     sheets: tuple[ProductSheet, ...] = ()
     failures: tuple[str, ...] = ()
+    instrument: Instrument | None = None
+    # Motivo y nombre («rúbrica») del instrumento que venía y no se pudo armar.
+    instrument_failure: str = ""
+    instrument_kind: str = ""
 
     @property
     def asked(self) -> int:
         return len(self.sheets) + len(self.failures)
 
 
-def _read_attempt(raw: str, grade: int | None, sheet_grade: int | None) -> _Attempt:
-    text, document = _parse_reply(raw, grade, sheet_grade is not None)
+_KINDS = {"rubrica": "rúbrica", "cotejo": "lista de cotejo"}
+
+
+def _read_attempt(
+    raw: str, grade: int | None, sheet_grade: int | None, instrument: bool = False
+) -> _Attempt:
+    text, document = _parse_reply(raw, grade, sheet_grade is not None, instrument)
     value = json.loads(raw)["documento"] or {}
     written = value.get("hojas") if sheet_grade is not None else None
     built: list[ProductSheet] = []
@@ -753,18 +783,45 @@ def _read_attempt(raw: str, grade: int | None, sheet_grade: int | None) -> _Atte
             )
             name = item.get("titulo") if isinstance(item, dict) else None
             failures.append(f"«{_clean(str(name or 'sin título'))[:80]}»: {reason}")
+    made, failure, kind = None, "", ""
+    given = value.get("instrumento") if instrument else None
+    if given is not None:
+        tipo = given.get("tipo") if isinstance(given, dict) else None
+        kind = _KINDS.get(str(tipo), "rúbrica o lista de cotejo")
+        try:
+            made = build_instrument(given)
+        except Exception as error:
+            failure = (
+                str(error)
+                if isinstance(error, InstrumentError)
+                else "No se pudo dibujar."
+            )
     title = document.title if document else ""
     if not title:
         title = _collapse_whitespace(_clean(str(value.get("titulo") or "")))[:120]
     if not title and built:
         title = built[0].title
+    if not title and made:
+        title = made.titulo
     return _Attempt(
-        text, document, title or "Hoja de trabajo", tuple(built), tuple(failures)
+        text,
+        document,
+        title or ("Hoja de trabajo" if built or failures else "Material de Luna"),
+        tuple(built),
+        tuple(failures),
+        made,
+        failure,
+        kind,
     )
 
 
 def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
-    """El reintento sólo suma: nunca borra el material ni las hojas que ya salieron."""
+    """El reintento sólo suma: nunca borra lo que ya salió (material, hojas, instrumento)."""
+    if not first.failures:
+        # Sólo faltaba el instrumento: lo demás ya estaba bien y se queda como salió.
+        if second.instrument is None:
+            return first
+        return replace(first, instrument=second.instrument, instrument_failure="")
     titles = {sheet.title for sheet in second.sheets}
     data = [sheet.worksheet for sheet in second.sheets]
     kept = [
@@ -784,36 +841,64 @@ def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
     old, new = first.document, second.document
     if old and (new is None or len(new.markdown) < len(old.markdown) / 2):
         # Sin material, o con un «Igual que antes.»: vale el completo.
-        return replace(first, sheets=sheets, failures=failures)
-    title = second.title if new or second.sheets else first.title
-    return replace(second, title=title, sheets=sheets, failures=failures)
-
-
-def _retry_request(failures: tuple[str, ...]) -> str:
-    return (
-        "El sistema no pudo armar estas hojas:\n"
-        + "\n".join(f"- {failure}" for failure in failures)
-        + "\nCorrígelas y devuelve la respuesta completa otra vez, con el material y "
-        "todas las hojas. No menciones este aviso."
+        base = replace(first, sheets=sheets, failures=failures)
+        made = first.instrument or second.instrument
+    else:
+        title = second.title if new or second.sheets else first.title
+        base = replace(second, title=title, sheets=sheets, failures=failures)
+        made = second.instrument or first.instrument
+    return replace(
+        base,
+        instrument=made,
+        instrument_kind=first.instrument_kind or second.instrument_kind,
     )
 
 
-def _final_text(attempt: _Attempt, lost: int) -> str:
-    """Si una hoja no salió lo dice el código: nunca se afirma que está lista."""
-    text = attempt.text
-    if lost:
-        missing = (
-            "La hoja con dibujos no salió"
-            if not attempt.sheets
-            else "Una de las hojas no salió"
+def _retry_request(failures: tuple[str, ...], instrument_failure: str = "") -> str:
+    parts = []
+    if failures:
+        parts.append(
+            "El sistema no pudo armar estas hojas:\n"
+            + "\n".join(f"- {failure}" for failure in failures)
         )
-        if attempt.document is None and not attempt.sheets:
-            return (
-                "No me salió la hoja. Pídemela de nuevo y dime el tema y qué quieres "
-                "que hagan."
+    if instrument_failure:
+        parts.append(
+            f"El sistema no pudo armar el instrumento:\n- {instrument_failure}"
+        )
+    both = "el material, todas las hojas y el instrumento"
+    return (
+        "\n".join(parts)
+        + "\nCorrige y devuelve la respuesta completa otra vez, con "
+        + (both if instrument_failure else "el material y todas las hojas")
+        + ". No menciones este aviso."
+    )
+
+
+def _final_text(attempt: _Attempt, lost: int, lost_instrument: bool = False) -> str:
+    """Si algo no salió lo dice el código: nunca se afirma que está listo."""
+    text = attempt.text
+    if lost or lost_instrument:
+        sheets = "La hoja con dibujos" if not attempt.sheets else "Una de las hojas"
+        instrument = f"La {attempt.instrument_kind}"
+        delivered = attempt.document or attempt.sheets or attempt.instrument
+        if not delivered:
+            if not lost_instrument:
+                return (
+                    "No me salió la hoja. Pídemela de nuevo y dime el tema y qué "
+                    "quieres que hagan."
+                )
+            what = (
+                f"la hoja ni la {attempt.instrument_kind}"
+                if lost
+                else (f"la {attempt.instrument_kind}")
             )
+            return f"No me salió {what}. Pídemelo de nuevo y dime el tema y qué quieres evaluar."
+        if lost and lost_instrument:
+            missing = f"{sheets} y {instrument.lower()} no salieron; pídemelas"
+        else:
+            missing = f"{sheets if lost else instrument} no salió; pídemela"
         text = (
-            f"Preparé «{attempt.title}». {missing}; pídemela de nuevo. "
+            f"Preparé «{attempt.title}». {missing} de nuevo. "
             "Revisa lo demás antes de usarlo."
         )
     if any(
@@ -894,6 +979,11 @@ class OpenAIAgentChatProvider:
         sheet_grade = worksheet_grade(context.grade, context.school_name, messages)
         if sheet_grade is not None:
             instructions += "\n\n" + worksheet_instructions(sheet_grade)
+        instrument = offers_instrument(context.grade, context.school_name, messages)
+        if instrument:
+            instructions += "\n\n" + instrument_instructions(
+                primary_grade(context.grade, context.school_name)
+            )
         payload: dict[str, Any] = {
             "model": self._model,
             "instructions": instructions,
@@ -906,6 +996,7 @@ class OpenAIAgentChatProvider:
                     "schema": _reply_schema(
                         catalog_grade(context.grade, context.school_name, messages),
                         sheet_grade,
+                        instrument,
                     ),
                 }
             },
@@ -950,9 +1041,10 @@ class OpenAIAgentChatProvider:
         body, reply = self._completed(payload)
         grade = catalog_grade(context.grade, context.school_name, messages)
         sheet_grade = worksheet_grade(context.grade, context.school_name, messages)
+        instrument = offers_instrument(context.grade, context.school_name, messages)
         try:
             raw = _extract_response_text(body)
-            first = _read_attempt(raw, grade, sheet_grade)
+            first = _read_attempt(raw, grade, sheet_grade, instrument)
         except AgentChatProviderError as error:
             error.reply = reply
             raise
@@ -961,7 +1053,7 @@ class OpenAIAgentChatProvider:
         seconds = int(REQUEST_TIMEOUT[1] - (time.monotonic() - started))
         remaining = context.remaining_budget_usd
         if (
-            first.failures
+            (first.failures or first.instrument_failure)
             and seconds >= MIN_RETRY_SECONDS
             and (remaining is None or (reply.estimated_cost_usd or 0) < remaining)
         ):
@@ -971,7 +1063,12 @@ class OpenAIAgentChatProvider:
                 "input": [
                     *payload["input"],
                     {"role": "assistant", "content": raw},
-                    {"role": "user", "content": _retry_request(first.failures)},
+                    {
+                        "role": "user",
+                        "content": _retry_request(
+                            first.failures, first.instrument_failure
+                        ),
+                    },
                 ],
             }
             second_usage: AgentChatReply | None = None
@@ -979,7 +1076,9 @@ class OpenAIAgentChatProvider:
                 body, second_usage = self._completed(
                     again, (REQUEST_TIMEOUT[0], seconds)
                 )
-                second = _read_attempt(_extract_response_text(body), grade, sheet_grade)
+                second = _read_attempt(
+                    _extract_response_text(body), grade, sheet_grade, instrument
+                )
                 chosen = _merge_attempts(first, second)
             except AgentChatProviderError as error:
                 # Se entrega lo del primer intento; lo cobrado de éste también cuenta.
@@ -987,6 +1086,7 @@ class OpenAIAgentChatProvider:
             reply = _add_usage(reply, second_usage)
 
         lost = max(len(chosen.failures), first.asked - len(chosen.sheets))
+        lost_instrument = bool(first.instrument_failure) and chosen.instrument is None
         sheets = chosen.sheets
         if chosen.document is None and not asks_several_sheets(messages):
             # Con material, las sesiones citan cada hoja por su título: no se unen.
@@ -996,10 +1096,11 @@ class OpenAIAgentChatProvider:
                 chosen = replace(chosen, text=_delivered_message(chosen.title))
         return replace(
             reply,
-            text=_final_text(chosen, lost),
+            text=_final_text(chosen, lost, lost_instrument),
             document=chosen.document,
             sheets=sheets,
             sheets_title=chosen.title,
+            instrument=chosen.instrument,
             retried=retried,
         )
 
