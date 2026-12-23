@@ -126,7 +126,7 @@ _FRAC_RE = re.compile(rf"\\[dt]?frac\s*{_PART}\s*{_PART}")
 _OPERATOR_RE = re.compile(r"[-+*/=<>×÷·±−≤≥≠≈→]")
 _WRAPPED_RE = re.compile(r"\([^()]*\)")
 # «1/2x» se leería como un medio de x: el producto de abajo va entre paréntesis.
-_PRODUCT_RE = re.compile(r"[0-9]\s*[A-Za-z(]|\)\s*\(")
+_PRODUCT_RE = re.compile(r"[0-9]\s*[A-Za-z(√□\\]|\)\s*\(")
 _SCRIPT_RE = re.compile(r"([\^_])\{([^{}]*)\}")
 _SQRT_RE = re.compile(rf"\\sqrt\s*{_PART}")
 _ROOT_RE = re.compile(r"[0-9]+|[A-Za-z]")

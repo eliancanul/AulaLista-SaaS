@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -57,6 +58,31 @@ def install_document_routes(
     async def read_document(scope_id: UUID, doc_id: UUID, actor=Depends(require_actor)):
         doc = await run_in_threadpool(service.read, actor, scope_id, doc_id)
         return JSONResponse(doc, headers={"Cache-Control": "no-store"})
+
+    @app.get("/scopes/{scope_id}/documents/{doc_id}/file", tags=["documents"])
+    async def download_document(
+        scope_id: UUID,
+        doc_id: UUID,
+        download: bool = False,
+        actor=Depends(require_actor),
+    ):
+        filename, mime, content = await run_in_threadpool(
+            service.read_file, actor, scope_id, doc_id
+        )
+        # Sólo el PDF se abre en el navegador; cualquier otro archivo se descarga.
+        inline = mime == "application/pdf" and not download
+        return Response(
+            content,
+            media_type=mime,
+            headers={
+                "Content-Disposition": (
+                    f"{'inline' if inline else 'attachment'}; "
+                    f"filename*=UTF-8''{quote(filename, safe='')}"
+                ),
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post("/scopes/{scope_id}/documents/{doc_id}/revoke", tags=["documents"])
     async def revoke_document(

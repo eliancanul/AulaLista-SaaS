@@ -4,6 +4,7 @@ import { ApiError } from "./api";
 import type { DidacticToolId } from "./annex-api";
 import {
   DocumentsClient,
+  documentFileUrl,
   type CitedWebResult,
   type TeacherDocumentItem,
 } from "./documents-api";
@@ -234,6 +235,7 @@ export function DocumentsView({
     setNotice("");
     try {
       const purged = await client.revokeDocument(doc.id);
+      controller.agentChat.markDocumentRevoked(purged.id);
       setDocs((prev) => prev.map((d) => (d.id === purged.id ? purged : d)));
       if (selected?.id === purged.id) {
         setSelected(purged);
@@ -506,11 +508,28 @@ export function DocumentsView({
                     <p className="dc-muted">
                       {formatBytes(selected.size_bytes)}
                       {selected.page_count > 0 ? ` · ${selected.page_count} pág.` : ""}
-                      {selected.ocr_engine ? ` · ${selected.ocr_engine}` : ""} · SHA-256{" "}
+                      {selected.ocr_engine === "luna" ? " · Hecho por Luna" : selected.ocr_engine ? ` · ${selected.ocr_engine}` : ""} · SHA-256{" "}
                       <code>{selected.sha256.slice(0, 12)}…</code>
                     </p>
                   </div>
                   <div className="dc-actions">
+                    {fileBadge(selected.detected_mime, selected.filename) === "PDF" && (
+                      <a
+                        className="dc-btn is-primary"
+                        href={documentFileUrl(controller.api, selected.id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Abrir PDF
+                      </a>
+                    )}
+                    <a
+                      className="dc-btn"
+                      href={`${documentFileUrl(controller.api, selected.id)}?download=true`}
+                      download
+                    >
+                      Descargar
+                    </a>
                     {extractedText && (
                       <button
                         type="button"

@@ -271,3 +271,22 @@ it("renders unified school chat without 'Orquestador' labels and displays auto-d
   expect(c.agentChat.snapshot().availability).toBe("idle");
   expect(Object.keys(c.agentChat.snapshot().channels)).toHaveLength(0);
 });
+
+it("stops offering a material in open conversations once it is deleted", async () => {
+  const server = new FakeAgentChatServer();
+  const c = new AcentaController(new AcentaApi(session, server.transport));
+  const turn = (number: number, id: string) => ({
+    number,
+    document: { id, filename: `${id}.pdf`, page_count: 1, revoked: false },
+  });
+  server.channels.set("orchestrator:benito", {
+    channel: { id: "ch", channel_key: "orchestrator:benito", version: 2 },
+    turns: [turn(1, "d1"), turn(2, "d2")],
+  });
+  await c.agentChat.openChannel("orchestrator:benito");
+
+  c.agentChat.markDocumentRevoked("d1");
+
+  const { turns } = c.agentChat.threadFor("orchestrator:benito");
+  expect(turns.map((t) => t.document?.revoked)).toEqual([true, false]);
+});

@@ -23,6 +23,13 @@ export interface AgentChannelSummary {
   updated_at: string | null;
 }
 
+export interface AgentTurnDocument {
+  id: string;
+  filename: string;
+  page_count: number;
+  revoked: boolean;
+}
+
 export interface AgentChatTurn {
   operation_id: string;
   number: number;
@@ -38,6 +45,8 @@ export interface AgentChatTurn {
     output_tokens: number | null;
     estimated_cost_usd: string | null;
   };
+  /** Material guardado en Documentos con este turno; null si fue sólo conversación. */
+  document?: AgentTurnDocument | null;
   created_at: string;
 }
 
@@ -105,6 +114,9 @@ function formatAgentError(error: unknown): string {
   if (error instanceof ApiError) {
     const custom: Record<string, string> = {
       chat_timeout: "Luna tardó demasiado en responder. Tu mensaje sigue aquí; intenta de nuevo.",
+      chat_incomplete: "El material salió demasiado largo y no se completó. Pídelo por partes, por ejemplo una semana.",
+      document_render_error: "No pudimos armar el PDF. Tu mensaje sigue aquí; intenta de nuevo.",
+      chat_save_error: "No pudimos guardar la respuesta. Tu mensaje sigue aquí; intenta de nuevo.",
       chat_rate_limited: "Demasiadas consultas seguidas. Espera unos segundos e intenta de nuevo.",
       chat_refusal: "Luna no pudo responder esa solicitud. Puedes reformular tu mensaje.",
       chat_authentication_error: "La clave de OpenAI del servidor no fue aceptada.",
@@ -316,6 +328,20 @@ export class AgentChatController {
     }
   }
 
+  /** Documentos eliminó el archivo: las tarjetas ya abiertas dejan de ofrecerlo. */
+  markDocumentRevoked(documentId: string) {
+    for (const [key, thread] of Object.entries(this.state.channels)) {
+      if (!thread.turns.some((turn) => turn.document?.id === documentId)) continue;
+      this.patchThread(key, {
+        turns: thread.turns.map((turn) =>
+          turn.document?.id === documentId
+            ? { ...turn, document: { ...turn.document, revoked: true } }
+            : turn,
+        ),
+      });
+    }
+  }
+
   async submit(target: ActiveAgentTarget): Promise<boolean> {
     if (!this.live() || this.state.availability !== "available") return false;
     const { channelKey } = target;
@@ -342,7 +368,8 @@ export class AgentChatController {
           group_id: target.schoolId,
           subject_id: target.subjectId,
         },
-        55000,
+        // Un material completo tarda más que una respuesta; el servidor corta a los 110 s.
+        125000,
         operationId,
       )) as {
         channel: AgentChannelSummary;

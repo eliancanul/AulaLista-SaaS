@@ -29,6 +29,11 @@ export interface CitedWebResult {
   accessed_at: string;
 }
 
+/** Archivo original; el navegador lo pide con la cookie de sesión. */
+export function documentFileUrl(api: AcentaApi, docId: string): string {
+  return `/scopes/${api.session.scopeId}/documents/${docId}/file`;
+}
+
 export class DocumentsClient {
   constructor(private readonly api: AcentaApi) {}
 

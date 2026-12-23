@@ -325,12 +325,6 @@ def test_cap_and_paragraph_chunks():
     assert "FUERA" not in text
 
 
-def test_prompt_names_the_button_the_interface_shows():
-    from aulalista_api.openai_agent_chat import NO_SIMULATED_ACTIONS_RULE
-
-    assert "«Abrir PDF»" in NO_SIMULATED_ACTIONS_RULE
-
-
 def test_a_later_title_stays_in_its_place():
     text = _text(render_markdown_pdf("1. ¿2+2?\n\n# Respuestas\n\n1. 4"))
     assert "Material de Luna" in text

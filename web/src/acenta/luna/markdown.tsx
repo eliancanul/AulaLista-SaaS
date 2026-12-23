@@ -51,7 +51,7 @@ const PART = String.raw`\{((?:[^{}\\]|\\(?![dt]?frac)|\{[^{}]*\})*)\}`;
 const FRAC_RE = new RegExp(String.raw`\\[dt]?frac\s*${PART}\s*${PART}`, "g");
 const WRAPPED_RE = /^\([^()]*\)$/;
 // «1/2x» se leería como un medio de x: el producto de abajo va entre paréntesis.
-const PRODUCT_RE = /[0-9]\s*[A-Za-z(]|\)\s*\(/;
+const PRODUCT_RE = /[0-9]\s*[A-Za-z(√□\\]|\)\s*\(/;
 const SCRIPT_RE = /([\^_])\{([^{}]*)\}/g;
 const SQRT_RE = new RegExp(String.raw`\\sqrt\s*${PART}`, "g");
 const ROOT_RE = /^(?:[0-9]+|[A-Za-z])$/;

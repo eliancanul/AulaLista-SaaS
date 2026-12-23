@@ -10,23 +10,30 @@ import json
 import os
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Protocol
 
 import requests
 
+from aulalista_api.pdf_markdown import MAX_MARKDOWN_CHARS
+
 DEFAULT_CHAT_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_SCOPE_BUDGET_USD = Decimal("10")
 MAX_RESPONSE_BYTES = 131_072
-MAX_OUTPUT_TOKENS = 1536
-REQUEST_TIMEOUT = (5, 45)
+# Una planeación completa ronda 3 000–5 000 tokens; con menos se cortaría.
+MAX_OUTPUT_TOKENS = 8192
+REQUEST_TIMEOUT = (5, 110)
+# Margen para el título que se antepone: el PDF nunca recorta lo que se guarda.
+MAX_DOCUMENT_CHARS = MAX_MARKDOWN_CHARS - 200
 
 
 class AgentChatProviderError(Exception):
     def __init__(self, code: str, status: int = 502):
         super().__init__(code)
+        # Consumo de una respuesta que el modelo cobró pero no se puede entregar.
+        self.reply: AgentChatReply | None = None
         self.code = code
         self.status = status
 
@@ -56,12 +63,21 @@ class AgentPromptContext:
 
 
 @dataclass(frozen=True)
+class ProductDocument:
+    """Material terminado en Markdown: se entrega como PDF en Documentos, no en el chat."""
+
+    title: str
+    markdown: str
+
+
+@dataclass(frozen=True)
 class AgentChatReply:
     text: str
     model: str
     input_tokens: int | None
     output_tokens: int | None
     estimated_cost_usd: Decimal | None
+    document: ProductDocument | None = None
 
 
 class AgentChatProvider(Protocol):
@@ -90,18 +106,55 @@ NO_SIMULATED_ACTIONS_RULE = (
     "ya lo hiciste (por ejemplo, «Listo, registré la falta»). Si el docente te pide "
     "una de esas acciones, dile con claridad que no quedó registrada y que puede "
     "escribirlo de forma directa en este chat, por ejemplo «Mateo faltó hoy», o "
-    "hacerlo en la herramienta correspondiente. Si te pide guardar, descargar o "
-    "imprimir una planeación o material que escribiste, no digas que lo hiciste: "
-    "indícale que debajo de tu respuesta están los botones «Abrir PDF» y "
-    "«Guardar en Documentos»."
+    "hacerlo en la herramienta correspondiente."
 )
 
-# La interfaz muestra Markdown y lo convierte a PDF; LaTeX no se ve bien.
+# Regla del producto (spec 0021): un material terminado nunca se queda en el chat.
+DOCUMENT_RULE = (
+    "Respondes con dos campos: «mensaje» y «documento». Todo material terminado que el "
+    "docente vaya a usar, imprimir o entregar (planeación, proyecto, secuencia, "
+    "ejercicios, cuestionario, examen, lectura, rúbrica, memorama, lotería, ficha, "
+    "aviso a familias, lista o formato) va completo en «documento», con «titulo» corto "
+    "y «contenido» en Markdown; también cuando pide cambios a uno anterior: entrega la "
+    "versión completa corregida. En ese caso «mensaje» es de una o dos frases: qué "
+    "preparaste y qué conviene revisar, sin copiar el contenido. El sistema lo convierte "
+    "en PDF y lo guarda en Documentos por su cuenta; no pidas al docente que lo copie ni "
+    "que lo guarde. Si sólo conversas, orientas, preguntas, explicas o respondes una "
+    "duda, «documento» es null y «mensaje» lleva la respuesta completa, aunque sea larga "
+    "o tenga lista: «¿cómo explico…?», «dame ideas para…», «¿qué me recomiendas?» son "
+    "conversación. Es material sólo si pide hacer, preparar, redactar o cambiar algo para "
+    "su clase, su planeación, las familias o la dirección."
+)
+
+# El contenido se convierte a PDF desde Markdown; LaTeX no se ve bien.
 FORMAT_RULE = (
     "Usa Markdown sencillo: títulos con #, listas, negritas y tablas cuando ayuden. "
     "Escribe las fracciones y operaciones como texto (1/2, 3 × 4, 6 ÷ 2, ___ para "
     "un espacio en blanco), nunca con LaTeX ni con \\( \\)."
 )
+
+REPLY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "mensaje": {"type": "string"},
+        "documento": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "titulo": {"type": "string"},
+                        "contenido": {"type": "string"},
+                    },
+                    "required": ["titulo", "contenido"],
+                    "additionalProperties": False,
+                },
+                {"type": "null"},
+            ]
+        },
+    },
+    "required": ["mensaje", "documento"],
+    "additionalProperties": False,
+}
 
 
 def build_agent_instructions(context: AgentPromptContext) -> str:
@@ -133,6 +186,7 @@ def build_agent_instructions(context: AgentPromptContext) -> str:
                 "del grupo o tomar decisiones de organización, apóyate en los resúmenes por asignatura."
             ),
             NO_SIMULATED_ACTIONS_RULE,
+            DOCUMENT_RULE,
             FORMAT_RULE,
         ]
         if context.subject_digests:
@@ -178,11 +232,8 @@ def build_agent_instructions(context: AgentPromptContext) -> str:
             "3) Nunca menciones 'orquestador', 'agentes internos' ni pidas al docente cambiar de chat "
             "o seleccionar otra materia manualmente."
         ),
-        (
-            "4) Cuando tenga sentido producir una hoja imprimible para el alumnado, puedes proponer "
-            "el borrador aquí y recordar que se puede generar en formato Carta listo para imprimir en Anexos."
-        ),
         NO_SIMULATED_ACTIONS_RULE,
+        DOCUMENT_RULE,
         FORMAT_RULE,
     ]
     if context.orchestrator_brief:
@@ -545,6 +596,52 @@ def _extract_response_text(body: dict[str, Any]) -> str:
     raise AgentChatProviderError("chat_invalid_response", status=502)
 
 
+# Un material abre con su título, a lo más tras una línea «Aquí tienes:».
+MATERIAL_START_RE = re.compile(r"\A\s*(?:[^\n#]*:[ \t]*\n\s*)?# +(\S[^\n]*)")
+# PostgreSQL no guarda NUL ni sustitutos sueltos.
+_UNSTORABLE_RE = re.compile("[\x00\ud800-\udfff]")
+
+
+def _clean(value: str) -> str:
+    return _UNSTORABLE_RE.sub("", value).strip()
+
+
+def _delivered_message(title: str) -> str:
+    return f"Preparé «{title}». Revísalo antes de usarlo con tu grupo."
+
+
+def _parse_reply(raw: str) -> tuple[str, ProductDocument | None]:
+    """Separa el mensaje del material; sin mensaje ni material válidos es un error."""
+    try:
+        value = json.loads(raw)
+        message = _clean(value["mensaje"])
+        produced = value["documento"]
+        document = None
+        if produced is not None:
+            title = _collapse_whitespace(_clean(produced["titulo"]))[:120]
+            markdown = _clean(produced["contenido"])
+            if not markdown:
+                raise ValueError("documento vacío")
+            document = ProductDocument(title or "Material de Luna", markdown)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise AgentChatProviderError("chat_invalid_response", status=502) from None
+    if document is None:
+        # El modelo a veces escribe el material en el mensaje: igual se entrega en PDF.
+        heading = MATERIAL_START_RE.match(message)
+        if heading and len(message) >= 700:
+            title = heading.group(1).strip("#*_ ")[:120] or "Material de Luna"
+            document = ProductDocument(title, message)
+            message = _delivered_message(title)
+    elif not message or len(message) > 1200:
+        message = _delivered_message(document.title)
+    if document is not None and len(document.markdown) > MAX_DOCUMENT_CHARS:
+        # Recortarlo entregaría un material a medias sin decirlo.
+        raise AgentChatProviderError("chat_incomplete", status=502)
+    if not message:
+        raise AgentChatProviderError("chat_invalid_response", status=502)
+    return message[:16000], document
+
+
 class OpenAIAgentChatProvider:
     """Calls OpenAI Responses API cleanly for multi-teacher Orchestrator/Subject chats."""
 
@@ -596,7 +693,14 @@ class OpenAIAgentChatProvider:
             "model": self._model,
             "instructions": build_agent_instructions(context),
             "input": prepared_messages,
-            "text": {"format": {"type": "text"}},
+            "text": {
+                "format": {
+                    "type": "json_schema",
+                    "name": "respuesta_luna",
+                    "strict": True,
+                    "schema": REPLY_SCHEMA,
+                }
+            },
             "max_output_tokens": MAX_OUTPUT_TOKENS,
             "store": False,
         }
@@ -649,13 +753,8 @@ class OpenAIAgentChatProvider:
             body = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeError):
             raise AgentChatProviderError("chat_invalid_json", status=502) from None
-        if not isinstance(body, dict) or body.get("status") != "completed":
+        if not isinstance(body, dict):
             raise AgentChatProviderError("chat_incomplete", status=502)
-        text = _extract_response_text(body)
-        if "\x00" in text or len(text.encode("utf-8")) > 32768:
-            text = text.replace("\x00", "")[:16000].strip()
-            if not text:
-                raise AgentChatProviderError("chat_invalid_response", status=502)
         usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
         raw_in = usage.get("input_tokens")
         raw_out = usage.get("output_tokens")
@@ -667,13 +766,21 @@ class OpenAIAgentChatProvider:
             if isinstance(returned_model, str) and returned_model.strip()
             else self._model
         )
-        return AgentChatReply(
-            text=text,
+        reply = AgentChatReply(
+            text="",
             model=model_label,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             estimated_cost_usd=_estimate_cost(input_tokens, output_tokens),
         )
+        try:
+            if body.get("status") != "completed":
+                raise AgentChatProviderError("chat_incomplete", status=502)
+            text, document = _parse_reply(_extract_response_text(body))
+        except AgentChatProviderError as error:
+            error.reply = reply
+            raise
+        return replace(reply, text=text, document=document)
 
 
 class UnconfiguredAgentChatProvider:
@@ -759,12 +866,23 @@ class FakeAgentChatProvider:
                 f"[Luna · {context.subject_name} · {context.school_name} {context.grade}] "
                 f"Propuesta enfocada en {context.subject_name} para: {last_user}."
             )
+        document = None
+        if "planeación" in last_user.lower():
+            document = ProductDocument(
+                title="Planeación de prueba",
+                markdown=(
+                    f"# Planeación de prueba\n\nPedido: {last_user}\n\n"
+                    "## Inicio\n\n1. Recupera saberes previos.\n\n"
+                    "| Momento | Tiempo |\n| --- | --- |\n| Inicio | 10 min |\n"
+                ),
+            )
         return AgentChatReply(
             text=reply,
             model=self._model,
             input_tokens=120,
             output_tokens=64,
             estimated_cost_usd=Decimal("0.000044"),
+            document=document,
         )
 
 
