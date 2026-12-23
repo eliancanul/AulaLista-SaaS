@@ -45,7 +45,11 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **Sin red o sin IA.** Las reglas de texto actuales quedan como respaldo; Luna sigue marcando faltas.
 - **Costo.** Cada consulta ronda 0.0001 USD, se registra en `usage_ledger_event` (`ai_decision`) y cuenta en
   el tope del ámbito junto con el chat, también si la respuesta no sirvió. Al agotarse, se usa el respaldo.
-- **Repetir** el envío con la misma clave no vuelve a cobrar ni aplica dos veces.
+- **Repetir** el envío con la misma clave se rechaza (409): no vuelve a cobrar ni aplica dos veces.
+- **Qué se conserva.** Sólo el tipo de acción y su costo; nunca el mensaje ni los nombres que escribió.
+- **Números.** Un número de lista o de anexo sólo vale si la docente lo escribió. Un anexo escrito que aún no
+  existe se crea al decir quién no lo entregó, como hasta ahora.
+- **«Todos».** Con una excepción o un alumno nombrado nunca se marca al grupo entero.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
 ## Aceptación

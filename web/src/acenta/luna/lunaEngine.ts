@@ -220,11 +220,13 @@ export function resolveStudentsInText(
   };
 
   if (context.given) {
-    for (const mention of context.given) {
+    // Primero quien no se confunde: en «Ana y Ana López», la otra Ana es la primera.
+    const clearFirst = [...context.given].sort((a, b) => a.candidates.length - b.candidates.length);
+    for (const mention of clearFirst) {
       const matches = active.filter((s) => mention.candidates.includes(s.id));
-      if (!matches.length) continue;
-      const { chosen, reason } = chooseCandidate(matches);
-      if (picked.has(chosen.id)) continue;
+      const free = matches.filter((s) => !picked.has(s.id));
+      if (!free.length) continue;
+      const { chosen, reason } = chooseCandidate(free);
       picked.add(chosen.id);
       const ambiguous = matches.length > 1;
       const candidates = matches.map((s) => s.id);

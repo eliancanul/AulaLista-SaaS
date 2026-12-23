@@ -403,6 +403,40 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
     page.getByLabel("1 a 10 · Requiere apoyo", { exact: true }),
   ).toHaveValue("2");
 
+  // Sin respuesta del modelo (el de prueba no conoce la frase), las reglas de texto la atienden.
+  const retardos = page.getByRole("article", { name: "Respuesta de Luna" }).getByText(/Registré retardo para Mateo Bautista/);
+  await expect(retardos).toHaveCount(0);
+  await composer.fill("Bautista llegó tarde");
+  await composer.press("Enter");
+  await expect(retardos).toHaveCount(1);
+
+  // Si cambia de grupo mientras Luna decide, no se guarda nada y el mensaje se conserva.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/decision", async (route) => { await held; await route.continue(); });
+  const lateWrites: string[] = [];
+  const countWrites = (r: { method(): string; url(): string }) => {
+    if (r.method() === "POST" && r.url().endsWith("/operations")) lateWrites.push(r.url());
+  };
+  page.on("request", countWrites);
+  await composer.fill("A Bautista se le hizo tarde");
+  await composer.press("Enter");
+  await expect(page.locator(".luna-typing")).toBeVisible();
+  await switchSchool(page, "Primaria Juárez");
+  const decided = page.waitForResponse((r) => r.url().endsWith("/decision"));
+  release();
+  await decided;
+  await switchSchool(page, "Primaria Reforma");
+  // Las tarjetas sólo se dibujan con el grupo ya cargado.
+  await expect(page.locator(".luna-card").first()).toBeVisible();
+  await expect(page.getByText(/Cambiaste de grupo antes de que Luna terminara/).first()).toBeVisible();
+  await expect(composer).toHaveValue("A Bautista se le hizo tarde");
+  await expect(retardos).toHaveCount(1);
+  expect(lateWrites).toEqual([]);
+  page.off("request", countWrites);
+  await page.unroute("**/decision");
+  await composer.fill("");
+
   // Sin red: lo pedido en 4.º A espera, aunque se cambie de grupo, y al reconectar se guarda sólo ahí.
   const operationPaths: string[] = [];
   page.on("request", (r) => {

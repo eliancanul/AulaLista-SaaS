@@ -63,6 +63,7 @@ def ledger_count(engine, scope):
         ("asistencia", {**ABSENCE, "alumnos": ["Regina"]}),
         ("asistencia", {**ABSENCE, "estado": "enfermo"}),
         ("asistencia", {**ABSENCE, "fecha": "ayer"}),
+        ("asistencia", {**ABSENCE, "fecha": 0}),
         ("asistencia", {**ABSENCE, "borrar": True}),
         ("asistencia", {"estado": "falta"}),
         ("asistencia", ["A1"]),
@@ -158,11 +159,33 @@ def test_repeating_the_same_send_charges_and_asks_once(runtime_database, actors)
     operation = uuid4()
 
     first = service.decide(actor, scope, group, operation, ask())
-    again = service.decide(actor, scope, group, operation, ask())
+    with pytest.raises(MaterialError) as repeated:
+        service.decide(actor, scope, group, operation, ask())
 
-    assert first == again == {"decision": {"kind": "asistencia", **ABSENCE}}
+    assert first == {"decision": {"kind": "asistencia", **ABSENCE}}
+    assert repeated.value.status == 409
     assert fake.decision_calls == [ask().text]
     assert ledger_count(runtime_database, scope) == 1
+
+
+def test_the_ledger_never_keeps_names_the_teacher_typed(runtime_database, actors):
+    actor, scope = actors[0]
+    fake = FakeAgentChatProvider()
+    fake.decisions[ask().text] = (
+        "asistencia",
+        {**ABSENCE, "no_encontrados": ["Kevin Nuevo"]},
+    )
+    service = GroupDecisionService(runtime_database, provider=fake)
+    group = make_group(runtime_database, actor, scope)["id"]
+    answer = service.decide(actor, scope, group, uuid4(), ask())
+    assert answer["decision"]["no_encontrados"] == ["Kevin Nuevo"]
+    with Session(runtime_database) as session:
+        kept = session.scalars(
+            select(UsageLedgerEvent.metadata_json).where(
+                UsageLedgerEvent.scope_id == scope
+            )
+        ).all()
+    assert kept == [{"kind": "asistencia"}]
 
 
 def test_an_invalid_action_is_answered_as_conversation(runtime_database, actors):

@@ -52,6 +52,13 @@ class Attendance(_Action):
     )
     fecha: date
 
+    @field_validator("fecha", mode="before")
+    @classmethod
+    def _iso_day(cls, value: Any) -> Any:
+        if not isinstance(value, str) or len(value) != 10:
+            raise ValueError("invalid date")
+        return value
+
 
 class AnnexMarks(_Action):
     """Marca quién entregó o no un anexo con número."""
@@ -234,9 +241,13 @@ class GroupDecisionService:
         with Session(self.engine) as session:
             principal = authorize(session, actor, scope_id)
             load_group(session, scope_id, group_id)
-            stored = self._stored(session, key)
-            if stored is not None:
-                return stored
+            # Lo decidido no se conserva (puede traer nombres): repetir la clave no lo devuelve.
+            if session.scalar(
+                select(UsageLedgerEvent.id).where(
+                    UsageLedgerEvent.idempotency_key == key
+                )
+            ):
+                raise MaterialError(409, "decision_already_made")
             if not provider.is_configured:
                 raise MaterialError(503, "chat_unavailable")
             if scope_ai_spend(session, scope_id) >= provider.scope_budget_usd:
@@ -270,20 +281,10 @@ class GroupDecisionService:
                     estimated_usd_micros=round((cost or 0) * 1_000_000),
                     # Un fallo cobrado cuenta en el tope, pero la misma clave puede reintentarse.
                     idempotency_key=key if failure is None else None,
-                    metadata_json={"decision": decision},
+                    metadata_json={"kind": decision["kind"] if decision else None},
                 )
                 .on_conflict_do_nothing(index_elements=["idempotency_key"])
             )
-            stored = self._stored(session, key)
         if failure is not None:
             raise MaterialError(failure.status, failure.code)
-        return stored
-
-    @staticmethod
-    def _stored(session: Session, key: str) -> dict[str, Any] | None:
-        metadata = session.scalar(
-            select(UsageLedgerEvent.metadata_json).where(
-                UsageLedgerEvent.idempotency_key == key
-            )
-        )
-        return None if metadata is None else {"decision": metadata.get("decision")}
+        return {"decision": decision}
