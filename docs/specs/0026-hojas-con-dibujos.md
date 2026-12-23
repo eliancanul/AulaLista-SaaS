@@ -64,3 +64,14 @@ Trazos propios en `worksheet_icons.py`, con nombre, género, plural y división 
 - **Correcciones.** «Hazla más fácil» recibe los datos de la hoja anterior y entrega una versión nueva completa.
 - **Por grado.** En 1.º y 2.º las consignas que escribe la IA tienen diez palabras o menos; las fracciones empiezan en 3.º. Se valida, no sólo se pide.
 - **Problemas escritos.** Es la única respuesta que da la IA; el mensaje invita a revisarla.
+
+### Medición con el modelo real
+
+Doce pedidos de 1.º y 3.º. Una hoja tarda unos 2 segundos y una planeación con su hoja, de 13 a 20. En las hojas revisadas las respuestas son correctas. De la medición salieron estas reglas:
+
+- Luna no escribe la regla de lectura: salía larga y a veces falsa. La ponen `votos` y `jarras`.
+- Las hojas seguidas que caben en una página se unen, salvo que la docente pida varias o que una planeación las cite por su título.
+- Las hojas se deciden antes que el texto de la planeación, para que las sesiones citen hojas que existen.
+- Los dibujos se le dan con sus sílabas, para que no las divida ella.
+
+Ejemplos: [hojas hechas por Luna](mockups/0025/13-hojas-hechas-por-luna.png).

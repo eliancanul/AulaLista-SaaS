@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import unicodedata
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -28,6 +29,17 @@ from aulalista_api.planning_rules import (
     primary_grade,
     wants_planning,
 )
+from aulalista_api.worksheet_rules import (
+    MAX_SHEETS,
+    ProductSheet,
+    SheetError,
+    asks_several_sheets,
+    build_sheet,
+    join_sheets,
+    sheets_schema,
+    worksheet_grade,
+    worksheet_instructions,
+)
 
 DEFAULT_CHAT_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -36,6 +48,8 @@ MAX_RESPONSE_BYTES = 131_072
 # Una planeación completa ronda 3 000–5 000 tokens; con menos se cortaría.
 MAX_OUTPUT_TOKENS = 8192
 REQUEST_TIMEOUT = (5, 110)
+# El reintento de una hoja usa lo que queda de esos 110 s; con menos no alcanza a responder.
+MIN_RETRY_SECONDS = 20
 # Decidir es corto; si tarda más, la web usa sus reglas de texto.
 DECISION_TIMEOUT = (3, 8)
 # Margen para el título que se antepone: el PDF nunca recorta lo que se guarda.
@@ -74,6 +88,8 @@ class AgentPromptContext:
     orchestrator_brief: str = ""
     recent_subject_annexes: tuple[str, ...] = ()
     student_count: int = 0
+    # Lo que queda del tope del ámbito al empezar el turno; None si no se controla.
+    remaining_budget_usd: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +108,10 @@ class AgentChatReply:
     output_tokens: int | None
     estimated_cost_usd: Decimal | None
     document: ProductDocument | None = None
+    # Hojas con dibujos ya validadas y dibujadas, y el título del PDF que las junta.
+    sheets: tuple[ProductSheet, ...] = ()
+    sheets_title: str = ""
+    retried: bool = False
 
 
 class AgentChatProvider(Protocol):
@@ -175,22 +195,25 @@ REPLY_SCHEMA: dict[str, Any] = {
 }
 
 
-def _reply_schema(grade: int | None) -> dict[str, Any]:
-    """Al planear, el documento también lleva los PDA, de la lista cerrada de su grado."""
-    if grade is None:
+def _reply_schema(grade: int | None, sheets: int | None = None) -> dict[str, Any]:
+    """Al planear, el documento lleva los PDA; con hojas, sus datos (listas cerradas)."""
+    if grade is None and sheets is None:
         return REPLY_SCHEMA
     schema = deepcopy(REPLY_SCHEMA)
     document = schema["properties"]["documento"]["anyOf"][0]
-    document["properties"] = {
-        "titulo": {"type": "string"},
-        "pda": {
+    fields: dict[str, Any] = {"titulo": {"type": "string"}}
+    if grade is not None:
+        fields["pda"] = {
             "type": "array",
             "items": {"type": "string", "enum": pda_keys(grade)},
             "maxItems": MAX_PDAS,
-        },
-        "contenido": {"type": "string"},
-    }
-    document["required"] = list(document["properties"])
+        }
+    if sheets is not None:
+        # Antes del contenido: así las sesiones citan hojas que ya existen.
+        fields["hojas"], schema["$defs"] = sheets_schema(sheets)
+    fields["contenido"] = {"type": "string"}
+    document["properties"] = fields
+    document["required"] = list(fields)
     return schema
 
 
@@ -647,12 +670,17 @@ def _delivered_message(title: str) -> str:
     return f"Preparé «{title}». Revísalo antes de usarlo con tu grupo."
 
 
+def _is_list_of_sheets(value: Any) -> bool:
+    return isinstance(value, list) and len(value) > 0
+
+
 def _parse_reply(
-    raw: str, grade: int | None = None
+    raw: str, grade: int | None = None, sheets: bool = False
 ) -> tuple[str, ProductDocument | None]:
     """Separa el mensaje del material; sin mensaje ni material válidos es un error.
 
     `grade` es el del catálogo de PDA que se le ofreció al modelo, si se le ofreció.
+    Con `sheets`, el contenido puede ir vacío si el documento trae hojas.
     """
     pdas: list[str] = []
     try:
@@ -664,9 +692,12 @@ def _parse_reply(
             title = _collapse_whitespace(_clean(produced["titulo"]))[:120]
             markdown = _clean(produced["contenido"])
             pdas = [str(key) for key in produced.get("pda") or []]
-            if not markdown:
+            if markdown:
+                document = ProductDocument(title or "Material de Luna", markdown)
+            elif not (sheets and _is_list_of_sheets(produced.get("hojas"))):
                 raise ValueError("documento vacío")
-            document = ProductDocument(title or "Material de Luna", markdown)
+            elif not message or len(message) > 1200:
+                message = _delivered_message(title or "Hoja de trabajo")
     except (AttributeError, KeyError, TypeError, ValueError):
         raise AgentChatProviderError("chat_invalid_response", status=502) from None
     if document is None:
@@ -689,6 +720,122 @@ def _parse_reply(
     if not message:
         raise AgentChatProviderError("chat_invalid_response", status=502)
     return message[:16000], document
+
+
+@dataclass(frozen=True)
+class _Attempt:
+    """Una respuesta del modelo ya leída, con las hojas que sí se pudieron dibujar."""
+
+    text: str
+    document: ProductDocument | None
+    title: str
+    sheets: tuple[ProductSheet, ...] = ()
+    failures: tuple[str, ...] = ()
+
+    @property
+    def asked(self) -> int:
+        return len(self.sheets) + len(self.failures)
+
+
+def _read_attempt(raw: str, grade: int | None, sheet_grade: int | None) -> _Attempt:
+    text, document = _parse_reply(raw, grade, sheet_grade is not None)
+    value = json.loads(raw)["documento"] or {}
+    written = value.get("hojas") if sheet_grade is not None else None
+    built: list[ProductSheet] = []
+    failures: list[str] = []
+    for item in (written if isinstance(written, list) else [])[:MAX_SHEETS]:
+        try:
+            built.append(build_sheet(item, sheet_grade))
+        except Exception as error:
+            # Un fallo del dibujante tampoco tumba el turno que el modelo ya cobró.
+            reason = (
+                str(error) if isinstance(error, SheetError) else "No se pudo dibujar."
+            )
+            name = item.get("titulo") if isinstance(item, dict) else None
+            failures.append(f"«{_clean(str(name or 'sin título'))[:80]}»: {reason}")
+    title = document.title if document else ""
+    if not title:
+        title = _collapse_whitespace(_clean(str(value.get("titulo") or "")))[:120]
+    if not title and built:
+        title = built[0].title
+    return _Attempt(
+        text, document, title or "Hoja de trabajo", tuple(built), tuple(failures)
+    )
+
+
+def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
+    """El reintento sólo suma: nunca borra el material ni las hojas que ya salieron."""
+    titles = {sheet.title for sheet in second.sheets}
+    data = [sheet.worksheet for sheet in second.sheets]
+    kept = [
+        sheet
+        for sheet in first.sheets
+        if sheet.title not in titles and sheet.worksheet not in data
+    ]
+    sheets = (*kept, *second.sheets)
+    if len(sheets) > first.asked:
+        sheets = second.sheets
+    # Lo que falló en el segundo pero ya había salido en el primero no falta.
+    failures = tuple(
+        failure
+        for failure in second.failures
+        if not any(failure.startswith(f"«{sheet.title}»") for sheet in sheets)
+    )
+    old, new = first.document, second.document
+    if old and (new is None or len(new.markdown) < len(old.markdown) / 2):
+        # Sin material, o con un «Igual que antes.»: vale el completo.
+        return replace(first, sheets=sheets, failures=failures)
+    title = second.title if new or second.sheets else first.title
+    return replace(second, title=title, sheets=sheets, failures=failures)
+
+
+def _retry_request(failures: tuple[str, ...]) -> str:
+    return (
+        "El sistema no pudo armar estas hojas:\n"
+        + "\n".join(f"- {failure}" for failure in failures)
+        + "\nCorrígelas y devuelve la respuesta completa otra vez, con el material y "
+        "todas las hojas. No menciones este aviso."
+    )
+
+
+def _final_text(attempt: _Attempt, lost: int) -> str:
+    """Si una hoja no salió lo dice el código: nunca se afirma que está lista."""
+    text = attempt.text
+    if lost:
+        missing = (
+            "La hoja con dibujos no salió"
+            if not attempt.sheets
+            else "Una de las hojas no salió"
+        )
+        if attempt.document is None and not attempt.sheets:
+            return (
+                "No me salió la hoja. Pídemela de nuevo y dime el tema y qué quieres "
+                "que hagan."
+            )
+        text = (
+            f"Preparé «{attempt.title}». {missing}; pídemela de nuevo. "
+            "Revisa lo demás antes de usarlo."
+        )
+    if any(
+        e.tipo == "problema" for s in attempt.sheets for e in s.worksheet.ejercicios
+    ):
+        text += " Revisa la respuesta del problema en la hoja de respuestas."
+    return text[:16000]
+
+
+def _add_usage(first: AgentChatReply, second: AgentChatReply | None) -> AgentChatReply:
+    if second is None:
+        return first
+
+    def total(a, b):
+        return None if a is None and b is None else (a or 0) + (b or 0)
+
+    return replace(
+        first,
+        input_tokens=total(first.input_tokens, second.input_tokens),
+        output_tokens=total(first.output_tokens, second.output_tokens),
+        estimated_cost_usd=total(first.estimated_cost_usd, second.estimated_cost_usd),
+    )
 
 
 class OpenAIAgentChatProvider:
@@ -744,6 +891,9 @@ class OpenAIAgentChatProvider:
                 primary_grade(context.grade, context.school_name),
                 context.student_count,
             )
+        sheet_grade = worksheet_grade(context.grade, context.school_name, messages)
+        if sheet_grade is not None:
+            instructions += "\n\n" + worksheet_instructions(sheet_grade)
         payload: dict[str, Any] = {
             "model": self._model,
             "instructions": instructions,
@@ -754,7 +904,8 @@ class OpenAIAgentChatProvider:
                     "name": "respuesta_luna",
                     "strict": True,
                     "schema": _reply_schema(
-                        catalog_grade(context.grade, context.school_name, messages)
+                        catalog_grade(context.grade, context.school_name, messages),
+                        sheet_grade,
                     ),
                 }
             },
@@ -794,17 +945,63 @@ class OpenAIAgentChatProvider:
         context: AgentPromptContext,
         messages: list[dict[str, str]],
     ) -> AgentChatReply:
+        started = time.monotonic()
         payload = self.build_payload(context=context, messages=messages)
         body, reply = self._completed(payload)
+        grade = catalog_grade(context.grade, context.school_name, messages)
+        sheet_grade = worksheet_grade(context.grade, context.school_name, messages)
         try:
-            text, document = _parse_reply(
-                _extract_response_text(body),
-                catalog_grade(context.grade, context.school_name, messages),
-            )
+            raw = _extract_response_text(body)
+            first = _read_attempt(raw, grade, sheet_grade)
         except AgentChatProviderError as error:
             error.reply = reply
             raise
-        return replace(reply, text=text, document=document)
+
+        chosen, retried = first, False
+        seconds = int(REQUEST_TIMEOUT[1] - (time.monotonic() - started))
+        remaining = context.remaining_budget_usd
+        if (
+            first.failures
+            and seconds >= MIN_RETRY_SECONDS
+            and (remaining is None or (reply.estimated_cost_usd or 0) < remaining)
+        ):
+            retried = True
+            again = {
+                **payload,
+                "input": [
+                    *payload["input"],
+                    {"role": "assistant", "content": raw},
+                    {"role": "user", "content": _retry_request(first.failures)},
+                ],
+            }
+            second_usage: AgentChatReply | None = None
+            try:
+                body, second_usage = self._completed(
+                    again, (REQUEST_TIMEOUT[0], seconds)
+                )
+                second = _read_attempt(_extract_response_text(body), grade, sheet_grade)
+                chosen = _merge_attempts(first, second)
+            except AgentChatProviderError as error:
+                # Se entrega lo del primer intento; lo cobrado de éste también cuenta.
+                second_usage = second_usage or error.reply
+            reply = _add_usage(reply, second_usage)
+
+        lost = max(len(chosen.failures), first.asked - len(chosen.sheets))
+        sheets = chosen.sheets
+        if chosen.document is None and not asks_several_sheets(messages):
+            # Con material, las sesiones citan cada hoja por su título: no se unen.
+            sheets = join_sheets(sheets, chosen.title)
+            if len(sheets) < len(chosen.sheets):
+                # El mensaje de la IA podía anunciar más hojas de las que se entregan.
+                chosen = replace(chosen, text=_delivered_message(chosen.title))
+        return replace(
+            reply,
+            text=_final_text(chosen, lost),
+            document=chosen.document,
+            sheets=sheets,
+            sheets_title=chosen.title,
+            retried=retried,
+        )
 
     def decide(
         self, *, text: str, instructions: str, tools: list[dict[str, Any]]

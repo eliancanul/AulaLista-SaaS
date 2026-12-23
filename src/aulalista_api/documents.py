@@ -45,6 +45,7 @@ from aulalista_api.document_security import (
 )
 from aulalista_api.document_worker import run_isolated_extraction
 from aulalista_api.materials import MaterialError, authorize
+from aulalista_api.worksheet_rules import SOURCE_MARK, sheets_outline
 
 # `ocr_engine` de los PDF que escribe Luna; los subidos llevan el lector que los extrajo.
 LUNA_DOCUMENT_ENGINE = "luna"
@@ -274,10 +275,14 @@ def document_payload(
         "created_at": row.created_at.astimezone(UTC).isoformat(),
         "updated_at": row.updated_at.astimezone(UTC).isoformat(),
     }
+    shown = row.extracted_text
+    if row.ocr_engine == LUNA_DOCUMENT_ENGINE and (shown or "").startswith(SOURCE_MARK):
+        # Los datos de las hojas son para la IA; la docente no ve JSON.
+        shown = sheets_outline(shown)
     if include_text:
-        out["extracted_text"] = row.extracted_text if row.status != "revoked" else None
+        out["extracted_text"] = shown if row.status != "revoked" else None
     else:
-        preview = (row.extracted_text or "").strip()
+        preview = (shown or "").strip()
         out["text_preview"] = preview[:240] if row.status != "revoked" else ""
     return out
 
@@ -299,13 +304,14 @@ def add_generated_pdf(
     actor_id: UUID,
     validated: ValidatedDocumentBytes,
     page_count: int,
-    markdown: str,
+    markdown: str | None,
     pdf: bytes,
     now: datetime,
 ) -> TeacherDocument:
     """Guarda un PDF hecho por Luna dentro de la transacción de quien llama.
 
-    `extracted_text` conserva el Markdown de origen, no una lectura del PDF.
+    `extracted_text` conserva el origen (Markdown o datos de las hojas), no una lectura
+    del PDF; las respuestas no guardan ninguno.
     """
     row = TeacherDocument(
         id=document_id,

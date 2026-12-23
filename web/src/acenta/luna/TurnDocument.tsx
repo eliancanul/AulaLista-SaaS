@@ -54,6 +54,21 @@ export function TurnDocumentCard({
   );
 }
 
+/** Las tarjetas de un turno: el material y, si las hay, las hojas y sus respuestas. */
+export function TurnDocumentCards({
+  api,
+  documents,
+  onOpen,
+}: {
+  api: AcentaApi;
+  documents: AgentTurnDocument[];
+  onOpen: OpenPdf;
+}) {
+  return documents.map((document) => (
+    <TurnDocumentCard key={document.id} api={api} document={document} onOpen={onOpen} />
+  ));
+}
+
 /** Respuestas anteriores a la spec 0021: su texto sigue en el chat y se abre como PDF. */
 export function TurnPdfLink({
   api,

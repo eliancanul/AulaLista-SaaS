@@ -59,6 +59,12 @@ from aulalista_api.school_groups import (
     load_group,
     load_subject,
 )
+from aulalista_api.worksheet_rules import (
+    HISTORY_MARK,
+    SOURCE_MARK,
+    merge_pdfs,
+    sheets_source,
+)
 
 CHANNEL_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._-]{1,179}$")
 MAX_ACTIVE_TURNS_IN_PROMPT = 18
@@ -259,25 +265,30 @@ def _channel_summary(channel: AgentChatChannel) -> dict:
     }
 
 
+# Un turno entrega hasta tres PDF, en este orden: material, hojas y respuestas.
+_DOCUMENT_KINDS = ("documento", "hojas", "respuestas")
+
+
 def _document_ids(turn: AgentChatTurn) -> tuple[UUID, ...]:
-    """Ids posibles del documento de un turno; se derivan de su operación, sin tabla extra.
+    """Ids posibles de los documentos de un turno; salen de su operación, sin tabla extra.
 
-    Un turno enrutado comparte documento con su copia en el canal de la materia.
+    Un turno enrutado comparte documentos con su copia en el canal de la materia.
     """
-    ids = [_document_id(turn.scope_id, turn.operation_id)]
+    operations = [turn.operation_id]
     if turn.delegated_subject_id:
-        ids.append(
-            _document_id(
-                turn.scope_id,
-                _mirror_operation(turn.operation_id, turn.delegated_subject_id),
-            )
+        operations.append(
+            _mirror_operation(turn.operation_id, turn.delegated_subject_id)
         )
-    return tuple(ids)
+    return tuple(
+        _document_id(turn.scope_id, operation, kind)
+        for kind in _DOCUMENT_KINDS
+        for operation in operations
+    )
 
 
-def _document_id(scope_id: UUID, operation_id: UUID) -> UUID:
+def _document_id(scope_id: UUID, operation_id: UUID, kind: str = "documento") -> UUID:
     """Con el ámbito: la clave de operación la elige el cliente y puede repetirse en otro."""
-    return uuid5(scope_id, f"documento:{operation_id}")
+    return uuid5(scope_id, f"{kind}:{operation_id}")
 
 
 def _mirror_operation(operation_id: UUID, subject_id: str) -> UUID:
@@ -286,20 +297,38 @@ def _mirror_operation(operation_id: UUID, subject_id: str) -> UUID:
 
 def _turn_documents(
     session: Session, scope_id: UUID, turns: Sequence[AgentChatTurn]
-) -> dict[UUID, TeacherDocument]:
-    """Documento de cada turno, por id de turno."""
-    by_document = {
-        document_id: turn.id for turn in turns for document_id in _document_ids(turn)
-    }
-    if not by_document:
+) -> dict[UUID, list[TeacherDocument]]:
+    """Documentos de cada turno, por id de turno y en el orden de `_document_ids`."""
+    ids = {turn.id: _document_ids(turn) for turn in turns}
+    every = [document_id for owned in ids.values() for document_id in owned]
+    if not every:
         return {}
-    rows = session.scalars(
-        select(TeacherDocument).where(
-            TeacherDocument.scope_id == scope_id,
-            TeacherDocument.id.in_(by_document),
+    rows = {
+        row.id: row
+        for row in session.scalars(
+            select(TeacherDocument).where(
+                TeacherDocument.scope_id == scope_id,
+                TeacherDocument.id.in_(every),
+            )
         )
-    )
-    return {by_document[row.id]: row for row in rows}
+    }
+    found = {
+        turn_id: [rows[i] for i in owned if i in rows] for turn_id, owned in ids.items()
+    }
+    return {turn_id: owned for turn_id, owned in found.items() if owned}
+
+
+def _delivered_source(documents: Sequence[TeacherDocument]) -> str:
+    """Lo que la IA ve de lo entregado; las respuestas no guardan texto y nunca van."""
+    parts = []
+    for text_ in (d.extracted_text for d in documents):
+        if not text_:
+            continue
+        if text_.startswith(SOURCE_MARK):
+            parts.append(f"{HISTORY_MARK}\n{text_.removeprefix(SOURCE_MARK)}")
+        else:
+            parts.append(f"[Documento entregado]\n{text_}")
+    return "\n\n".join(parts)
 
 
 def _with_group_materials(
@@ -326,9 +355,7 @@ def _with_group_materials(
         .limit(MAX_TURNS_RETURNED)
     ).all()
     documents = _turn_documents(session, channel.scope_id, recent)
-    materials = [
-        t for t in recent if t.id in documents and documents[t.id].extracted_text
-    ]
+    materials = [t for t in recent if _delivered_source(documents.get(t.id, ()))]
     if subject_id is None:
         materials = materials[:MAX_DOCUMENTS_IN_PROMPT]
     else:
@@ -352,33 +379,36 @@ def _history_messages(
     El contenido sale de Documentos: si el docente lo eliminó, tampoco llega al modelo.
     """
     documents = _turn_documents(session, scope_id, turns)
-    with_text = [
-        t.id for t in turns if t.id in documents and documents[t.id].extracted_text
-    ][-MAX_DOCUMENTS_IN_PROMPT:]
+    sources = {t.id: _delivered_source(documents.get(t.id, ())) for t in turns}
+    with_text = [t.id for t in turns if sources[t.id]][-MAX_DOCUMENTS_IN_PROMPT:]
     messages: list[dict[str, str]] = []
     for turn in turns:
         if not turn.assistant_text:
             continue
         content = turn.assistant_text
         if turn.id in with_text:
-            content += f"\n\n[Documento entregado]\n{documents[turn.id].extracted_text}"
+            content += f"\n\n{sources[turn.id]}"
         messages.append({"role": "user", "content": turn.user_text})
         messages.append({"role": "assistant", "content": content})
     return messages
 
 
-def _turn_payload(turn: AgentChatTurn, document: TeacherDocument | None = None) -> dict:
+def _turn_payload(
+    turn: AgentChatTurn, documents: Sequence[TeacherDocument] = ()
+) -> dict:
+    listed = [
+        {
+            "id": str(document.id),
+            "filename": document.filename,
+            "page_count": document.page_count,
+            "revoked": document.status == "revoked",
+        }
+        for document in documents
+    ]
     return {
-        "document": (
-            {
-                "id": str(document.id),
-                "filename": document.filename,
-                "page_count": document.page_count,
-                "revoked": document.status == "revoked",
-            }
-            if document is not None
-            else None
-        ),
+        # `document` es el principal (el material o, si no hay, las hojas).
+        "document": listed[0] if listed else None,
+        "documents": listed,
         "operation_id": str(turn.operation_id),
         "number": turn.number,
         "context_revision": turn.context_revision,
@@ -589,7 +619,7 @@ class AgentChatService:
             documents = _turn_documents(session, scope_id, turns)
             return {
                 "channel": _channel_summary(channel),
-                "turns": [_turn_payload(t, documents.get(t.id)) for t in turns],
+                "turns": [_turn_payload(t, documents.get(t.id, ())) for t in turns],
                 "subject_digests": subject_digests_data,
                 "orchestrator_brief": orchestrator_brief,
             }
@@ -721,7 +751,9 @@ class AgentChatService:
                     "channel": _channel_summary(channel),
                     "turn": _turn_payload(
                         existing,
-                        _turn_documents(session, scope_id, [existing]).get(existing.id),
+                        _turn_documents(session, scope_id, [existing]).get(
+                            existing.id, ()
+                        ),
                     ),
                 }
 
@@ -730,7 +762,10 @@ class AgentChatService:
 
             from aulalista_api.billing import scope_ai_spend
 
-            if scope_ai_spend(session, scope_id) >= provider.scope_budget_usd:
+            remaining_budget = provider.scope_budget_usd - scope_ai_spend(
+                session, scope_id
+            )
+            if remaining_budget <= 0:
                 raise MaterialError(429, "chat_budget_exhausted")
 
             now = datetime.now(UTC)
@@ -906,6 +941,7 @@ class AgentChatService:
             channel_id = channel.id
             prompt_context = replace(
                 prompt_context,
+                remaining_budget_usd=remaining_budget,
                 student_count=session.scalar(
                     select(func.count())
                     .select_from(Student)
@@ -936,12 +972,12 @@ class AgentChatService:
             raise MaterialError(502, "chat_transport_error") from None
 
         finished = datetime.now(UTC)
-        pdf_bytes: bytes | None = None
-        checked_pdf = None
-        if reply.document is not None:
+        # (tipo, texto de origen, PDF, validación) de cada PDF que se va a guardar.
+        files = []
+        try:
             # Fuera de la transacción: componer el PDF tarda y no necesita la base.
-            try:
-                pdf_bytes = render_markdown_pdf(
+            if reply.document is not None:
+                pdf = render_markdown_pdf(
                     _with_title(reply.document),
                     context_line=" · ".join(
                         part
@@ -954,10 +990,37 @@ class AgentChatService:
                     ),
                     created_at=finished,
                 )
-                checked_pdf = check_generated_pdf(reply.document.title, pdf_bytes)
-            except Exception:
-                self._mark_failed(turn_id, "document_render_error", reply)
-                raise MaterialError(502, "document_render_error") from None
+                files.append(
+                    (
+                        "documento",
+                        reply.document.markdown,
+                        pdf,
+                        check_generated_pdf(reply.document.title, pdf),
+                    )
+                )
+            if reply.sheets:
+                for kind, label, source, pages in (
+                    (
+                        "hojas",
+                        "Hojas",
+                        sheets_source(reply.sheets),
+                        [sheet.pdf for sheet in reply.sheets],
+                    ),
+                    (
+                        "respuestas",
+                        "Respuestas",
+                        None,
+                        [sheet.answers_pdf for sheet in reply.sheets],
+                    ),
+                ):
+                    pdf = merge_pdfs(pages)
+                    checked = check_generated_pdf(
+                        f"{label} - {reply.sheets_title}", pdf
+                    )
+                    files.append((kind, source, pdf, checked))
+        except Exception:
+            self._mark_failed(turn_id, "document_render_error", reply)
+            raise MaterialError(502, "document_render_error") from None
         topic, digest = build_compact_digest(request.text, reply.text)
         delegated_subject_id = (
             routed_subject[0]
@@ -1039,29 +1102,30 @@ class AgentChatService:
                     channel.summary_topic = topic
                     channel.digest = digest
                     channel.updated_at = finished
-                document = None
-                if reply.document is not None and checked_pdf is not None:
-                    # Mismo commit que el turno: no hay respuesta sin su PDF ni PDF huérfano.
-                    document = add_generated_pdf(
+                # Mismo commit que el turno: no hay respuesta sin sus PDF ni PDF huérfano.
+                document_operation = (
+                    _mirror_operation(operation_id, routed_subject[0])
+                    if routed_subject is not None
+                    else operation_id
+                )
+                documents = [
+                    add_generated_pdf(
                         session,
-                        document_id=_document_id(
-                            scope_id,
-                            _mirror_operation(operation_id, routed_subject[0])
-                            if routed_subject is not None
-                            else operation_id,
-                        ),
+                        document_id=_document_id(scope_id, document_operation, kind),
                         scope_id=scope_id,
                         actor_id=principal_id,
-                        validated=checked_pdf[0],
-                        page_count=checked_pdf[1],
-                        markdown=reply.document.markdown,
-                        pdf=pdf_bytes,
+                        validated=checked[0],
+                        page_count=checked[1],
+                        markdown=source,
+                        pdf=pdf,
                         now=finished,
                     )
+                    for kind, source, pdf, checked in files
+                ]
                 session.flush()
                 return {
                     "channel": _channel_summary(channel),
-                    "turn": _turn_payload(turn, document),
+                    "turn": _turn_payload(turn, documents),
                 }
         except MaterialError as error:
             self._mark_failed(turn_id, error.code, reply)
