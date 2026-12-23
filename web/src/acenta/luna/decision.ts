@@ -379,9 +379,14 @@ const otherDay = (text: string): LunaExecutionResult => ({
 
 /** «Al 8» sólo es de la lista en «al 8 se le olvidó…» o «ponle retardo al 8»; «al 2 bloque», «al 4 B» o «quítale el retardo al 8» se preguntan. */
 const TO_SOMEONE = new RegExp(
-  `(?<=^|[,;.:]\\s*|\\b(?:y|e|ni|hoy)\\s+)al\\s+(\\d{1,2})(?:(?:\\s*,\\s*|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON})*\\s+(?:no\\s+)?(?:se\\s+)?les?\\s+(?:hizo\\s+tarde\\b|(?:falt|olvid|recib)\\w*(?=[^.;]*\\banexo\\b|\\s*(?:[,;.]|$)))` +
+  `(?<=^|[,;.:]\\s*|\\b(?:y|e|ni|hoy)\\s+)al\\s+(\\d{1,2})(?:(?:\\s*,\\s*|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON})*\\s+(?:no\\s+)?(?:se\\s+)?les?\\s+(?:hizo\\s+tarde\\b|(?:falt|olvid|recib)\\w*(?=(?:(?!\\sy\\s)[^,.;])*\\banexo\\b|\\s*(?:[,;.]|$)))` +
     `|(?<=^(?:hoy\\s+)?(?:pon|marca|anota|apunta|registra)(?:les?|me)?\\s+(?:una?\\s+)?(?:falta|retardo)\\s+(?:(?:a\\s+)?${PEOPLE}\\s+(?:y\\s+)?)?)al\\s+(\\d{1,2})(?=\\s*(?:[,;.]|y\\b|$))`,
   "g",
+);
+/** «Faltó Bruno, el 8 está enfermo»: tras la lista empieza otra cosa, y es del último. «Faltaron Bruno y el 8 por gripa» no. */
+const OTHER_STORY = new RegExp(
+  `\\b(?:falto|faltaron|no\\s+${BRIEF}${CAME}|tarde|retardo)\\s+(?:(?:hoy|ayer|a|solo)\\s+)*${PEOPLE}(?:\\s*,\\s*(?:y\\s+)?|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON}\\s+` +
+    "(?!(?:falto|faltaron|hoy|ayer|otra|por|porque|pues|ya|de|del|en|con|sin|y|e|ni|pero|aunque|todavia|tambien|tampoco|nuevamente|desde|juntos|solamente|nada|nomas|a la|a las|a clases?|a la escuela)\\b)[a-z]",
 );
 /** «El número 5»: de la lista. «La pregunta número 5», «el número 5 de la revista», «su casa es la número 5»: no se sabe. */
 const NUMBERED =
@@ -426,29 +431,53 @@ export function runLocalCommand(
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
   // «A Bruno le faltó completar el anexo 1» tampoco lo es.
   const about: Claim = claim === "falta" && /\banexo\b/.test(said) ? "no_entregaron" : claim ?? "falta";
+  // «Faltó Bruno y al 8 no le recibí el anexo 14»: son dos asuntos; al 8 no le toca la falta.
   const mixed =
-    claim === "falta" &&
-    ((/\bles? falt\w+/.test(said) && /\banexo\b/.test(said)) ||
+    ((claim === "falta" || claim === "retardo") && /\bles? recib\w+/.test(said) && /\banexo\b/.test(said)) ||
+    (claim === "falta" &&
+      ((/\bles? falt\w+/.test(said) && /\banexo\b/.test(said)) ||
       /\bfalt\w+ .*\b(?:de|por) (?:traer|entregar|hacer) .*\banexo\b/.test(said) ||
-      (/\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said)));
+      (/\banexo\s*\d|\btarde\b|\bretardo\b/.test(said) && GROUP.test(said))));
   // «El anexo 1 sólo lo hizo Regina»: las reglas anotarían que no lo entregó.
   // «Faltó Bruno, Regina no»: anotarían a los dos.
   const spared = (ref: string) => claim !== "no_entregaron" && saidNo(spellOutSame(said), ref);
   const contrary =
     claim &&
     refs.some((ref) => spared(ref) || (!saysOf(said, claim, [ref]) && saysOf(said, claim === "si" ? "falta" : "si", [ref])));
+  // «Faltó Bruno y el número 8 está enfermo»: de cada uno tiene que constar lo que se guarda, no sólo aparecer en la frase.
+  // «El 8 (Diego)», «Diego #8»: es una sola persona, dicha dos veces; «el 8: no vino» también habla del 8.
+  const state = repo.snapshot();
+  const located = (ref: string) => (ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref]);
+  const twins = refs.filter((ref) => ref.startsWith("#") && Object.values(masked.marks).some((mark) => mark.candidates.length === 1 && located(ref)?.candidates.includes(mark.candidates[0]!)));
+  const once = twins.reduce(
+    (now, ref) =>
+      now
+        .replace(new RegExp(`(?:\\b(?:el|la)\\s+)?#?\\b${idOf(ref)}\\s*\\(\\s*(\\[a\\d+\\])\\s*\\)`, "g"), "$1")
+        .replace(new RegExp(`(\\[a\\d+\\])\\s*,?\\s*(?:(?:el|la)\\s+)?#?\\b${idOf(ref)}\\b(?:\\s*,(?=\\s*(?:no|si|tambien|tampoco)\\b))?`, "g"), "$1"),
+    said,
+  );
+  const each = spellOutSame(
+    once
+      // «Faltaron Bruno y el 5: avisaron»: lo que sigue a los dos puntos es el motivo; en «el 8: no vino», lo que se dice de él.
+      .replace(/(?<!anexo\s*(?:numero\s+)?#?)(?<=\[a\d+\]|(?:#|\b(?:el|la|numero)\s+)\d{1,2}):(\s*(?:no|si|falt|lleg|vin|tarde|retardo))?/g, (_, says?: string) => says ?? ",")
+      .replace(/^(\s*)quien(?:es)?\s+(falto|faltaron)(?:\s+hoy)?\s*:/, "$1$2")
+      .replace(/\b(?:l[oa]s\s+(?:(?:herman|gemel|alumn|nin)[oa]s)|(?:el|la)\s+(?:nin|alumn)[oa])\s+(?=\[a\d+\])/g, "")
+      .replace(new RegExp(`,?\\s+(?:al\\s+)?igual\\s+que\\s+(?:a\\s+)?(${PERSON})(?=\\s*(?:[,;.]|$))`, "g"), ", $1 tambien")
+      .replace(/(?:\b(?:el|la|al)\s+)?(?:(?:\b(?:numero|alumn[oa])\s+)?#+\s*|\bnumero\s+)(?=\d)/g, "#")
+      .replace(/(?<=(?:#|\b(?:el|la)\s+)\d{1,2})\s+de\s+(?:la lista(?! de)|(?:este|mi) (?:grupo|salon)|primaria|secundaria|preescolar|kinder|prepa|la (?:tarde|manana)|(?:primero|segundo|tercero|cuarto|quinto|sexto)(?: [a-f])?)\b/g, ""),
+  );
+  const unsaid = claim && claim !== "no_entregaron" && !readGroupPhrase(said) && (OTHER_STORY.test(each) || refs.some((ref) => !twins.includes(ref) && !saysOf(each, claim, [ref])));
   // «Regina sí vino, los demás no»: corregirían sólo a Regina y callarían lo del resto.
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
-  if (claim && refs.length && (mixed || contrary || restOut || !isStated(said, claim, refs))) return unclear(text, about);
+  if (claim && refs.length && (mixed || contrary || unsaid || restOut || !isStated(said, claim, refs))) return unclear(text, about);
   // «Nadie hizo el anexo 14», «10 niños hicieron el anexo 14»: sin un nombre, las reglas de texto se lo darían por entregado a todos.
   const everyone = opensAnnex(said) || everyoneDidAnnex(masked.text, repo.snapshot());
   // «Faltó Pablo Ruiz», «Hola Luna, faltó Bruno»: quién es ya se sabe; leído palabra por palabra, el apellido sería también de otro.
-  const state = repo.snapshot();
-  const given = refs.flatMap((ref) => (ref.startsWith("#") ? byListNumber(text, masked.text, Number(ref.slice(1)), state, state.today) : masked.marks[ref]) ?? []);
+  const given = refs.flatMap((ref) => located(ref) ?? []);
   // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
   // Lo mismo con un número que no se ubica: «Bruno y el 8…» no puede quedar sólo en Bruno.
   if (claim && ((refs.length && strayNumber(said)) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);

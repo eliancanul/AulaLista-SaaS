@@ -487,6 +487,14 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     ["Faltó el 8 de este grupo", "Faltó #8"],
     ["A Bruno y al 8 se les olvidó el anexo 14", "El anexo 14 no lo hicieron Bruno y #8"],
     ["Ponle retardo al 8", "#8 llegó tarde"],
+    ["Faltaron Bruno y el 8 por gripa", "Faltaron Bruno y #8"],
+    ["Faltaron Bruno y Regina a clases", "Faltaron Bruno y Regina"],
+    ["Faltó Bruno porque está enfermo", "Faltó Bruno"],
+    ["Faltaron Bruno y el 8 (Diego)", "Faltaron Bruno y #8"],
+    ["El 8: no vino", "Faltó #8"],
+    ["Faltaron Bruno y Diego #8", "Faltaron Bruno y #8"],
+    ["Bruno faltó, Diego, el 8, también", "Faltaron Bruno y #8"],
+    ["Bruno, Regina y el número 8 no vinieron hoy", "Faltaron Bruno, Regina y #8"],
     ["Hoy ponles un retardo a Bruno y al 8", "Bruno y #8 llegaron tarde"],
     ["Al 8 no le recibí el anexo 14", "El anexo 14 no lo hizo #8"],
     ["Anexo 14: al 8 se le olvidó", "El anexo 14 no lo hizo #8"],
@@ -525,6 +533,18 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     "Faltó Bruno y al 8 le faltó la tarea",
     "Faltó Bruno y al 8 le recibí su justificante",
     "Bruno llegó tarde y al 8 le recibí la tarea",
+    "Faltó Bruno y al 8 no le recibí el anexo 14",
+    "Faltó Bruno, al 8 le recibí el anexo 14",
+    "Faltó Bruno y a Diego no le recibí el anexo 14",
+    "Bruno llegó tarde y al 8 le recibí el anexo 14",
+    "Al 8 no le recibí el anexo 14, Bruno llegó tarde",
+    "Al 8 se le olvidó la tarea y Bruno no trajo el anexo 14",
+    "Faltó Bruno y el número 8 está enfermo",
+    "Faltó Bruno, el 8 está enfermo",
+    "Faltó Bruno y al 8 le mandé recado",
+    "Faltó Bruno, Regina perdió su lápiz",
+    "Regina se portó mal y Bruno llegó tarde",
+    "Bruno llegó tarde. El 8 se fue temprano",
     "Le faltó el número 5",
     "Faltó el número 5 de este libro",
     "Faltó el número 5 de la lista de útiles",
@@ -549,6 +569,10 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
       const { payload } = runLocalCommand(text, new MemoryGroupRepository(structuredClone(named)), DEFAULT_PRINTER_PREFS).turn;
       expect(payload.kind === "attendance" && payload.affectedIds).toEqual([student!.id]);
     }
+  });
+  it.each(["Bruno faltó, igual que Regina", "Faltó Bruno, igual que Regina", "Faltaron los hermanos Bruno y Regina", "Quién faltó hoy: Bruno y Regina", "Faltaron Bruno y el 5: avisaron"])("«%s» sí consta de los dos", (text) => {
+    const { turn } = absent(text);
+    expect(turn.payload.kind === "attendance" && new Set(turn.payload.affectedIds)).toEqual(new Set([idOf("Bruno"), idOf("Regina")]));
   });
   it("al preguntar por un anexo, el ejemplo es de anexo", () => {
     const { payload } = absent("Le falta el anexo 1 a Regina").turn;
