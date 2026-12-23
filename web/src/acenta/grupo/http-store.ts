@@ -1928,21 +1928,26 @@ export class GroupRepoManager {
   reload(): void {
     if (this.disposed) return;
     // Releer del servidor taparía lo que aún no se guarda.
-    if (this.repo instanceof HttpGroupRepository && !this.repo.saveState().hasUnsavedChanges) {
+    if (this.repo instanceof HttpGroupRepository && !this.repo.unsavedReason()) {
       void this.repo.load();
     }
   }
 
   /**
    * Al cambiar de grupo se cierra su repositorio y con él su cola (#221). Devuelve true si no hay
-   * nada sin guardar; si lo hay, lo intenta enviar y llama a `done` con lo que falte, o null.
+   * nada sin guardar; si lo hay, lo intenta enviar y llama a `done` con lo que falte, o null,
+   * salvo que el cambio ya no esté vigente.
    */
-  settleBeforeSwitch(done: (reason: UnsavedReason | null) => void, waitMs = 4_000): boolean {
+  settleBeforeSwitch(
+    done: (reason: UnsavedReason | null) => void,
+    isCurrent: () => boolean = () => true,
+    waitMs = 4_000,
+  ): boolean {
     const repo = this.repo;
     if (!(repo instanceof HttpGroupRepository) || !repo.unsavedReason()) return true;
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, waitMs));
     void Promise.race([repo.flush(), timeout]).then(() => {
-      if (this.repo === repo) done(repo.unsavedReason());
+      if (this.repo === repo && isCurrent()) done(repo.unsavedReason());
     });
     return false;
   }

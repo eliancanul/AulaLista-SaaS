@@ -70,7 +70,7 @@ import {
 } from "./screen-capture";
 const UNSAVED_NOTICES: Record<UnsavedReason, { title: string; next: string }> = {
   network: { title: "Hay fallas de red", next: "Sigue aquí y se enviará al volver la conexión." },
-  auth: { title: "Tu sesión venció", next: "Sigue aquí; inicia sesión de nuevo para guardarlo." },
+  auth: { title: "Tu sesión venció", next: "Inicia sesión y revisa que esté marcado." },
   review: { title: "Hay cambios por revisar", next: "Revísalo en este grupo antes de cambiar." },
 };
 
@@ -543,11 +543,11 @@ function Workspace({
   // Sin red, cambiar de grupo perdería lo que falta por enviar: se avisa antes (#221).
   const [blockedSwitch, setBlockedSwitch] = useState<{ reason: UnsavedReason; proceed: () => void } | null>(null);
   useEffect(() => {
-    controller.schools.setSwitchGuard((proceed) =>
+    controller.schools.setSwitchGuard((proceed, isCurrent) =>
       groupRepoManager.settleBeforeSwitch((reason) => {
         if (reason) setBlockedSwitch({ reason, proceed });
         else proceed();
-      }),
+      }, isCurrent),
     );
     return () => controller.schools.setSwitchGuard(null);
   }, [controller, groupRepoManager]);

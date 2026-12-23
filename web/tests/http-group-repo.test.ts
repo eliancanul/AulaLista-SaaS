@@ -928,7 +928,7 @@ describe("cambiar de grupo con cambios sin enviar (#221)", () => {
     const { manager, repo } = await open(() => new Promise(() => {}));
     repo.addStudent("Ana Prueba", "2026-10-05");
     const done = vi.fn();
-    expect(manager.settleBeforeSwitch(done, 20)).toBe(false);
+    expect(manager.settleBeforeSwitch(done, undefined, 20)).toBe(false);
     await vi.waitFor(() => expect(done).toHaveBeenCalledWith("network"));
     manager.dispose();
   });
@@ -965,6 +965,34 @@ describe("cambiar de grupo con cambios sin enviar (#221)", () => {
       }),
     );
     await vi.waitFor(() => expect(done).toHaveBeenCalledWith(null));
+    manager.dispose();
+  });
+
+  it("un cambio cancelado tampoco avisa después", async () => {
+    let fail = () => {};
+    const { manager, repo } = await open(
+      () => new Promise((_, reject) => (fail = () => reject(new TypeError("Failed to fetch")))),
+    );
+    const store = new SchoolContextStore();
+    seedExampleSchools(store);
+    const [from, to] = store.snapshot().schools;
+    store.switchSchool(from!.id);
+    const notice = vi.fn();
+    store.setSwitchGuard((proceed, isCurrent) =>
+      manager.settleBeforeSwitch((reason) => (reason ? notice(reason) : proceed()), isCurrent),
+    );
+    repo.addStudent("Ana Prueba", "2026-10-05");
+    store.switchSchool(to!.id);
+    store.switchSchool(from!.id);
+    fail();
+    await vi.waitFor(() => expect(repo.saveState().phase).toBe("pending"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(notice).not.toHaveBeenCalled();
+    // El siguiente intento sí avisa, una sola vez.
+    store.switchSchool(to!.id);
+    await vi.waitFor(() => expect(repo.saveState().phase).toBe("saving"));
+    fail();
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledTimes(1));
     manager.dispose();
   });
 

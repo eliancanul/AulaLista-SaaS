@@ -121,6 +121,9 @@ function toSpace(group: GroupDoc, school: SchoolDoc): SchoolSpace {
   };
 }
 
+/** `isCurrent` deja de ser cierto cuando la docente elige otro grupo o vuelve al actual. */
+export type SwitchGuard = (proceed: () => void, isCurrent: () => boolean) => boolean;
+
 export class SchoolContextStore {
   private state: SchoolContextSnapshot = freshSnapshot();
   private listeners = new Set<() => void>();
@@ -128,7 +131,7 @@ export class SchoolContextStore {
   private persistEnabled = false;
   private pending = 0;
   private switchRequest = 0;
-  private switchGuard: ((proceed: () => void) => boolean) | null = null;
+  private switchGuard: SwitchGuard | null = null;
   private readonly api?: AcentaApi;
 
   constructor(api?: AcentaApi) {
@@ -265,7 +268,7 @@ export class SchoolContextStore {
   }
 
   /** Quien tiene cambios sin guardar decide si el cambio de grupo procede; si no, lo retoma con `proceed`. */
-  setSwitchGuard(guard: ((proceed: () => void) => boolean) | null) {
+  setSwitchGuard(guard: SwitchGuard | null) {
     this.switchGuard = guard;
   }
 
@@ -274,10 +277,11 @@ export class SchoolContextStore {
     // Elegir otro grupo, o volver al actual, deja sin efecto un cambio que seguía en espera.
     const request = ++this.switchRequest;
     const leaving = this.state.activeSchoolId !== "" && this.state.activeSchoolId !== schoolId;
+    const isCurrent = () => !this.closed && request === this.switchRequest;
     const proceed = () => {
-      if (request === this.switchRequest) this.applySwitch(schoolId);
+      if (isCurrent()) this.applySwitch(schoolId);
     };
-    if (leaving && this.switchGuard && !this.switchGuard(proceed)) return false;
+    if (leaving && this.switchGuard && !this.switchGuard(proceed, isCurrent)) return false;
     return this.applySwitch(schoolId);
   }
 
