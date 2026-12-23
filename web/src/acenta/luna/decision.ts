@@ -386,8 +386,15 @@ const TO_SOMEONE = new RegExp(
 /** «Faltó Bruno, el 8 está enfermo»: tras la lista empieza otra cosa, y es del último. «Faltaron Bruno y el 8 por gripa» no. */
 const OTHER_STORY = new RegExp(
   `\\b(?:falto|faltaron|no\\s+${BRIEF}${CAME}|tarde|retardo)\\s+(?:(?:hoy|ayer|a|solo)\\s+)*${PEOPLE}(?:\\s*,\\s*(?:y\\s+)?|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON}\\s+` +
-    "(?!(?:falto|faltaron|hoy|ayer|otra|por|porque|pues|ya|de|del|en|con|sin|y|e|ni|pero|aunque|todavia|tambien|tampoco|nuevamente|desde|juntos|solamente|nada|nomas|a la|a las|a clases?|a la escuela)\\b)[a-z]",
+    "(?!(?:falto|faltaron|hoy(?!\\s+(?:se|no|si|ya)\\b)|ayer|otra|por(?!\\s+fin\\b)|porque|pues|ya(?=\\s+avis)|debido|l[oa]s dos|ambos|el dia|de|del|en|con|sin|y|e|ni|pero|aunque|todavia|tambien|tampoco|nuevamente|desde|juntos|solamente|nada|nomas|a la|a las|a clases?|a la escuela)\\b)[a-z]",
 );
+/** «Bruno no trajo el anexo 14 y el 8 se portó mal»: lo del 8 es otra cosa. */
+const AFTER_ANNEX = new RegExp(
+  `(?:\\banexo\\s*(?:numero\\s*)?#?\\d+|\\bno\\s+(?:lo\\s+|la\\s+)?(?:trajo|entrego|hizo|cumplio|termino|contesto)\\s+(?:a\\s+)?${PERSON})(?:\\s*[,;.]\\s*(?:y\\s+)?|\\s+y\\s+)(?:a\\s+)?${PERSON}\\s+` +
+    "(?!(?:y|e|ni|(?:el\\s+)?anexo|no(?!\\s+(?:trajo|hizo|entrego|termino)\\s+(?:el|la|los|las|su|sus)\\s+(?!anexo))|si|tampoco|tambien|igual|nunca|lo|la|(?:se\\s+)?les?\\s+(?:falt|olvid|hizo falta|paso)\\w*|olvid\\w+|falt\\w+|por|porque|hoy|debe|deben)\\b)[a-z]",
+);
+/** «Bruno y Regina faltaron»: quién y qué, sin nada pendiente. */
+const CLOSED = new RegExp(`${PERSON}\\s+${BRIEF}(?:falto|faltaron|no\\s+${BRIEF}${CAME}|(?:llego|llegaron)\\s+tarde)$`);
 /** «El número 5»: de la lista. «La pregunta número 5», «el número 5 de la revista», «su casa es la número 5»: no se sabe. */
 const NUMBERED =
   /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\b(?:me|les?|nos)\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b(?!\s+de)|(?:este|mi)\s+(?:grupo|salon)\b))/g;
@@ -403,6 +410,16 @@ export function runLocalCommand(
   printer: PrinterPrefs,
   { offline = false }: { offline?: boolean } = {},
 ): LunaExecutionResult {
+  // «Bruno y Regina faltaron Luna»: ya se dijo quién; al final le habla a Luna y no es un apellido.
+  const spoken = /^(.*[^\s,])(\s*,)?\s+luna[\s.!]*$/is.exec(text);
+  if (spoken) {
+    const before = normalizeText(maskStudents(spoken[1]!, repo.snapshot().students).text);
+    // «Faltaron Bruno y Regina, Luna»: tras «y», la coma ya cerró la lista.
+    if (CLOSED.test(before) || (spoken[2] && new RegExp(`\\s(?:y|e)\\s+${PERSON}$`).test(before))) {
+      const result = runLocalCommand(spoken[1]!, repo, printer, { offline });
+      return { ...result, turn: { ...result.turn, userText: text } };
+    }
+  }
   const masked = maskStudents(text, repo.snapshot().students);
   // «N.º 5» y «núm. 5» son «#5».
   const said = normalizeText(masked.text).replace(/(?<!\banexo\s*)(?<!\w)(?:num\.?|n\.?\s*[º°]|no\.)\s*(?=\d)/g, "#");
@@ -460,13 +477,29 @@ export function runLocalCommand(
     once
       // «Faltaron Bruno y el 5: avisaron»: lo que sigue a los dos puntos es el motivo; en «el 8: no vino», lo que se dice de él.
       .replace(/(?<!anexo\s*(?:numero\s+)?#?)(?<=\[a\d+\]|(?:#|\b(?:el|la|numero)\s+)\d{1,2}):(\s*(?:no|si|falt|lleg|vin|tarde|retardo))?/g, (_, says?: string) => says ?? ",")
+      .replace(/:\s*-\s*(?=\[|#|\d)/g, " ").replace(/(?<=\]|\d)\s+-\s*(?=\[|#|\d)/g, ", ")
+      .replace(new RegExp(`\\btanto\\s+(?:a\\s+)?(${PERSON})\\s+como\\s+(?:a\\s+)?(?=${PERSON})`, "g"), "$1 y ")
+      .replace(new RegExp(`(?<=\\]|\\d)\\s+y\\s+(?:tambien|luego)\\s+(?=${PERSON})`, "g"), " y ")
+      .replace(/\s+con\s+(?:permiso|justificante|aviso)\b/g, "")
       .replace(/^(\s*)quien(?:es)?\s+(falto|faltaron)(?:\s+hoy)?\s*:/, "$1$2")
       .replace(/\b(?:l[oa]s\s+(?:(?:herman|gemel|alumn|nin)[oa]s)|(?:el|la)\s+(?:nin|alumn)[oa])\s+(?=\[a\d+\])/g, "")
       .replace(new RegExp(`,?\\s+(?:al\\s+)?igual\\s+que\\s+(?:a\\s+)?(${PERSON})(?=\\s*(?:[,;.]|$))`, "g"), ", $1 tambien")
-      .replace(/(?:\b(?:el|la|al)\s+)?(?:(?:\b(?:numero|alumn[oa])\s+)?#+\s*|\bnumero\s+)(?=\d)/g, "#")
+      .replace(/(?:\b(?:el|la|al)\s+)?(?:\b(?:alumn|nin)[oa]\s+)?(?:(?:\bnumero\s+)?#+\s*|\bnumero\s+)(?=\d)/g, "#")
       .replace(/(?<=(?:#|\b(?:el|la)\s+)\d{1,2})\s+de\s+(?:la lista(?! de)|(?:este|mi) (?:grupo|salon)|primaria|secundaria|preescolar|kinder|prepa|la (?:tarde|manana)|(?:primero|segundo|tercero|cuarto|quinto|sexto)(?: [a-f])?)\b/g, ""),
   );
-  const unsaid = claim && claim !== "no_entregaron" && !readGroupPhrase(said) && (OTHER_STORY.test(each) || refs.some((ref) => !twins.includes(ref) && !saysOf(each, claim, [ref])));
+  // «Bruno está enfermo y no vino», «Bruno y Regina se enfermaron y faltaron»: si la frase sólo habla de ellos, no hay a quién confundir.
+  const others = refs.filter((ref) => !twins.includes(ref));
+  const opening = new RegExp(`^\\W*(?:(?:hoy|hola|oye|luna|buen[oa]s (?:dias|tardes))[\\s,.!]+)*(${PEOPLE})\\s+(?!no\\b|si\\b|tampoco\\b|tambien\\b)`).exec(each)?.[1] ?? "";
+  const together = new Set<string>(/\s(?:y|e)\s/.test(opening) ? idsIn(opening) : []);
+  // «Regina trabajó bien, no faltó», «a Regina le faltó el uniforme»: ahí la palabra está, pero no es una falta.
+  const denied = /\bno\s+(?:\S+\s+)?falt|\bles?\s+falt|\bno\s+(?:llego|llegaron|se\s+les?\s+hizo)\s+tarde\b/.test(said);
+  // «Faltaron Bruno y Regina esta mañana»: el plural ya dice que son los dos.
+  const both = others.length === 2 && new RegExp(`\\b(?:${claim === "retardo" ? "llegaron\\s+tarde" : `faltaron|no\\s+${BRIEF}(?:vinieron|llegaron|asistieron)`})\\s+(?:hoy\\s+)?(${PERSON}(?:\\s*,\\s*|\\s+(?:y|e)\\s+)${PERSON})`).exec(each)?.[1];
+  const alone = !denied && (others.length < 2 || (both && others.every((ref) => idsIn(both).some((id) => id === idOf(ref)))) || others.every((ref) => together.has(idOf(ref))));
+  const unsaid =
+    claim === "no_entregaron"
+      ? others.length > 1 && AFTER_ANNEX.test(each)
+      : claim && !alone && !readGroupPhrase(said) && (OTHER_STORY.test(each) || others.some((ref) => !saysOf(each, claim, [ref])));
   // «Regina sí vino, los demás no»: corregirían sólo a Regina y callarían lo del resto.
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.

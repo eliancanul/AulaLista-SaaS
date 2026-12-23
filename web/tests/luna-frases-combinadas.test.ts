@@ -574,6 +574,49 @@ describe("sin IA, con nombre y apellido sólo se anota a esa persona", () => {
     const { turn } = absent(text);
     expect(turn.payload.kind === "attendance" && new Set(turn.payload.affectedIds)).toEqual(new Set([idOf("Bruno"), idOf("Regina")]));
   });
+  it.each([
+    ["Bruno está enfermo y no vino", "absent", ["Bruno"]],
+    ["La mamá de Bruno me avisó que hoy no vino porque está enfermo", "absent", ["Bruno"]],
+    ["Bruno se quedó dormido y llegó tarde", "late", ["Bruno"]],
+    ["Faltó mi alumno Bruno", "absent", ["Bruno"]],
+    ["Bruno y Regina están enfermos y no vinieron", "absent", ["Bruno", "Regina"]],
+    ["Faltaron Bruno y Regina esta mañana", "absent", ["Bruno", "Regina"]],
+    ["Llegaron tarde Bruno y también Regina como siempre", "late", ["Bruno", "Regina"]],
+    ["Bruno y Regina faltaron Luna", "absent", ["Bruno", "Regina"]],
+    ["Bruno y Regina no vinieron, Luna", "absent", ["Bruno", "Regina"]],
+    ["Faltaron Bruno y Regina, Luna", "absent", ["Bruno", "Regina"]],
+    ["Faltaron Bruno y Regina con permiso", "absent", ["Bruno", "Regina"]],
+    ["Faltaron Bruno y Regina debido a la lluvia", "absent", ["Bruno", "Regina"]],
+  ] as const)("«%s»: el motivo no estorba", (text, status, names) => {
+    const repo = new MemoryGroupRepository(structuredClone(base));
+    const { turn } = runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+    expect(turn.userText).toBe(text);
+    expect(turn.payload.kind === "attendance" && new Set(turn.payload.affectedIds)).toEqual(new Set(names.map(idOf)));
+    for (const name of names) expect(attendanceStatusOf(repo.snapshot().attendance, idOf(name), TODAY)).toBe(status);
+  });
+  it.each(["El anexo 14 no lo hizo Bruno y Regina tampoco", "Bruno no hizo el anexo 14. Regina no lo trajo", "El anexo 14 no lo hicieron Bruno y Regina porque se enfermaron"])("«%s»: el anexo no lo entregaron los dos", (text) => {
+    const { payload } = absent(text).turn;
+    expect(payload.kind === "annex" && new Set(payload.affectedIds)).toEqual(new Set([idOf("Bruno"), idOf("Regina")]));
+  });
+  it.each([
+    "Bruno se enfermó y el 8 no vino",
+    "Bruno y el 8 se portaron mal y Regina no vino",
+    "Bruno y Regina avisaron que no vino Diego",
+    "Bruno, el 8 está enfermo y no vino",
+    "Faltó Bruno y el número 8 ya regresó",
+    "Faltó Bruno y el número 8 por fin vino",
+    "Faltaron Bruno y Regina, Diego está enfermo",
+    "Faltaron Bruno y el 8 llegó tarde",
+    "Bruno no trajo el anexo 14 y el número 8 se portó mal",
+    "Bruno no trajo el anexo 14, Regina perdió su lápiz",
+    "Bruno no trajo el anexo 14. El alumno número 8 está enfermo",
+    "Bruno no trajo el anexo 14 y el 8 no trajo la tarea",
+    "El anexo 14 no lo hizo Bruno, el número 8 está enfermo",
+    "Regina trabajó bien, no faltó",
+    "A Regina le faltó el uniforme",
+  ])("«%s»: es de otro, o no es una falta, y se pregunta", (text) => {
+    expect(absent(text).turn.payload.kind).toBe("limits");
+  });
   it("al preguntar por un anexo, el ejemplo es de anexo", () => {
     const { payload } = absent("Le falta el anexo 1 a Regina").turn;
     expect(JSON.stringify(payload)).toContain("anexo 1 no lo trajo");
