@@ -249,7 +249,9 @@ it.each(["ni Regina ni Bruno, los demás sí", "ni Regina, los demás ya"])("«A
   }
 });
 
-it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina", "Lunes: faltó Regina", "Mañana no viene Regina, faltó hoy Bruno", "El 1 de diciembre faltó Regina", "El 1ro de diciembre faltó Regina", "La semana pasada faltó Regina"])(
+it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie más", "El martes no vino Regina, los demás sí", "Ayer Regina llegó tarde, los demás a tiempo", "Ayer faltó Regina", "Lunes: faltó Regina", "Mañana no viene Regina, faltó hoy Bruno", "El 1 de diciembre faltó Regina", "El 1ro de diciembre faltó Regina", "La semana pasada faltó Regina",
+  "Faltaron Regina, Bruno y Mateo ayer", "Faltaron el 5, el 8 y el 12 ayer", "Llegaron tarde Regina, Bruno y Mateo el lunes", "Faltó Regina, fue el lunes", "Faltó Regina, el 1 de diciembre",
+  "Faltó Regina, la semana pasada", "Luna, se me olvidó ayer, faltó Regina"])(
   "sin IA, «%s» no se anota hoy",
   (text) => {
     const repo = new MemoryGroupRepository(structuredClone(base));
@@ -259,7 +261,7 @@ it.each(["Ayer faltó Regina, los demás sí", "Ayer sólo faltó Regina, nadie 
   },
 );
 
-it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina llegó tarde, los demás a tiempo", "El jueves pasado Regina llegó tarde, los demás a tiempo"])("con IA, «%s» no se guarda con la fecha de hoy", (text) => {
+it.each(["Ayer a Regina se le hizo tarde, los demás a tiempo", "El lunes Regina llegó tarde, los demás a tiempo", "El jueves pasado Regina llegó tarde, los demás a tiempo", "Ayer todos llegaron a tiempo menos Regina"])("con IA, «%s» no se guarda con la fecha de hoy", (text) => {
   const repo = new MemoryGroupRepository(structuredClone(base));
   const before = structuredClone(repo.snapshot());
   runDecision({ kind: "asistencia", estado: "retardo", todos: false, fecha: TODAY, alumnos: ["A1"], no_encontrados: [] }, text, maskStudents(text, base.students), repo, DEFAULT_PRINTER_PREFS);
@@ -303,6 +305,11 @@ describe("números de lista con el grupo", () => {
     ["Faltó Regina y once no vinieron", ["A1"], null],
     ["No vino Regina y 3 llegaron tarde", ["A1"], null],
     ["5 y 8 no vinieron", ["#5", "#8"], "falta"],
+    ["Sólo faltaron 7, 9 y 11", ["#7", "#9", "#11"], "falta"],
+    ["Vinieron todos, faltaron 7, 9 y 11", ["#7", "#9", "#11"], "falta"],
+    ["7 y 14 no vinieron, todos los demás sí", ["#7", "#14"], "falta"],
+    ["Vinieron todos menos 5 y 8", ["#5", "#8"], "falta"],
+    ["Vinieron 20 y 5 faltaron", ["#5", "#20"], null],
     ["#10 y #12 no vinieron, los demás tampoco", ["#10", "#12"], null],
     ["Regina y el 12 no vinieron, los demás tampoco", ["A1", "#12"], null],
     ["Vinieron todos, el 10 y el 12 llegaron tarde", ["#10", "#12"], "retardo"],
@@ -310,7 +317,7 @@ describe("números de lista con el grupo", () => {
     ["#10 y #12 sí vinieron, los demás no", ["#10", "#12"], "presente"],
     ["Regina y #12 llegaron tarde, los demás a tiempo", ["A1", "#12"], "retardo"],
     ["El 10 y el 12 sí vinieron", ["#10", "#12"], "presente"],
-    ["Vinieron todos, 5 y 8 llegaron tarde", ["#5", "#8"], null],
+    ["Vinieron todos, 5 y 8 llegaron tarde", ["#5", "#8"], "retardo"],
   ] as [string, string[], State | null][])("«%s»", (text, alumnos, truth) => {
     for (const estado of STATES) expect(run(text, estado, alumnos), estado).toBe(estado === truth ? "attendance" : "limits");
     if (!truth) expect(run(text, null, alumnos)).toBe("limits");
@@ -326,7 +333,8 @@ describe("números de lista con el grupo", () => {
   });
 });
 
-it.each(["5 y 8 no trajeron el anexo 1", "Todos trajeron el anexo 1, 5 y 8 no lo trajeron", "8 y Regina no vinieron", "Faltaron Regina y 8", "Faltaron 8 y Regina"])(
+it.each(["5 y 8 no trajeron el anexo 1", "Todos trajeron el anexo 1, 5 y 8 no lo trajeron", "8 y Regina no vinieron", "Faltaron Regina y 8", "Faltaron 8 y Regina", "5 no terminó el anexo 14", "A 5 y 8 les falta el anexo 14", "Anexo 14: 5 y 8 no",
+  "5 y 8 no han entregado el anexo 14", "Regina no terminó el anexo 1, 5 tampoco", "Retardo: Regina y 5"])(
   "sin IA, «%s»: el número sin «#» no se da por bueno",
   (text) => {
     const repo = new MemoryGroupRepository(structuredClone(base));

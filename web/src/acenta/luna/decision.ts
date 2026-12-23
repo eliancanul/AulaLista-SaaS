@@ -329,7 +329,7 @@ const unclear = (text: string, claim: Claim): LunaExecutionResult => ({
 });
 
 const looseNumber = (said: string) =>
-  /\b(?:falto|vino|trajo|hizo|entrego|cumplio|olvido|deben?|\w+(?:aron|ieron|jeron))\b/.test(said) &&
+  !/\b(?:imprim\w+|copias?|juegos|dame|haz|hazme|crea|genera|prepara|escribe|ideas?|preguntas?|ejercicios?)\b/.test(said) &&
   /\d/.test(
     said
       .replace(new RegExp(`\\b${DID_HOW_MANY}`, "g"), " ")
@@ -346,11 +346,12 @@ const OTHER_DAY = new RegExp(
 function isOtherDay(said: string, today: ISODate): boolean {
   const date = new Date(`${today}T12:00:00`);
   // «Regina no vino, desde ayer está con fiebre»: el comentario no dice cuándo faltó.
-  const fact = said
-    .replace(/\bporque\b[^,;.]*|\bdesde (?:ayer|antier|el \w+)/g, " ")
-    .split(/[,;.]|\bpero\b/)
-    .filter((part, i) => i === 0 || /\b(?:falt[oa]|faltaron|(?:no|si) (?:vin|asist|llego)|vinieron|tarde|retardo)/.test(part) || part.trim().split(/\s+/).length <= 2)
-    .join(", ");
+  const parts = said.replace(/\bporque\b[^,;.]*|\bdesde (?:ayer|antier|el \w+)/g, " ").split(/[,;.]|\bpero\b/);
+  const tells = (part: string) => /\b(?:falt[oa]|faltaron|(?:no|si) (?:vin|asist|llego)|vinieron|tarde|retardo)/.test(part);
+  const first = parts.findIndex(tells);
+  // Cuentan lo de antes de la falta, quien siga en la lista («…, Bruno y Mateo ayer») y una fecha a solas («…, fue el lunes»).
+  const alone = new RegExp(`^\\s*(?:(?:eso |esto )?(?:fue|era) |lo de )?(?:(?:el|la|este) )?(?:${OTHER_DAY.source})(?: pasad[oa])?\\s*$`);
+  const fact = parts.filter((part, n) => first < 0 || n <= first || tells(part) || new RegExp(PERSON).test(part.replace(/\d{1,2}(?:ro|ero)? de \w+/g, " ")) || alone.test(part)).join(", ");
   const rest = fact
     .replace(new RegExp(`\\b(?:manana|el (?:${DAY})) (?:ya )?(?:trae|regresa|vuelve)\\b|\\b(?:trae|regresa|vuelve|(?<!no )viene)[^,;.]*? (?:manana|el (?:${DAY}))\\b`, "g"), " ")
     .replace(new RegExp(`\\b${date.getDate()} de ${[...MONTHS][date.getMonth()]}\\b`, "g"), " ")
