@@ -405,7 +405,7 @@ describe("ejecutar la decisión", () => {
       expect(repo.snapshot()).toEqual(before);
     });
 
-    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde"])(
+    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde", "porque faltó a entregar la lectura", "que faltó de terminar", "que llegó tarde con el trabajo"])(
       "«…menos Regina, %s» habla del trabajo y no toca la asistencia",
       (why) => {
         const { repo, decide, local } = lists("Experimento del agua");
@@ -422,6 +422,7 @@ describe("ejecutar la decisión", () => {
         const { repo, decide, local } = lists("Experimento del agua");
         const before = structuredClone(repo.snapshot());
         decide(text, { kind: "calificar", tipo: "rubrica", producto: "" });
+        decide(text, cotejo(""));
         local(text);
         expect(repo.snapshot()).toEqual(before);
       },

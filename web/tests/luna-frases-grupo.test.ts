@@ -3,11 +3,16 @@
  * con todas las decisiones posibles: sólo la correcta se guarda; con otra, se pregunta.
  */
 import { describe, expect, it } from "vitest";
+import { attendanceStatusOf } from "../src/acenta/grupo";
 import { MemoryGroupRepository, TODAY, buildGroupState } from "../src/acenta/grupo/demo";
-import { DEFAULT_PRINTER_PREFS, maskStudents, runDecision, type GroupDecision } from "../src/acenta/luna";
+import { DEFAULT_PRINTER_PREFS, maskStudents, runDecision, runLocalCommand, type GroupDecision } from "../src/acenta/luna";
 
 const PHRASES = {
   "faltó": [
+    "Están todos menos Regina",
+    "Tengo a todos menos a Regina",
+    "De todo el grupo la única que faltó fue Regina",
+    "Vinieron todos, Regina no",
     "Todos vinieron menos Regina",
     "Hoy vinieron todos, menos Regina que está enferma",
     "Vinieron todos menos Regina porque anda mala",
@@ -31,12 +36,23 @@ const PHRASES = {
     "Nadie faltó, sólo Regina",
   ],
   "llegó tarde": [
+    "A Regina se le hizo tarde, los demás todos a tiempo",
+    "Nadie llegó tarde, sólo Regina",
     "Todos llegaron temprano, Regina llegó tarde",
     "Todos a tiempo menos Regina que llegó tarde",
     "Llegó tarde Regina, todos los demás a tiempo",
     "Todos puntuales, Regina con retardo",
   ],
   "vino o entregó": [
+    "Vinieron todos, Regina también",
+    "Hoy vinieron todos, incluida Regina",
+    "Todos entregaron el anexo 1, también Regina",
+    "Regina no faltó, vinieron todos",
+    "Todos faltaron, Regina no",
+    "Regina no faltó, los demás sí",
+    "No vino más que Regina",
+    "Hoy faltaron muchos, sólo vino Regina",
+    "Regina no llegó tarde, los demás sí",
     "Todos llegaron tarde menos Regina",
     "Faltaron todos menos Regina",
     "No vino nadie, sólo Regina",
@@ -98,6 +114,48 @@ describe.each(Object.entries(PHRASES) as [Truth, string[]][])("Regina %s", (trut
       }
     }
   });
+});
+
+describe.each(Object.entries(PHRASES) as [Truth, string[]][])("sin IA, Regina %s", (truth, phrases) => {
+  it.each(phrases)("«%s» se guarda bien o se pregunta", (text) => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = structuredClone(repo.snapshot());
+    const { payload } = runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn;
+    if (payload.kind === "limits") return expect(repo.snapshot()).toEqual(before);
+    if (payload.kind === "annex") return expect(truth).toBe("no entregó");
+    const regina = before.students.find((s) => s.name.includes("Regina"))!.id;
+    const status = attendanceStatusOf(repo.snapshot().attendance, regina, TODAY);
+    expect(status).toBe({ "faltó": "absent", "llegó tarde": "late", "vino o entregó": "present", "no entregó": "" }[truth]);
+  });
+});
+
+it.each([
+  "Regina no vino, los demás tampoco",
+  "Faltó Regina y todos los demás",
+  "Nadie vino, ni Regina",
+  "Faltaron todos, también Regina",
+  "Regina no trajo el anexo 1, los demás tampoco",
+  "Todos llegaron tarde y Regina no vino",
+  "Todos vinieron menos Regina, Bruno llegó tarde",
+])("«%s»: el resto no queda como presente", (text) => {
+  const negative = /anexo/.test(text) ? [annex("no_entregaron")] : [attendance("falta"), attendance("retardo")];
+  const runs = negative.map((decision) => (repo: MemoryGroupRepository) =>
+    runDecision(decision, text, maskStudents(text, repo.snapshot().students), repo, DEFAULT_PRINTER_PREFS)!);
+  if (text.includes("Bruno")) runs.length = 0; // Con IA sí es correcto anotar a Regina y avisar de Bruno.
+  runs.push((repo) => runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS));
+  for (const run of runs) {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = structuredClone(repo.snapshot());
+    expect(run(repo).turn.payload.kind).toBe("limits");
+    expect(repo.snapshot()).toEqual(before);
+  }
+});
+
+it("sin IA, «Todos hicieron el anexo 1 y faltó Regina» no es una inasistencia", () => {
+  const repo = new MemoryGroupRepository(buildGroupState());
+  const before = structuredClone(repo.snapshot());
+  runLocalCommand("Todos hicieron el anexo 1 y faltó Regina", repo, DEFAULT_PRINTER_PREFS);
+  expect(repo.snapshot()).toEqual(before);
 });
 
 it("«Anexo 1: todos menos Regina» no dice qué hicieron: pregunta siempre", () => {
