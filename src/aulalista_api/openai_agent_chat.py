@@ -114,8 +114,11 @@ DOCUMENT_RULE = (
     "versión completa corregida. En ese caso «mensaje» es de una o dos frases: qué "
     "preparaste y qué conviene revisar, sin copiar el contenido. El sistema lo convierte "
     "en PDF y lo guarda en Documentos por su cuenta; no pidas al docente que lo copie ni "
-    "que lo guarde. Si sólo conversas, orientas, preguntas o respondes una duda, "
-    "«documento» es null y «mensaje» lleva la respuesta."
+    "que lo guarde. Si sólo conversas, orientas, preguntas, explicas o respondes una "
+    "duda, «documento» es null y «mensaje» lleva la respuesta completa, aunque sea larga "
+    "o tenga lista: «¿cómo explico…?», «dame ideas para…», «¿qué me recomiendas?» son "
+    "conversación. Es material sólo si pide hacer, preparar, redactar o cambiar algo para "
+    "su clase, su planeación, las familias o la dirección."
 )
 
 # El contenido se convierte a PDF desde Markdown; LaTeX no se ve bien.
