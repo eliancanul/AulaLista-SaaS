@@ -38,7 +38,9 @@ Base aprobada el 23 de diciembre de 2026: [mockups/0025](mockups/0025), imágene
 
 ## Catálogo de dibujos
 
-Trazos propios en `worksheet_icons.py`, con nombre, género, plural y división silábica. Primer catálogo: manzana, naranja, plátano, pera, casa, luna, gato, mesa, barco, libro, sol, flor, árbol, pelota, pez, vaso, más los letreros de la imagen 4 (lavabo, basura, salida). Luego animales, comida, escuela, casa, transporte, naturaleza y ropa. Agregar uno es agregar una entrada.
+![62 dibujos](mockups/0025/12-catalogo-dibujos.png)
+
+Trazos propios en `worksheet_icons.py`, con nombre, género, plural y división silábica. Son 62, los de la lámina. Agregar uno es agregar una entrada con su división silábica.
 
 ## Encaje
 
