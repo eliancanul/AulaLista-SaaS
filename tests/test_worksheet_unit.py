@@ -674,6 +674,110 @@ def _syllables_sheet(dibujo, silabas_):
     return Worksheet.model_validate({"ejercicios": [silabas(words)]})
 
 
+# clave, nombre, género, plural y sílabas; revisados uno por uno en #245.
+CATALOG = """
+manzana manzana f manzanas man-za-na
+naranja naranja f naranjas na-ran-ja
+platano plátano m plátanos plá-ta-no
+pera pera f peras pe-ra
+casa casa f casas ca-sa
+luna luna f lunas lu-na
+gato gato m gatos ga-to
+mesa mesa f mesas me-sa
+barco barco m barcos bar-co
+libro libro m libros li-bro
+sol sol m soles sol
+flor flor f flores flor
+arbol árbol m árboles ár-bol
+pelota pelota f pelotas pe-lo-ta
+pez pez m peces pez
+vaso vaso m vasos va-so
+lavabo lavabo m lavabos la-va-bo
+basura basura f basuras ba-su-ra
+salida salida f salidas sa-li-da
+perro perro m perros pe-rro
+conejo conejo m conejos co-ne-jo
+pajaro pájaro m pájaros pá-ja-ro
+pato pato m patos pa-to
+vaca vaca f vacas va-ca
+oso oso m osos o-so
+rana rana f ranas ra-na
+mariposa mariposa f mariposas ma-ri-po-sa
+tortuga tortuga f tortugas tor-tu-ga
+pan pan m panes pan
+huevo huevo m huevos hue-vo
+tomate tomate m tomates to-ma-te
+zanahoria zanahoria f zanahorias za-na-ho-ria
+elote elote m elotes e-lo-te
+uva uva f uvas u-va
+helado helado m helados he-la-do
+lapiz lápiz m lápices lá-piz
+mochila mochila f mochilas mo-chi-la
+tijera tijera f tijeras ti-je-ra
+taza taza f tazas ta-za
+silla silla f sillas si-lla
+cama cama f camas ca-ma
+llave llave f llaves lla-ve
+reloj reloj m relojes re-loj
+puerta puerta f puertas puer-ta
+vela vela f velas ve-la
+foco foco m focos fo-co
+dado dado m dados da-do
+camion camión m camiones ca-mión
+tren tren m trenes tren
+avion avión m aviones a-vión
+bicicleta bicicleta f bicicletas bi-ci-cle-ta
+nube nube f nubes nu-be
+estrella estrella f estrellas es-tre-lla
+hoja hoja f hojas ho-ja
+gota gota f gotas go-ta
+montana montaña f montañas mon-ta-ña
+globo globo m globos glo-bo
+zapato zapato m zapatos za-pa-to
+bota bota f botas bo-ta
+camisa camisa f camisas ca-mi-sa
+corazon corazón m corazones co-ra-zón
+campana campana f campanas cam-pa-na
+"""
+
+
+def test_every_drawing_keeps_its_reviewed_words():
+    rows = [
+        f"{key} {i.nombre} {i.genero} {i.plural} {'-'.join(i.silabas)}"
+        for key, i in ICONS.items()
+    ]
+    assert sorted(rows) == sorted(CATALOG.split("\n")[1:-1])
+
+
+@pytest.mark.parametrize(
+    ("drawing", "many", "missing", "won"),
+    [
+        ("nube", "Debe haber 9 nubes", "Dibuja las que faltan", "la nube"),
+        ("sol", "Debe haber 9 soles", "Dibuja los que faltan", "el sol"),
+    ],
+)
+def test_the_sentences_agree_with_the_gender(drawing, many, missing, won):
+    sheet = Worksheet.model_validate(
+        {
+            "ejercicios": [
+                {"tipo": "completar_a", "dibujo": drawing, "hay": 4, "meta": 9},
+                {
+                    "tipo": "votos",
+                    "opciones": [
+                        {"dibujo": drawing, "votos": 5},
+                        {"dibujo": "gato", "votos": 3},
+                        {"dibujo": "vaca", "votos": 1},
+                    ],
+                },
+            ]
+        }
+    )
+    page = PdfReader(BytesIO(render_worksheet(sheet, title="Prueba"))).pages[0]
+    text = " ".join(page.extract_text().split())
+    for expected in (many, missing, won):
+        assert expected in text
+
+
 def test_syllables_must_be_the_catalog_division():
     for name, icon in ICONS.items():
         if len(icon.silabas) > 1 and name not in ("barco", "manzana"):

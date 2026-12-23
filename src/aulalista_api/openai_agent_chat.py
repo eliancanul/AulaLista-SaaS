@@ -33,7 +33,9 @@ from aulalista_api.worksheet_rules import (
     MAX_SHEETS,
     ProductSheet,
     SheetError,
+    asks_several_sheets,
     build_sheet,
+    join_sheets,
     sheets_schema,
     worksheet_grade,
     worksheet_instructions,
@@ -206,9 +208,10 @@ def _reply_schema(grade: int | None, sheets: int | None = None) -> dict[str, Any
             "items": {"type": "string", "enum": pda_keys(grade)},
             "maxItems": MAX_PDAS,
         }
-    fields["contenido"] = {"type": "string"}
     if sheets is not None:
+        # Antes del contenido: así las sesiones citan hojas que ya existen.
         fields["hojas"], schema["$defs"] = sheets_schema(sheets)
+    fields["contenido"] = {"type": "string"}
     document["properties"] = fields
     document["required"] = list(fields)
     return schema
@@ -955,11 +958,15 @@ class OpenAIAgentChatProvider:
             reply = _add_usage(reply, second_usage)
 
         lost = max(len(chosen.failures), first.asked - len(chosen.sheets))
+        sheets = chosen.sheets
+        if chosen.document is None and not asks_several_sheets(messages):
+            # Con material, las sesiones citan cada hoja por su título: no se unen.
+            sheets = join_sheets(sheets, chosen.title)
         return replace(
             reply,
             text=_final_text(chosen, lost),
             document=chosen.document,
-            sheets=chosen.sheets,
+            sheets=sheets,
             sheets_title=chosen.title,
             retried=retried,
         )

@@ -125,7 +125,7 @@ def test_sheets_are_offered_only_when_asked(text, expected):
 
 def test_planning_offers_sheets_with_the_official_pdas():
     fields = document_fields(payload("Hazme la planeación de plantas"))
-    assert list(fields) == ["titulo", "pda", "contenido", "hojas"]
+    assert list(fields) == ["titulo", "pda", "hojas", "contenido"]
 
 
 @pytest.mark.parametrize(
@@ -315,3 +315,58 @@ def test_the_written_problem_asks_the_teacher_to_check_it():
     assert got.text.endswith(
         "Revisa la respuesta del problema en la hoja de respuestas."
     )
+
+
+LINE = {
+    "tipo": "recta_fraccion",
+    "fracciones": [
+        {"numerador": 1, "denominador": 4},
+        {"numerador": 7, "denominador": 8},
+    ],
+}
+READ = {
+    "tipo": "leer_fraccion",
+    "figuras": [{"partes": 2, "rayadas": 1}, {"partes": 8, "rayadas": 5}],
+}
+
+
+def test_half_empty_sheets_are_joined_on_one_page():
+    """Tres hojas de un ejercicio gastan papel: si caben, salen en una."""
+    loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE), sheet("Contamos", COUNT)]
+    text = "Dame ejercicios de fracciones"
+    result = ask(Model(reply(loose, title="Fracciones")), text, "3.º A")
+    (joined,) = result.sheets
+    assert joined.title == "Fracciones"
+    assert [e.tipo for e in joined.worksheet.ejercicios] == [
+        "leer_fraccion",
+        "recta_fraccion",
+        "contar",
+    ]
+    assert "7/8" in PdfReader(BytesIO(joined.answers_pdf)).pages[0].extract_text()
+    assert "no salió" not in result.text
+
+
+def test_sheets_stay_apart_when_asked_cited_or_too_long():
+    loose = [sheet("Leemos", READ), sheet("Ubicamos", LINE)]
+    apart = ask(Model(reply(loose)), "Hazme dos hojas de fracciones", "3.º A")
+    assert [s.title for s in apart.sheets] == ["Leemos", "Ubicamos"]
+    cited = reply(loose, content="## Sesión 1\n\nUsa la hoja «Leemos».")
+    planned = ask(Model(cited), "Dame ejercicios de fracciones", "3.º A")
+    assert [s.title for s in planned.sheets] == ["Leemos", "Ubicamos"]
+    rows = {**COUNT, "filas": [{"dibujo": "sol", "cantidad": 2}] * 5}
+    full = [sheet("Uno", rows, rows), sheet("Dos", rows, rows)]
+    assert len(ask(Model(reply(full))).sheets) == 2
+
+
+def test_the_ai_never_writes_the_reading_rule():
+    """Salía larga y a veces falsa; las consignas ya las pone el sistema."""
+    fields = document_fields(payload("Dame ejercicios de fracciones"))
+    assert "regla" not in fields["hojas"]["items"]["properties"]
+    built = build_sheet(sheet(regla="Divide cada figura."), 3)
+    assert built.worksheet.regla is None
+
+
+def test_the_ai_gets_the_syllables_of_every_drawing():
+    instructions = payload("Hazme una hoja de sílabas")["instructions"]
+    for key, icon in ICONS.items():
+        assert f"{key} ({'-'.join(icon.silabas)})" in instructions

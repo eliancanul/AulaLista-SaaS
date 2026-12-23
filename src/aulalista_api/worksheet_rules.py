@@ -116,6 +116,8 @@ def _schema_text(grade: int) -> str:
         banned = {mapping[kind] for kind in _FRACTION_TYPES}
         options = [option for option in options if option["$ref"] not in banned]
         exercises["items"]["oneOf"] = options
+    # Las consignas y las reglas de votos y jarras las pone el sistema.
+    del raw["properties"]["regla"]
     sheet = _strict(raw)
     sheet["properties"] = {
         "titulo": {"type": "string", "maxLength": MAX_TITLE_CHARS},
@@ -162,12 +164,12 @@ _TYPES = {
     "comparar": "comparar: dos dibujos distintos con cantidades distintas; encierra dónde hay más.",
     "completar_a": "completar_a: hay menos que la meta (hasta 10); dibuja los que faltan.",
     "silabas": (
-        "silabas: 3 a 6 dibujos distintos; las sílabas, juntas, forman exactamente el "
-        "nombre del dibujo, con sus acentos; «falta» es la posición (desde 0) de la que se "
+        "silabas: 3 a 6 dibujos distintos; copia sus sílabas tal como "
+        "vienen en la lista de dibujos; «falta» es la posición (desde 0) de la que se "
         "completa."
     ),
     "relacionar": "relacionar: 3 a 5 pares dibujo y palabra, sin repetir; une con una línea.",
-    "escribir": "escribir: consigna, hasta 3 dibujos, 1 a 4 renglones; «recuadro» para dibujar.",
+    "escribir": "escribir: para escribir nombres, frases o textos; consigna que se entienda sola, hasta 3 dibujos, 1 a 4 renglones; «recuadro» para dibujar.",
     "votos": (
         "votos: 3 o 4 dibujos distintos con 1 a 8 votos y una sola ganadora; el sistema "
         "pone las preguntas."
@@ -191,12 +193,20 @@ def worksheet_instructions(grade: int) -> str:
         if grade >= 3 or kind not in _FRACTION_TYPES
     ]
     early = (
-        f" En {grade}.º: letra grande, consignas, reglas y problemas de "
+        f" En {grade}.º: letra grande, consignas y problemas de "
         f"{MAX_EARLY_WORDS} palabras o menos, y un dibujo en cada reactivo."
+        " Las fracciones todavía no tienen hoja: van en «contenido»."
         if grade < 3
         else ""
     )
-    drawings = ", ".join(f"{key} ({ICONS[key].nombre})" for key in sorted(ICONS))
+    fractions = (
+        "; leer_fraccion, colorear_fraccion y recta_fraccion; jarras y uno o dos problemas"
+        if grade >= 3
+        else ""
+    )
+    drawings = ", ".join(
+        f"{key} ({'-'.join(ICONS[key].silabas)})" for key in sorted(ICONS)
+    )
     return "\n".join(
         [
             "HOJAS DE TRABAJO CON DIBUJOS",
@@ -204,20 +214,23 @@ def worksheet_instructions(grade: int) -> str:
             "calcula las respuestas y hace la hoja de respuestas aparte. Nunca escribas las "
             "respuestas ni la hoja en «contenido» o «mensaje».",
             f"De 0 a {MAX_SHEETS} hojas, cada una con un título corto y distinto y de 1 a 4 "
-            "ejercicios, de fácil a difícil; debe caber en una página carta, así que mejor "
-            "pocos ejercicios. Una sola regla de lectura por hoja («regla», o null); las "
-            "hojas con votos o jarras ya traen la suya, pon null y no las juntes. Preguntas "
+            "ejercicios, de fácil a difícil. Llena la página carta sin pasarte: junta en la "
+            "misma hoja 2 o 3 ejercicios del mismo tema en vez de hacer otra. Medidas que "
+            "caben bien: contar con 5 filas y dos completar_a; silabas con 6 palabras y "
+            "relacionar con 4; tres comparar y un completar_a; cuatro completar_a"
+            f"{fractions}. votos va solo. Preguntas "
             f"cortas.{early}",
             f"Las hojas van ligadas a lo que se pide o se planea, en {grade}.º. Usa un tipo "
             "sólo si de verdad enseña el tema; si ninguno sirve, «hojas» va vacío y el "
-            "ejercicio va en «contenido». Si sólo pidió la hoja, «contenido» va vacío y "
-            "«titulo» es el tema. En una planeación, las sesiones citan cada hoja por su "
-            "título. Si corrige («hazla más fácil»), devuelve las hojas completas nuevas a "
+            "material va completo en «contenido», sin mencionar las hojas. Si sólo pidió la hoja, «contenido» va vacío y "
+            "«titulo» es el tema. En una planeación agrega siempre al menos una hoja si algún "
+            "tipo practica el tema (contar, comparar, sumar, sílabas, palabras, escribir, votos, "
+            "fracciones, litros), y la sesión que la usa la cita por su título. Si corrige («hazla más fácil»), devuelve las hojas completas nuevas a "
             "partir de los datos de [Hojas entregadas]. Nunca pongas nombres ni datos de "
             "alumnos.",
             "Tipos:",
             *(f"- {line}" for line in kinds),
-            f"Dibujos (no hay otros): {drawings}.",
+            f"Dibujos, con sus sílabas (no hay otros): {drawings}.",
         ]
     )
 
@@ -247,8 +260,7 @@ def _check_grade(worksheet: Worksheet, grade: int) -> None:
     for exercise in worksheet.ejercicios:
         if exercise.tipo in _FRACTION_TYPES:
             raise SheetError("Las fracciones empiezan en 3.º.")
-    written = [worksheet.regla or ""]
-    written += [getattr(e, "consigna", "") for e in worksheet.ejercicios]
+    written = [getattr(e, "consigna", "") for e in worksheet.ejercicios]
     written += [getattr(e, "texto", "") for e in worksheet.ejercicios]
     for text in written:
         if _words(text) > MAX_EARLY_WORDS:
@@ -262,6 +274,7 @@ def build_sheet(raw: Any, grade: int) -> ProductSheet:
     if not isinstance(raw, dict):
         raise SheetError("La hoja no tiene la forma pedida.")
     data = dict(raw)
+    data.pop("regla", None)
     title = " ".join(str(data.pop("titulo", "")).split())
     if not title or len(title) > MAX_TITLE_CHARS or not title.isprintable():
         raise SheetError("El título está vacío o es demasiado largo.")
@@ -281,6 +294,36 @@ def build_sheet(raw: Any, grade: int) -> ProductSheet:
     except WorksheetError as error:
         raise SheetError(_LAYOUT.get(error.code, error.code)) from None
     return ProductSheet(title, worksheet, pdf, answers)
+
+
+def _join(first: ProductSheet, second: ProductSheet, title: str) -> ProductSheet | None:
+    try:
+        both = Worksheet(
+            ejercicios=[*first.worksheet.ejercicios, *second.worksheet.ejercicios]
+        )
+        pdf = render_worksheet(both, title=title)
+        return ProductSheet(title, both, pdf, render_answer_sheet(both, title=title))
+    except (ValidationError, WorksheetError):
+        return None
+
+
+def join_sheets(sheets: Sequence[ProductSheet], topic: str) -> tuple[ProductSheet, ...]:
+    """Une hojas seguidas que caben en una página, para no imprimir hojas medio vacías."""
+    out: list[ProductSheet] = []
+    for sheet in sheets:
+        title = topic if 0 < len(topic) <= MAX_TITLE_CHARS else sheet.title
+        joined = _join(out[-1], sheet, title) if out else None
+        if joined:
+            out[-1] = joined
+        else:
+            out.append(sheet)
+    return tuple(out)
+
+
+def asks_several_sheets(messages: Sequence[dict[str, str]]) -> bool:
+    """«Hazme dos hojas»: si las pidió por separado, no se unen."""
+    said = [m["content"] for m in messages if m["role"] == "user"]
+    return bool(said) and re.search(r"\bhojas\b", said[-1].lower()) is not None
 
 
 _LAYOUT = {
