@@ -519,10 +519,13 @@ function Workspace({
           : undefined,
       ),
   );
-  const groupRepo = useSyncExternalStore(
+  const managedRepo = useSyncExternalStore(
     groupRepoManager.subscribe,
     groupRepoManager.snapshot,
   );
+  // Al cambiar de grupo hay un render con el repositorio anterior: entregarlo guardaría lo de un grupo en otro.
+  const groupRepo =
+    IS_DEMO || managedRepo?.snapshot().group.id === schoolState.activeSchoolId ? managedRepo : null;
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const groupMemory = useRef<Map<string, unknown>>(new Map());

@@ -412,6 +412,22 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await context.setOffline(false);
   await replayed;
   expect(operationPaths).toHaveLength(1);
+
+  // La red vuelve estando en 5.º B, que también tiene un #1: lo pendiente espera y se guarda sólo en 4.º A.
+  await context.setOffline(true);
+  await composer.fill("#1 sí vino");
+  await composer.press("Enter");
+  await switchSchool(page, "Primaria Juárez");
+  const otherLoaded = page.waitForResponse((r) => /\/groups\/[^/]+$/.test(new URL(r.url()).pathname) && r.ok());
+  await context.setOffline(false);
+  await otherLoaded;
+  const back = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/operations") && r.status() === 201,
+  );
+  await switchSchool(page, "Primaria Reforma");
+  await back;
+  expect(new Set(operationPaths).size).toBe(1);
+  expect(pageErrors).toEqual([]);
   await page.reload();
   await expect(accountBtn).toBeVisible();
   await openSection(page, "Bitácora");
@@ -475,6 +491,36 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
       .getByRole("group", { name: "Asistencia de Cárdenas Soto, Valentina" })
       .getByRole("button", { name: "Retardo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+
+  // ------------------------------------------------------------------ (e2) Material de Luna: escribiendo, tarjeta y panel con pestañas
+  await openSection(page, "Inicio");
+  await page.route("**/agent-chat/channels/*/turns", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.continue();
+  });
+  const docCards = page.locator(".turn-doc");
+  for (const [i, topic] of ["fracciones", "el agua"].entries()) {
+    await composer.fill(`Haz una planeación de ${topic}`);
+    await composer.press("Enter");
+    // El mensaje sale del composer enseguida y Luna aparece escribiendo.
+    await expect(page.locator(".chat-turn.is-sending")).toContainText(topic);
+    await expect(page.locator(".luna-typing i")).toHaveCount(3);
+    await expect(composer).toHaveValue("");
+    await expect(docCards).toHaveCount(i + 1);
+    await expect(page.locator(".luna-typing")).toHaveCount(0);
+  }
+  const sidePanel = page.getByRole("complementary", { name: "Panel lateral" });
+  for (const i of [0, 1]) {
+    await docCards.nth(i).getByRole("button", { name: "Abrir" }).click();
+    await expect(sidePanel.getByRole("tab")).toHaveCount(i + 1);
+    await expect(sidePanel.getByRole("tabpanel").getByText(/^Página 1\. .*\S/)).toBeAttached();
+  }
+  await expect(composer).toBeVisible();
+  await sidePanel.getByRole("tab").first().click();
+  await sidePanel.getByRole("button", { name: /^Cerrar (?!todo|panel)/ }).first().click();
+  await expect(sidePanel.getByRole("tab")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(sidePanel).toHaveCount(0);
 
   // ------------------------------------------------------------------ (f) Exact confirmation delete + privacy + clean console
   await openSection(page, "Alumnos");

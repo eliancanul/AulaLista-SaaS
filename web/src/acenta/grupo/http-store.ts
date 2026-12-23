@@ -335,6 +335,7 @@ export class HttpGroupRepository implements GroupRepository {
   private readonly validationErrors = new Map<string, GroupValidationEntry>();
   private phase: GroupSaveState["phase"] = "idle";
   private loaded = false;
+  private firstLoad: Promise<boolean> | null = null;
   private lastOperationId: string | null = null;
   private saveStateCache: GroupSaveState | null = null;
   private flushing = false;
@@ -544,7 +545,16 @@ export class HttpGroupRepository implements GroupRepository {
     };
   }
 
-  async load(): Promise<boolean> {
+  /** Mientras no termine la primera carga hay una sola: otra más vieja taparía lo que se guarde al terminar. */
+  load(): Promise<boolean> {
+    if (this.loaded) return this.fetchGroup();
+    this.firstLoad ??= this.fetchGroup().finally(() => {
+      this.firstLoad = null;
+    });
+    return this.firstLoad;
+  }
+
+  private async fetchGroup(): Promise<boolean> {
     if (this.closed) return false;
     this.phase = "loading";
     this.emit();

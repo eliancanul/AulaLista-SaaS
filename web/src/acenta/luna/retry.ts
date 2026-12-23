@@ -2,6 +2,17 @@ import type { GroupRepository } from "../grupo";
 import { runLunaCommand } from "./lunaEngine";
 import type { LunaTurn, PrinterPrefs } from "./types";
 
+/** Una corrección tapa la tarjeta anterior, salvo que siga pendiente: esa aún debe enviarse, en su orden. */
+export function appendTurn(
+  turns: readonly LunaTurn[],
+  { turn, replacesKind }: Pick<ReturnType<typeof runLunaCommand>, "turn" | "replacesKind">,
+): LunaTurn[] {
+  const updated = turns.map((t) =>
+    replacesKind && t.payload.kind === replacesKind && t.status !== "pending" ? { ...t, status: "replaced" as const } : t,
+  );
+  return [...updated, turn];
+}
+
 /** Con red y con el grupo ya cargado: antes, la orden correría contra un grupo vacío y se perdería. */
 export function canReplay(repo: GroupRepository | null | undefined, online: boolean): repo is GroupRepository {
   return Boolean(repo) && online && repo?.saveState?.().loaded !== false;
