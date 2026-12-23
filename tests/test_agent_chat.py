@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
@@ -686,6 +687,7 @@ def _teacher_chat(client, sender, email, subjects):
             headers={**headers, "Idempotency-Key": str(uuid4())},
         )
 
+    ask.headers = headers
     return base, url, ask
 
 
@@ -732,6 +734,66 @@ def test_material_survives_failed_and_small_talk_turns(auth_factory, monkeypatch
         assert sent().count("[Documento entregado]") == 2
         last = [m for m in fake.calls[-1][1] if "[Documento entregado]" in m["content"]]
         assert "versión dos" in last[-1]["content"]
+        # El turno del grupo y su copia en la materia no se repiten.
+        asked = [m["content"] for m in fake.calls[-1][1]]
+        assert asked.count("Haz una planeación de fracciones") == 1
+
+
+def test_corrections_without_subject_never_displace_the_requested_one(
+    auth_factory, monkeypatch
+):
+    """Con respuestas neutras la corrección queda sin materia: no hay de quién heredarla."""
+    factory, sender = auth_factory
+    fake = FakeAgentChatProvider()
+    generate = fake.generate
+    monkeypatch.setattr(
+        fake, "generate", lambda **kw: replace(generate(**kw), text="Listo.")
+    )
+    with factory() as client:
+        client.app.state.agent_chat._explicit_provider = fake
+        base, url, ask = _teacher_chat(
+            client,
+            sender,
+            "teacher-pdf-neutras@example.test",
+            ["Matemáticas", "Español"],
+        )
+
+        def delivered():
+            return [
+                m["content"]
+                for m in fake.calls[-1][1]
+                if "[Documento entregado]" in m["content"]
+            ]
+
+        for text in (
+            "Haz una planeación de Matemáticas: original",
+            "Haz una planeación de Español: cuento",
+            "Corrige esa planeación: rúbrica",
+            "Corrige esa planeación: tarea",
+        ):
+            turn = ask(text).json()["turn"]
+            assert turn["document"], text
+        assert turn["delegated_subject_id"] is None
+
+        assert ask("Haz más fácil la de Matemáticas").status_code == 201
+        first, second = delivered()
+        assert "original" in first and "tarea" in second
+
+        # Reiniciar el contexto del grupo también deja atrás sus materiales.
+        channel = client.get(url).json()["channel"]
+        reset = client.post(
+            f"{url}/context",
+            json={
+                "notes": "",
+                "reset": True,
+                "agent_kind": "orchestrator",
+                "group_id": channel["group_id"],
+            },
+            headers={**ask.headers, "Idempotency-Key": str(uuid4())},
+        )
+        assert reset.status_code in (200, 201), reset.text
+        assert ask("Agrégale una rúbrica").status_code == 201
+        assert delivered() == []
 
 
 def test_routed_turn_skips_materials_of_other_subjects(auth_factory):
@@ -813,6 +875,35 @@ def test_reply_drops_characters_postgres_cannot_store():
     assert text == "Lista ."
     assert document.title == "Rúbrica"
     assert document.markdown == "# A 😀 b"
+
+
+@pytest.mark.parametrize(
+    ("status", "output"),
+    [
+        ("incomplete", "{}"),
+        (
+            "completed",
+            '{"mensaje": "Lista.", "documento": {"titulo": "A", "contenido": " "}}',
+        ),
+    ],
+)
+def test_rejected_reply_still_reports_what_it_cost(status, output):
+    body = {
+        "status": status,
+        "output_text": output,
+        "usage": {"input_tokens": 1000, "output_tokens": 8192},
+    }
+    provider = OpenAIAgentChatProvider(
+        api_key="synthetic", transport=lambda *_a: (200, json.dumps(body).encode())
+    )
+    context = AgentPromptContext(
+        agent_kind="orchestrator", school_name="E", grade="4", shift="M"
+    )
+    with pytest.raises(AgentChatProviderError) as error:
+        provider.generate(
+            context=context, messages=[{"role": "user", "content": "Hola"}]
+        )
+    assert error.value.reply.estimated_cost_usd == Decimal("0.004196")
 
 
 def test_material_over_the_pdf_limit_is_an_error_not_a_cut():
