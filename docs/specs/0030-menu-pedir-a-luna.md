@@ -1,0 +1,20 @@
+# 0030 · El menú «+» le pide los materiales a Luna
+
+Propuesta, pendiente de aprobación: [mockups/0030](mockups/0030). Sigue a [0029](0029-juegos-imprimibles.md).
+
+## Problema
+
+- En Inicio, el menú «+» se abre hacia arriba y se sale de la pantalla: a 1440×900 no se ven sus primeras opciones.
+- Tiene once opciones en cuatro grupos, y «Ir a Anexos» lleva a un formulario que rellena plantillas genéricas.
+
+## Qué cambia
+
+1. El menú tiene dos grupos. **Pídeselo a Luna:** hoja de ejercicios, juego para repasar, lectura con preguntas, rúbrica o lista de cotejo, planeación. **Mi grupo:** pasar lista, registrar anexos, contexto.
+2. Una opción del primer grupo escribe la petición en el cuadro y deja seleccionado «[tema]» para escribir encima. No envía nada, y si ya había un mensaje pregunta antes de cambiarlo, como en Proyectos. No se puede enviar mientras quede «[tema]».
+3. El menú siempre cabe en la pantalla: se abre hacia donde hay lugar y, si no alcanza, se desplaza por dentro.
+4. En Anexos se retira el formulario de crear con plantillas. Los anexos guardados se siguen abriendo, editando e imprimiendo.
+5. Lo que sale del menú se puede seguir haciendo: calificar y consultar faltas, desde Escuela o con una frase.
+
+## Por comprobar antes de construir
+
+Que cada opción que se quita tenga hoy otra entrada; si alguna no la tiene, se queda.
