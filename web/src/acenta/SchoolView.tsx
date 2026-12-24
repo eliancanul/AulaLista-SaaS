@@ -69,9 +69,9 @@ export function deliveryParts(delivery: MonthlyDelivery): DeliveryPart[] {
     {
       id: "behavior",
       title: "Conducta",
-      detail: delivery.behavior.length ? count(delivery.behavior.length, "registro", "registros") : status.behavior === "empty" ? "Sin registros" : "Sin incidentes",
+      detail: delivery.behavior.length ? count(delivery.behavior.length, "registro", "registros") : "Sin incidentes",
       status: status.behavior,
-      badge: "Lista",
+      badge: status.behavior === "complete" ? "Lista" : "Sin registros",
     },
   ];
 }

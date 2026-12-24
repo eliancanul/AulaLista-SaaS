@@ -247,7 +247,7 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
     expect(deliveryDocHtml).toContain("Primaria Reforma · 4.º A");
     expect(deliveryDocHtml).not.toContain("·  ·");
 
-    const lunaCardHtml = renderToStaticMarkup(
+    const cardWith = (correctionDiff?: { studentId: string; from: "absent"; to: "present" }, empty = false) => renderToStaticMarkup(
       createElement(LunaCard, {
         turn: {
           id: "t1",
@@ -256,10 +256,10 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
           assistantText: "Listo.",
           mentions: [],
           status: "saved",
-          payload: { kind: "attendance", date: base.today, affectedIds: [], disambiguations: [] },
+          payload: { kind: "attendance", date: base.today, affectedIds: [], disambiguations: [], correctionDiff },
           hasDirectControls: true,
         },
-        state: repo.snapshot(),
+        state: empty ? { ...repo.snapshot(), students: [] } : repo.snapshot(),
         repo,
         activeSplitTurnId: null,
         handlers: {
@@ -277,6 +277,11 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
         },
       }),
     );
+    const lunaCardHtml = cardWith();
+    // Una corrección de quien ya no está no enseña el nombre de otro alumno ni falla con el grupo vacío.
+    for (const empty of [false, true]) {
+      expect(cardWith({ studentId: "ya-no-esta", from: "absent", to: "present" }, empty)).toContain("Alumno dado de baja");
+    }
     expect(lunaCardHtml).toContain("4.º A · Primaria Reforma");
     expect(lunaCardHtml).not.toContain("> · Primaria Reforma<");
   });

@@ -189,8 +189,12 @@ def test_pdf_render_us_letter_copies_and_epson_limit():
         printer_email="impresora@print.epsonconnect.com",
         default_copies=28,
         default_print_time="06:30",
+        generated_at=datetime(2026, 12, 24, 3, 5, tzinfo=UTC),
     )
-    assert len(PdfReader(BytesIO(test_pdf)).pages) == 1
+    page = PdfReader(BytesIO(test_pdf)).pages
+    assert len(page) == 1
+    # Las 03:05 UTC del 24 son todavía el 23 por la noche en México.
+    assert "23/12/2026 21:05" in page[0].extract_text()
 
 
 def test_editorial_pdf_normalization_drawing_box_spanish_and_pagination():
