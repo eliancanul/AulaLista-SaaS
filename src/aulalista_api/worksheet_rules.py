@@ -49,6 +49,14 @@ _WANTS_RE = re.compile(
 )
 
 
+# «Las fichas de la lotería» o «una hoja con una sopa de letras del agua» piden el juego, no
+# la hoja; si después del tema hay cualquier otra cosa («… con 5 sumas»), puede querer las dos.
+_GAME_SHEET_RE = re.compile(
+    r"\b(hoj(it)?as?|fich(it)?as?) (de|para|con) ((el|la|un|una|mi) )?"
+    r"(memorama|loteria|bingo|sopas? de letras)s?"
+    r"( (de|del|sobre) ((el|la|los|las) )?[a-z]+( (de|del) ((el|la|los|las) )?[a-z]+)?)?"
+    r"( para (mi grupo|mis alumnos|los ninos))?( por favor)?[ .!?]*$"
+)
 _ARTICLE_RE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
 _SHEET_RE = re.compile(r"\b(?:hoj(?:it)?a|fich(?:it)?a|anexo)\b")
 _SEVERAL_RE = re.compile(
@@ -71,9 +79,9 @@ def wants_worksheet(messages: Sequence[dict[str, str]]) -> bool:
     """Pide ejercicios o una hoja, o está corrigiendo una que se entregó hace poco."""
     asked = [m["content"] for m in messages if m["role"] == "user"][-3:]
     given = [m["content"] for m in messages if m["role"] == "assistant"][-2:]
-    return any(_WANTS_RE.search(_fold(text)) for text in asked) or any(
-        HISTORY_MARK in text for text in given
-    )
+    return any(
+        _WANTS_RE.search(_GAME_SHEET_RE.sub("", _fold(text))) for text in asked
+    ) or any(HISTORY_MARK in text for text in given)
 
 
 def worksheet_grade(
