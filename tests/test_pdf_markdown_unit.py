@@ -488,5 +488,9 @@ def test_date_is_the_teachers_and_not_utc():
 
 def test_the_file_keeps_the_grade_of_its_title():
     pdf = render_markdown_pdf("Hola", context_line="")
-    document, _ = check_generated_pdf("Cotejo: La tiendita de 1.º", pdf)
-    assert document.filename == "Cotejo La tiendita de 1.º.pdf"
+    for title, filename in (
+        ("Cotejo: La tiendita de 1.º", "Cotejo La tiendita de 1.º.pdf"),
+        ("Suma, resta.", "Suma, resta.pdf"),
+        ("...", "Material de Luna.pdf"),
+    ):
+        assert check_generated_pdf(title, pdf)[0].filename == filename

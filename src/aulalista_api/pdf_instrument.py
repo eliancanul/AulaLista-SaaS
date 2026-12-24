@@ -152,7 +152,9 @@ def _criteria(instrument: Instrument, size: float, above: float = 4) -> Table:
 
 def _label(corto: str) -> str:
     """«SumaResta» se lee «Suma resta»: el modelo a veces junta dos palabras en una."""
-    return re.sub(r"(?<=[a-záéíóúñ])[A-ZÁÉÍÓÚÑ]", lambda m: " " + m[0].lower(), corto)
+    return re.sub(
+        r"(?<=[a-záéíóúñ]{2})[A-ZÁÉÍÓÚÑ]", lambda m: " " + m[0].lower(), corto
+    )
 
 
 def _registry(
