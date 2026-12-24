@@ -1620,19 +1620,33 @@ export function Chat({
                 </button>
               </>
             )}
-            <button
-              type="button"
-              role="menuitem"
-              className="chat-popover-item"
-              onClick={() => {
-                setPlusOpen(false);
-                onContext();
-              }}
-            >
-              <UiIcon name="users" size={16} />
-              <span>Contexto de mi grupo</span>
-              <span className="chat-popover-hint">{activeSchool.grade}</span>
-            </button>
+            {/* Con el chat vacío Proyectos tiene su botón; ya en conversación el contexto está en «Opciones del chat». */}
+            {!isHome && projects.length > 0 ? (
+              <button type="button" role="menuitem" className="chat-popover-item" data-navigation-focus="projects-entry"
+                onClick={() => {
+                  setPlusOpen(false);
+                  controller.navigate("projects");
+                }}
+              >
+                <UiIcon name="document" size={16} />
+                <span>Proyectos</span>
+                <span className="chat-popover-hint">{activeSchool.grade}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                className="chat-popover-item"
+                onClick={() => {
+                  setPlusOpen(false);
+                  onContext();
+                }}
+              >
+                <UiIcon name="users" size={16} />
+                <span>Contexto de mi grupo</span>
+                <span className="chat-popover-hint">{activeSchool.grade}</span>
+              </button>
+            )}
           </div>
         )}
         <form
