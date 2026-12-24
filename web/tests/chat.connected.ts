@@ -64,11 +64,7 @@ test("private multi-turn chat survives reload and account changes without new ge
   // answer containing "farol"; it must not infer it from the second user text.
   expect(second.turns[0].assistant_text).toContain("Contexto confirmado: farol");
   await expect(page.getByRole("article", {name: "Respuesta 2", exact: true})).toContainText("Contexto confirmado: farol");
-  const usage = page.getByRole("article", {name: "Respuesta 2", exact: true});
-  await usage.getByText("Consumo de este turno", {exact: true}).click();
-  await expect(usage).toContainText("Tokens de entrada observados");
-  await expect(usage).toContainText("Reserva del intento");
-  await expect(usage).toContainText("no es consumo observado ni una factura");
+  await expect(page.getByText(/Consumo de este turno|tokens/i)).toHaveCount(0);
   await page.screenshot({path: info.outputPath("chat-synthetic-desktop.png")});
   await page.setViewportSize({width: 360, height: 800});
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -231,7 +227,7 @@ test("versioned context: manual notes and reset retain one chat and its history"
   await page.reload();
   await expect(page.getByRole("article", {name: "Tu mensaje 1", exact: true})).toContainText(firstText);
   await expect(page.getByRole("article", {name: "Respuesta 4", exact: true})).toContainText("Contexto confirmado: brújula");
-  await expect(page.getByText("Contexto activo · revisión 2.", {exact: false})).toBeVisible();
+  await expect(page.getByText(/revisión \d/)).toHaveCount(0);
   expect(writes.filter(path => path.endsWith("/turns"))).toHaveLength(4);
   expect(writes.filter(path => path.endsWith("/context"))).toHaveLength(2);
   const persisted = await page.request.get(`/scopes/${owner.scope_id}/active-conversation`);

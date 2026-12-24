@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AcentaController, PanelView } from "./controller";
-import type { ChatUsage } from "./chat-contracts";
-import { turnDocuments, type ActiveAgentTarget, type AgentChatTurn, type DecisionStep } from "./agent-chat-controller";
+import { turnDocuments, type ActiveAgentTarget, type DecisionStep } from "./agent-chat-controller";
 import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
@@ -122,35 +121,6 @@ export function ChatExitGuard({controller, onReview, onExit}: {
         }}>Descartar mensajes sin enviar y continuar salida</button>}
     </div>
   </section>;
-}
-
-export function ChatUsageDetails({usage}: {usage: ChatUsage}) {
-  return <details className="chat-usage">
-    <summary>Consumo de este turno</summary>
-    <dl>
-      <dt>Tokens de entrada observados</dt><dd>{usage.input_tokens ?? "Desconocidos"}</dd>
-      <dt>Tokens de salida observados</dt><dd>{usage.output_tokens ?? "Desconocidos"}</dd>
-      <dt>Costo estimado</dt><dd>{usage.estimated_cost_usd === null ? "Desconocido" : `${usage.estimated_cost_usd} USD`}</dd>
-      <dt>Reserva del intento</dt><dd>{usage.reserved_usd} USD</dd>
-    </dl>
-    <p>La reserva limita el intento; no es consumo observado ni una factura. El saldo disponible no está informado.</p>
-  </details>;
-}
-
-function AgentUsageDetails({turn}: {turn: AgentChatTurn}) {
-  const { usage } = turn;
-  if (usage.input_tokens === null && usage.output_tokens === null && usage.estimated_cost_usd === null) {
-    return null;
-  }
-  return <details className="chat-usage">
-    <summary>Consumo de este turno</summary>
-    <dl>
-      <dt>Tokens de entrada</dt><dd>{usage.input_tokens ?? "—"}</dd>
-      <dt>Tokens de salida</dt><dd>{usage.output_tokens ?? "—"}</dd>
-      <dt>Costo estimado</dt><dd>{usage.estimated_cost_usd === null ? "—" : `${usage.estimated_cost_usd} USD`}</dd>
-      {turn.model && <><dt>Modelo</dt><dd>{turn.model}</dd></>}
-    </dl>
-  </details>;
 }
 
 export function ChatContextEditor({controller}: {controller: AcentaController}) {
@@ -717,9 +687,6 @@ export function Chat({
     !thread.needsRefresh;
 
   const canSubmit = Boolean(activeDraft.trim()) && sendingText === undefined && (isLocalRule || backendReady || localFallbackAllowed);
-
-  const showLegacyContextRevision = !useAgentChat && !archive && !!thread.document && thread.document.context.revision > 0;
-  const showAgentContextRevision = useAgentChat && !!agentThread.channel && agentThread.channel.context_revision > 0;
 
   const appendLunaResult = (res: ReturnType<typeof runLunaCommand>) => {
     if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
@@ -1323,18 +1290,6 @@ export function Chat({
           {emptyGroupNotice}
         </p>
       )}
-      {showAgentContextRevision && agentThread.channel && (
-        <p className="chat-note chat-context-meta">
-          Contexto de {activeSchool.shortName} · revisión {agentThread.channel.context_revision}.
-          {agentThread.channel.context_notes ? " Usa tus notas guardadas y " : " Usa "}
-          los turnos posteriores al {agentThread.channel.through_turn}.
-        </p>
-      )}
-      {showLegacyContextRevision && thread.document && (
-        <p className="chat-note chat-context-meta">
-          Contexto activo · revisión {thread.document.context.revision}. Usa {thread.document.context.notes ? "notas manuales y " : ""}los turnos confirmados posteriores al {thread.document.context.through_turn}. El historial anterior permanece guardado.
-        </p>
-      )}
       {activeStatus === "loading" && <p role="status" className="chat-whisper-status">Recuperando historial…</p>}
       {!useAgentChat && thread.document?.next_cursor && (
         <button type="button" className="chat-ghost-btn chat-load-more" disabled={busy} onClick={() => void controller.chat.refresh(state.activeId, true)}>
@@ -1379,10 +1334,6 @@ export function Chat({
                     {detectedSubjectLabel && (
                       <span className="chat-subject-pill">{detectedSubjectLabel}</span>
                     )}
-                    <div className="chat-turn-meta">
-                      <p className="chat-note">Contexto · revisión {turn.context_revision}</p>
-                      <AgentUsageDetails turn={turn} />
-                    </div>
                   </article>
                 </li>
                 {idx === lastArchivedIdx && (
@@ -1409,10 +1360,6 @@ export function Chat({
                     </h2>
                     {turn.state === "succeeded" ? <LunaMarkdown text={turn.assistant_text ?? ""} /> :
                       <p>{turn.state === "failed" ? "Este intento falló. No hay respuesta confirmada." : turn.state === "generating" ? "Respuesta en proceso; consulta su estado." : "Resultado incierto; consulta su estado antes de enviar otro mensaje."}</p>}
-                    <div className="chat-turn-meta">
-                      <p className="chat-note">Contexto usado · revisión {turn.context_revision}</p>
-                      <ChatUsageDetails usage={turn.usage} />
-                    </div>
                   </article>
                 </li>
                 {idx === lastArchivedIdx && (

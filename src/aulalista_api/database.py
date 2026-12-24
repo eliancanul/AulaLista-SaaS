@@ -11,7 +11,7 @@ from sqlalchemy.pool import NullPool
 
 from aulalista_api.config import Settings
 
-SCHEMA_REVISION = "0021_mi_grupo"
+SCHEMA_REVISION = "0023_imprimir_documentos"
 
 
 class Base(DeclarativeBase):

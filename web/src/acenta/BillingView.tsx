@@ -320,10 +320,6 @@ export function BillingView({
                   <ChatTurnsIcon size={13} />
                   {summary.usage.ai_turns.limit ?? "∞"} turnos IA
                 </span>
-                <span className="billing-perk-chip">
-                  <WorksheetIcon size={13} />
-                  {summary.usage.annexes.limit ?? "∞"} anexos
-                </span>
                 <span className="billing-perk-chip is-highlight">
                   <PrinterIcon size={13} />
                   {summary.usage.print_jobs.unlimited || summary.usage.print_jobs.limit === null
@@ -357,13 +353,6 @@ export function BillingView({
               unit="turnos"
               tone="clay"
               icon={<ChatTurnsIcon size={17} />}
-            />
-            <MeterCard
-              label="Anexos generados"
-              meter={summary.usage.annexes}
-              unit="anexos"
-              tone="sage"
-              icon={<WorksheetIcon size={17} />}
             />
             <MeterCard
               label="Trabajos de impresión"
@@ -444,10 +433,6 @@ export function BillingView({
                       <div className="billing-stat-cell">
                         <span>IA / mes</span>
                         <strong>{plan.limits.ai_turns}</strong>
-                      </div>
-                      <div className="billing-stat-cell">
-                        <span>Anexos</span>
-                        <strong>{plan.limits.annexes}</strong>
                       </div>
                       <div className="billing-stat-cell">
                         <span>Impresión</span>

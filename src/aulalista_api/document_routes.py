@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from aulalista_api.annex_archive import archive_annexes
 from aulalista_api.documents import (
     DocumentService,
     DocumentToAnnexRequest,
@@ -35,6 +36,7 @@ def install_document_routes(
 
     @app.get("/scopes/{scope_id}/documents", tags=["documents"])
     async def list_documents(scope_id: UUID, actor=Depends(require_actor)):
+        await run_in_threadpool(archive_annexes, engine, actor, scope_id)
         doc = await run_in_threadpool(service.list_documents, actor, scope_id)
         return JSONResponse(doc, headers={"Cache-Control": "no-store"})
 

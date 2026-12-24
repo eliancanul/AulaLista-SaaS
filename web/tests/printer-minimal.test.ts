@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import type { PrintJob, PrintSettings } from "../src/acenta/annex-api";
+import type { PrintJob, PrintSettings } from "../src/acenta/print-api";
 import { AcentaApi } from "../src/acenta/api";
 import { AcentaController } from "../src/acenta/controller";
 import { PrintSettingsView } from "../src/acenta/PrintSettingsView";

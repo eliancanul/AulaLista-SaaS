@@ -15,8 +15,8 @@ from aulalista_api.mail_sender import MailSender, load_mail_sender_from_env
 from aulalista_api.material_routes import Actor, bounded_content
 from aulalista_api.materials import MaterialError
 from aulalista_api.print_jobs import (
-    PrintAnnexRequest,
     PrintJobsService,
+    PrintRequest,
     TestPageRequest,
 )
 from aulalista_api.print_settings import PrintSettingsService, PrintSettingsUpdate
@@ -93,11 +93,29 @@ def install_print_routes(
             max_bytes=MAX_PRINT_REQUEST_BYTES,
         )
         try:
-            payload = PrintAnnexRequest.model_validate_json(content)
+            payload = PrintRequest.model_validate_json(content)
         except ValidationError:
             raise MaterialError(422, "invalid_request") from None
         job = await run_in_threadpool(
             jobs_service.enqueue_annex_print, actor, scope_id, annex_id, payload
+        )
+        return JSONResponse(job, status_code=201, headers={"Cache-Control": "no-store"})
+
+    @app.post("/scopes/{scope_id}/documents/{document_id}/print", status_code=201)
+    async def enqueue_document_print(
+        scope_id: UUID, document_id: UUID, actor: Actor, request: Request
+    ):
+        content = await bounded_content(
+            request,
+            media_type="application/json",
+            max_bytes=MAX_PRINT_REQUEST_BYTES,
+        )
+        try:
+            payload = PrintRequest.model_validate_json(content)
+        except ValidationError:
+            raise MaterialError(422, "invalid_request") from None
+        job = await run_in_threadpool(
+            jobs_service.enqueue_document_print, actor, scope_id, document_id, payload
         )
         return JSONResponse(job, status_code=201, headers={"Cache-Control": "no-store"})
 

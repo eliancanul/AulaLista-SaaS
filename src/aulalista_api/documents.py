@@ -12,7 +12,7 @@ from io import BytesIO
 from typing import Any, Literal, Protocol
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 from pypdf import PdfReader
@@ -25,9 +25,12 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
     delete,
     func,
+    or_,
     select,
+    update,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -59,6 +62,11 @@ LUNA_DOCUMENT_ENGINE = "luna"
 MAX_LISTED_DOCUMENTS = 1000
 
 
+def archived_sheet_id(annex_id: UUID) -> UUID:
+    """El documento en que quedó la hoja de una ficha de la antigua pantalla Anexos."""
+    return uuid5(annex_id, "hoja")
+
+
 class TeacherDocument(Base):
     __tablename__ = "teacher_document"
     __table_args__ = (
@@ -66,6 +74,7 @@ class TeacherDocument(Base):
             "status IN ('pending', 'ready', 'failed', 'revoked')",
             name="ck_teacher_document_status",
         ),
+        UniqueConstraint("id", "scope_id", name="uq_teacher_document_id_scope"),
         Index("ix_teacher_document_scope_created", "scope_id", "created_at"),
     )
 
@@ -521,6 +530,35 @@ class DocumentService:
             row.extracted_text = None
             row.revoked_at = now
             row.updated_at = now
+            # Import tardío: print_jobs importa este módulo.
+            from aulalista_api.print_jobs import PrintJob
+
+            # Una hoja que venía de Anexos pudo quedar programada con su ficha, o fallar y
+            # seguir disponible para reintentar: la ficha original se conserva.
+            alive = PrintJob.status.in_(("pending", "failed"))
+            from_annex = [
+                annex_id
+                for annex_id in session.scalars(
+                    select(PrintJob.annex_id).where(
+                        PrintJob.scope_id == scope_id,
+                        PrintJob.annex_id.is_not(None),
+                        alive,
+                    )
+                )
+                if archived_sheet_id(annex_id) == doc_id
+            ]
+            session.execute(
+                update(PrintJob)
+                .where(
+                    PrintJob.scope_id == scope_id,
+                    alive,
+                    or_(
+                        PrintJob.document_id == doc_id,
+                        PrintJob.annex_id.in_(from_annex),
+                    ),
+                )
+                .values(status="cancelled")
+            )
             existing_tomb = session.get(DocumentRevocationTombstone, doc_id)
             if existing_tomb is None:
                 session.add(

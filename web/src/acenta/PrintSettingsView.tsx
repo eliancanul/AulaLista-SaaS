@@ -7,12 +7,12 @@ import {
 } from "react";
 import type { AcentaController } from "./controller";
 import {
-  AnnexPrintClient,
-  annexErrorMessage,
+  PrintClient,
+  printErrorMessage,
   humanizePrintError,
   type PrintJob,
   type PrintSettings,
-} from "./annex-api";
+} from "./print-api";
 import { UiIcon, type UiIconName } from "./ui";
 import "./print-settings.css";
 
@@ -33,7 +33,7 @@ const EMPTY_QUEUE_STATE: Record<
   all: {
     icon: "printer",
     title: "Sin envíos todavía",
-    copy: "Cuando imprimas una ficha desde Anexos o envíes una hoja de prueba, aparecerá aquí.",
+    copy: "Cuando imprimas un documento o envíes una hoja de prueba, aparecerá aquí.",
   },
   pending: {
     icon: "clock",
@@ -99,7 +99,7 @@ export function PrintSettingsView({
   initialJobs?: PrintJob[];
 }) {
   const client = useMemo(
-    () => new AnnexPrintClient(controller.api),
+    () => new PrintClient(controller.api),
     [controller.api],
   );
   useSyncExternalStore(controller.schools.subscribe, controller.schools.snapshot);
@@ -168,7 +168,7 @@ export function PrintSettingsView({
       syncDot(list);
       setError("");
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setInitialLoading(false);
     }
@@ -215,7 +215,7 @@ export function PrintSettingsView({
       setTimezone(saved.timezone);
       setNotice("Configuración guardada.");
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -244,7 +244,7 @@ export function PrintSettingsView({
         setError(humanizePrintError(job.last_error));
       }
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -263,7 +263,7 @@ export function PrintSettingsView({
       });
       setNotice("Envío programado cancelado.");
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -286,7 +286,7 @@ export function PrintSettingsView({
         setError(humanizePrintError(updated.last_error));
       }
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -305,7 +305,7 @@ export function PrintSettingsView({
       });
       setNotice("Trabajo eliminado.");
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -333,7 +333,7 @@ export function PrintSettingsView({
         );
       }
     } catch (err) {
-      setError(annexErrorMessage(err));
+      setError(printErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -669,7 +669,7 @@ export function PrintSettingsView({
                       </time>
                     </p>
                     {(job.status === "failed" ||
-                      (job.status !== "sent" && Boolean(job.last_error))) && (
+                      (job.status === "pending" && Boolean(job.last_error))) && (
                       <p className="ps-row-error" role="alert">
                         {humanizePrintError(job.last_error)}
                       </p>

@@ -167,6 +167,14 @@
   width: 100%; min-height: 150px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--stroke);
   font: 400 13px/1.5 var(--sans); color: var(--ink-2); resize: vertical;
 }
+.dc-scope .dc-print { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--stroke); font-size: 14px; color: var(--ink); }
+.dc-scope .dc-print-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.dc-scope .dc-print-copies, .dc-scope .dc-print-when { display: flex; align-items: center; gap: 6px; }
+.dc-scope .dc-print input { min-height: 40px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--stroke); color: var(--ink); font: 600 15px/1 var(--sans); }
+.dc-scope .dc-print input[type="number"] { width: 56px; padding: 0; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.dc-scope .dc-print input[type="number"]::-webkit-inner-spin-button { display: none; }
+.dc-scope .dc-print .dc-btn[aria-pressed="true"] { background: var(--clay-soft); color: var(--clay-ink); }
+.dc-scope .dc-print > .dc-btn { justify-content: center; }
 .dc-scope .dc-derive { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--stroke); }
 .dc-scope .dc-derive-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--ink); }
 

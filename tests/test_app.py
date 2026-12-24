@@ -111,6 +111,7 @@ def test_health_and_fail_closed_material_routes_are_registered(client):
         ("/scopes/{scope_id}/print-settings", {"PUT"}),
         ("/scopes/{scope_id}/print-settings/test-page", {"POST"}),
         ("/scopes/{scope_id}/annexes/{annex_id}/print", {"POST"}),
+        ("/scopes/{scope_id}/documents/{document_id}/print", {"POST"}),
         ("/scopes/{scope_id}/print-jobs", {"GET"}),
         ("/scopes/{scope_id}/print-jobs/{job_id}/cancel", {"POST"}),
         ("/scopes/{scope_id}/print-jobs/{job_id}/retry", {"POST"}),

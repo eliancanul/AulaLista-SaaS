@@ -27,7 +27,6 @@ const SCHOOL_DETAIL_VIEWS: ReadonlySet<View> = new Set<View>([
   "documents",
   "planning",
   "analytic",
-  "annexes",
   "result",
 ]);
 
@@ -69,7 +68,6 @@ export const BARRO_VIEW_TITLES: Record<View, string> = {
   evaluar: "Evaluar",
   entrega: "Entrega del mes",
   documents: "Documentos",
-  annexes: "Anexos",
   planning: "Nueva planeación de clase",
   analytic: "Programa analítico",
   result: "Documentos",

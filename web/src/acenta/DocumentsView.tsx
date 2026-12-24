@@ -10,6 +10,8 @@ import {
 import { createPortal } from "react-dom";
 import { UiIcon } from "./ui";
 import { Capsule, useNarrow } from "./documents-ui";
+import { PrintDocument } from "./PrintDocument";
+import { PrintClient } from "./print-api";
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -116,6 +118,11 @@ export function DocumentsView({
   const [filterText, setFilterText] = useState("");
   const [kind, setKind] = useState<DocKind>("todos");
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
+  const [printNotice, setPrintNotice] = useState("");
+  const printButton = useRef<HTMLButtonElement>(null);
+  // El envío tarda; al terminar puede haber otro documento elegido o abriéndose.
+  const chosenId = useRef<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -151,6 +158,9 @@ export function DocumentsView({
       const b64 = await fileToBase64(file);
       const uploaded = await client.uploadDocument(file.name, b64);
       setDocs((prev) => [uploaded, ...prev]);
+      setPrinting(false);
+      setPrintNotice("");
+      chosenId.current = uploaded.id;
       setSelected(uploaded);
       setNotice(
         uploaded.status === "ready"
@@ -191,6 +201,9 @@ export function DocumentsView({
   };
 
   const handleSelect = async (doc: TeacherDocumentItem) => {
+    chosenId.current = doc.id;
+    setPrinting(false);
+    setPrintNotice("");
     setConfirmRevokeId(null);
     if (doc.status === "revoked") {
       setSelected(doc);
@@ -200,11 +213,26 @@ export function DocumentsView({
     setError("");
     try {
       const full = await client.readDocument(doc.id);
+      if (chosenId.current !== doc.id) return;
+      setPrinting(false);
       setSelected(full);
     } catch {
+      if (chosenId.current !== doc.id) return;
+      chosenId.current = selected?.id ?? null;
       setError("No se pudo leer el contenido extraído del documento.");
     } finally {
       setBusy(null);
+    }
+  };
+
+  // Eliminar cancela lo programado: el punto de «impresión pendiente» no puede quedarse.
+  const refreshPrintDot = async () => {
+    if (!controller.schools.snapshot().hasScheduledPrint) return;
+    try {
+      const jobs = await new PrintClient(controller.api).listPrintJobs();
+      controller.schools.setHasScheduledPrint(jobs.some((j) => j.status === "pending" || j.status === "sending"));
+    } catch {
+      // Sin red se queda como estaba; Impresora lo corrige al abrirse.
     }
   };
 
@@ -215,6 +243,7 @@ export function DocumentsView({
     try {
       const purged = await client.revokeDocument(doc.id);
       controller.agentChat.markDocumentRevoked(purged.id);
+      void refreshPrintDot();
       setDocs((prev) => prev.map((d) => (d.id === purged.id ? purged : d)));
       if (selected?.id === purged.id) {
         setSelected(purged);
@@ -446,14 +475,28 @@ export function DocumentsView({
                   </div>
                   <div className="dc-actions">
                     {fileBadge(selected.detected_mime, selected.filename) === "PDF" && (
-                      <a
-                        className="dc-btn is-primary"
-                        href={documentFileUrl(controller.api, selected.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Abrir PDF
-                      </a>
+                      <>
+                        <a
+                          className="dc-btn is-primary"
+                          href={documentFileUrl(controller.api, selected.id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Abrir PDF
+                        </a>
+                        <button
+                          ref={printButton}
+                          type="button"
+                          className="dc-btn"
+                          aria-expanded={printing}
+                          onClick={() => {
+                            setPrintNotice("");
+                            setPrinting(!printing);
+                          }}
+                        >
+                          Imprimir
+                        </button>
+                      </>
                     )}
                     <a
                       className="dc-btn"
@@ -485,6 +528,31 @@ export function DocumentsView({
                     </button>
                   </div>
                 </div>
+
+                {printing && (
+                  <PrintDocument
+                    key={selected.id}
+                    controller={controller}
+                    document={selected}
+                    onDone={(message) => {
+                      if (chosenId.current !== selected.id) {
+                        setNotice(message);
+                        return;
+                      }
+                      setPrinting(false);
+                      setPrintNotice(message);
+                      // Sólo si el foco se quedaría sin sitio al cerrarse el panel.
+                      const at = document.activeElement;
+                      if (!at || at === document.body || at.closest(".dc-print")) printButton.current?.focus();
+                    }}
+                    onLateError={setError}
+                  />
+                )}
+                {printNotice && (
+                  <p role="status" className="dc-alert is-ok">
+                    {printNotice}
+                  </p>
+                )}
 
                 {confirmRevokeId === selected.id && (
                   <div className="dc-alert is-error dc-confirm" role="alert">
