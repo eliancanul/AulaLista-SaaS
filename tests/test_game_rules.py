@@ -85,6 +85,8 @@ def user(*texts):
         "Haz una planeación y un memorama",
         "¿Cómo se juega? Hazme una lotería",
         "Para que practiquen las tablas, elabora una lotería",
+        "Cuando terminen la lectura, un memorama para repasar",
+        "Como se acerca la Navidad, una lotería navideña por favor",
         "Para que repasen los animales, un memorama de 8 pares por favor",
     ],
 )
@@ -97,6 +99,10 @@ def test_asking_for_a_game_offers_it(text):
     [
         "¿Cómo se juega la lotería?",
         "¿Qué es un memorama?",
+        "¿Me explicas cómo se juega el memorama?",
+        "Buenas tardes, ¿cómo se juega la lotería?",
+        "¿Cuántos jugadores necesita la lotería?",
+        "como se juega la loteria",
         "Explica cómo se juega el memorama",
         "Haz una planeación con juegos para contar",
         "Hazme una hoja de sumas",
@@ -120,6 +126,10 @@ def test_a_delivered_game_can_be_corrected_but_not_by_asking_about_it():
         "Que la lotería sea de multiplicar",
         "¿Por qué el memorama repite pato? Cámbialo",
         "¿Cómo que 6×4 es 25? Corrige la lotería",
+        "¿Por qué es tan difícil la lotería? Hazla más fácil",
+        "¿Cuál es el error de la lotería? Arréglalo",
+        "Cuando canto la lotería falta el 24, corrígelo",
+        "¿Dónde está la carta 24 de la lotería? Falta, agrégala",
         "¿Qué te parece si al memorama le cambias los dibujos?",
     ):
         assert wants_game([*history, *user(text)]), text
@@ -131,6 +141,8 @@ def test_a_delivered_game_can_be_corrected_but_not_by_asking_about_it():
         "Haz un memorama",
         "Hazme las fichas de la lotería",
         "Hazme una hoja con una sopa de letras",
+        "Hazme una hoja con una sopa de letras del ciclo del agua por favor",
+        "Una hoja de sopa de letras de animales para mi grupo",
         "Quiero fichas para un memorama",
     ],
 )
@@ -145,6 +157,13 @@ def test_a_worksheet_next_to_a_game_is_still_offered():
         "Dame una ficha con una sopa de letras del agua y otra de sumas",
         "Hazme una hoja para la lotería y otra de restas",
         "Hazme una hoja con sopa de letras, 5 sumas",
+        "Hazme una hoja con sopa de letras. Agrega 5 sumas",
+        "Hazme una hoja con una sopa de letras\ny 5 sumas",
+        "Hazme una hoja con una sopa de letras con 5 sumas abajo",
+        "Hazme una hoja con una sopa de letras seguida de tres preguntas",
+        "Hazme una hoja con una sopa de letras + 5 sumas",
+        "Haz una hoja con un memorama; abajo tres restas",
+        "Hazme una hoja con una sopa de letras del agua con preguntas",
     ):
         assert wants_worksheet(user(text)), text
 
@@ -463,6 +482,20 @@ def test_the_retry_without_material_keeps_the_game_and_a_late_failure_is_said():
         text="Planea, haz un memorama y dame ejercicios",
     )
     assert result.game is not None and len(result.sheets) == 1
+    # Si el juego faltaba y llega en un reintento sin material, se aprovecha.
+    _, result = _generate(
+        reply(TWICE, [BAD], content="# Plan\n\n" + "Texto. " * 60),
+        reply(MEMORAMA, [sheet()], content="Igual que antes."),
+        text="Planea, haz un memorama y dame ejercicios",
+    )
+    assert result.game is not None and "no salió" not in result.text
+    # Y también si el reintento no trae material y el juego viene repetido y malo.
+    _, result = _generate(
+        reply(MEMORAMA, [BAD], content="# Plan\n\n" + "Texto. " * 60),
+        reply(TWICE, [sheet()], content="Igual que antes."),
+        text="Planea, haz un memorama y dame ejercicios",
+    )
+    assert result.game is not None and "no salió" not in result.text
     # El juego llegó hasta el reintento, y mal.
     _, result = _generate(
         reply(None, [BAD]),

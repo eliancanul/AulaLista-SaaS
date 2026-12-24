@@ -44,21 +44,27 @@ _MAKE_RE = re.compile(
     r"|creame|genera|generame|disena|necesito|quiero|quisiera|ocupo|agrega|agregale"
     r"|ponme|ponle|pasame)\b"
 )
-# Sólo lo que de verdad pregunta: «Que el memorama tenga 10 pares» es una corrección.
+# Preguntas por el juego en sí. Ante la duda se ofrece: el modelo puede dejarlo en null.
 _QUESTION_RE = re.compile(
-    r"^\W*(?:(?:oye|luna|hola)\W+)*(?:"
-    r"que (?:es|son|significa|diferencia|necesito para jugar)\b"
-    r"|como (?:se|puedo|podria|hago|funciona\w*|jueg\w*|jugamos)\b"
-    r"|para que (?:es|son|sirven?)\b"
+    r"^(?:que (?:es|son|significa|diferencia|beneficios?)\b"
+    r"|como (?:se (?:juega|hace|usa|gana)|puedo|podria|hago|funciona\w*|jueg\w*|jugamos)\b"
+    r"|(?:para que|por que) (?:es|son|sirven?|ayudan?|se llama)\b"
     r"|cuale?s? (?:es|son)\b"
-    r"|por que (?:es|son|sirven?|ayudan?|se llama)\b"
-    r"|(?:explica\w*|dime|cuentame)\W+(?:que (?:es|son)|como|para que|las reglas|cuales)\b"
-    r"|(?:cuando|donde|en que)\b)"
+    r"|cuant[oa]s (?:jugador|nin|alumn|estudiante|persona)\w*"
+    r"|(?:me )?(?:explica\w*|dime|dices|cuentame)\W+(?:que (?:es|son)|como|para que|las reglas|cuales)\b"
+    r"|(?:cuando|donde|en que)\b.*[?])"
+)
+_GREETING_RE = re.compile(
+    r"^\W*(?:(?:oye|luna|hola|buen[oa]s (?:dias|tardes|noches)|una pregunta)\b\W*)*"
 )
 
 
 def _is_question(said: str) -> bool:
-    return bool(_QUESTION_RE.search(said)) and not _MAKE_RE.search(said)
+    """El mensaje entero es una pregunta: si sigue otra frase, es un pedido o una queja."""
+    said = _GREETING_RE.sub("", said).strip()
+    if re.search(r"[?.!;:,\n]\W*\w", said) or _MAKE_RE.search(said):
+        return False
+    return bool(_QUESTION_RE.search(said))
 
 
 def wants_game(messages: Sequence[dict[str, str]]) -> bool:

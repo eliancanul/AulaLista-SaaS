@@ -189,13 +189,13 @@ def test_the_soup_pdf_has_clues_and_an_answer_page(monkeypatch):
     class ovals:
         count = 0
 
-    rotate = pdf_game.Sheet("x").canvas.__class__.rotate
+    real = pdf_game.Sheet("x").canvas.__class__.roundRect
 
-    def counted(canvas, angle):
+    def counted(canvas, *args, **kwargs):
         ovals.count += 1
-        rotate(canvas, angle)
+        real(canvas, *args, **kwargs)
 
-    monkeypatch.setattr("reportlab.pdfgen.canvas.Canvas.rotate", counted)
+    monkeypatch.setattr("reportlab.pdfgen.canvas.Canvas.roundRect", counted)
     first, answers = _pages(SOPA)
     assert "Nombre:" in first and "Fecha:" in first and "diagonal" in first
     for clue in SOPA["pistas"]:
@@ -204,7 +204,8 @@ def test_the_soup_pdf_has_clues_and_an_answer_page(monkeypatch):
     assert "vapor" not in first.split() and "nube" not in first.split()
     assert "Respuestas · para la docente" in answers
     assert all(clue["respuesta"] in answers for clue in SOPA["pistas"])
-    assert ovals.count == 2 * len(SOPA["pistas"])  # al validar y al imprimir
+    # Un marco por página y un óvalo por respuesta, al validar y al imprimir.
+    assert ovals.count == 2 * (2 + len(SOPA["pistas"]))
     early_first, _ = _pages(DRAWN_SOPA, early=True)
     assert "diagonal" not in early_first and "pato" not in early_first
 
