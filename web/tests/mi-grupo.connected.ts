@@ -108,6 +108,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(page.getByRole("heading", { name: "Bienvenido" })).toBeVisible();
   await expect(page.getByText(/Si había un guardado sin confirmar/i)).toHaveCount(0);
 
+  const firstCodeAt = Date.now();
   const auth = await loginWithEmailOtp(page, TEACHER_EMAIL);
   expect(auth.csrf_token).toBeTruthy();
 
@@ -755,6 +756,25 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(studentsRegion).not.toContainText("Cárdenas Soto, Valentina");
   await expect(studentsRegion).toContainText("Alarcón Méndez, Sofía");
   await expect(studentsRegion).toContainText("Bautista Cruz, Mateo");
+
+  // ------------------------------------------------------------------ (g) La sesión vence con una marca sin enviar (#225)
+  await openSection(page, "Bitácora");
+  const mateoRow = page.getByRole("group", { name: "Asistencia de Bautista Cruz, Mateo" });
+  const wanted = (await mateoRow.getByRole("button", { name: "Retardo", exact: true }).getAttribute("aria-pressed")) === "true" ? "Faltó" : "Retardo";
+  await page.context().clearCookies();
+  await mateoRow.getByRole("button", { name: wanted, exact: true }).click();
+  await expect(page.getByText(/Entra con la misma cuenta en esta pestaña/)).toBeVisible();
+  // El servidor no manda otro código al mismo correo antes de un minuto.
+  await page.waitForTimeout(Math.max(0, 62_000 - (Date.now() - firstCodeAt)));
+  const resent = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/operations") && r.status() === 201,
+  );
+  await loginWithEmailOtp(page, TEACHER_EMAIL);
+  await resent;
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await openSection(page, "Bitácora");
+  await expect(mateoRow.getByRole("button", { name: wanted, exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Zero private data in URL, localStorage, or sessionStorage.
   const clientSurfaces = await page.evaluate(() => ({

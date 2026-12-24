@@ -173,7 +173,8 @@ def test_mi_grupo_reload_and_offline_through_real_api(runtime_database, monkeypa
         att_statuses = sorted(
             conn.execute(text("SELECT status FROM attendance_mark")).scalars().all()
         )
-        assert att_statuses == ["late", "present"]
+        # «absent» se marcó con la sesión vencida y llegó al volver a entrar (#225).
+        assert att_statuses == ["absent", "present"]
 
         # Ficha de grupo manual field persisted via Luna ficha.set.
         ficha_count = conn.execute(
