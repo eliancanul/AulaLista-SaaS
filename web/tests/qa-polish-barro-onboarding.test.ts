@@ -252,6 +252,19 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     for (const joinColumns of [false, true]) expect(parseStudentRosterText(text, { joinColumns }).names).toEqual(names);
   });
 
+  it.each(["Alumnos", "ALUMNAS", "Estudiantes", "Lista de alumnos"])("un título «%s» no parte «Apellidos, Nombre»", (title) => {
+    expect(parseStudentRosterText(`${title}\n1. Pech Uc, Lucía\n2. Tun May, Joel`).names).toEqual(["Pech Uc, Lucía", "Tun May, Joel"]);
+  });
+
+  it.each(["Nombre del alumno(a)", "Nombres y apellidos", "Alumno(a)", "Apellido paterno, materno y nombre"])(
+    "el encabezado «%s» no entra como alumno, y una primera fila de datos no se pierde",
+    (header) => {
+      const rows = "1\tPech Uc Lucía\tF\n2\tTun May Joel\tM";
+      expect(parseStudentRosterText(`No.\t${header}\tSexo\n${rows}`).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+      expect(parseStudentRosterText("Pech Uc Lucía\tUSAER\nTun May Joel\tNinguno").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+    },
+  );
+
   it("agrega la lista en una sola operación y sin inventar datos del alumno", () => {
     const calls: string[] = [];
     const repo = {

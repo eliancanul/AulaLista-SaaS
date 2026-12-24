@@ -36,6 +36,8 @@ const STANDALONE_HEADER_RE =
 
 const NAME_HEADER_RE =
   /^(?:nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]s?|estudiantes?|apellidos?\s+y\s+nombre(?:\(s\))?|nombre\s+y\s+apellidos?)$/i;
+/** «Nombre del alumno(a)», «Apellido paterno, materno y nombre»: encabezado aunque no sea uno de los exactos. */
+const NAME_LIKE_HEADER_RE = /^(?:nombres?|alumn[oa]s?|estudiantes?|apellidos?|paterno|primer\s+apellido)(?![\p{L}])/iu;
 const FIRST_NAME_HEADER_RE = /^(?:nombre(?:\(s\))?|nombres?)$/i;
 const SURNAME_HEADER_RE = /^(?:apellidos?|apellido\s+paterno|primer\s+apellido|paterno)$/i;
 const SECOND_SURNAME_HEADER_RE = /^(?:apellido\s+materno|segundo\s+apellido|materno)$/i;
@@ -142,7 +144,8 @@ function detectDelimiter(lines: string[]): "\t" | ";" | "," | null {
   const hasThreePlus = twoPlus.some((cols) => cols.length >= 3);
   if (hasThreePlus) return ",";
   const firstRow = parsed[0] ?? [];
-  const firstIsHeader = firstRow.some(
+  // Un título solo («Alumnos») no dice que las comas de «Apellidos, Nombre» separen columnas.
+  const firstIsHeader = firstRow.length >= 2 && firstRow.some(
     (c) =>
       NAME_HEADER_RE.test(c) ||
       SURNAME_HEADER_RE.test(c) ||
@@ -199,7 +202,7 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
     headerMatches >= Math.max(1, Math.ceil(first.length / 2)) &&
     // «Pech Uc Lucía | USAER» es un alumno, no un encabezado.
     (headerMatches === first.filter(Boolean).length ||
-      first.some((c) => [NAME_HEADER_RE, FIRST_NAME_HEADER_RE, SURNAME_HEADER_RE].some((rule) => rule.test(c))));
+      first.some((c) => NAME_LIKE_HEADER_RE.test(c)));
 
   if (isHeader) {
     const surname1 = first.findIndex((c) => SURNAME_HEADER_RE.test(c));
