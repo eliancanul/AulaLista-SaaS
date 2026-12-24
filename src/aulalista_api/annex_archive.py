@@ -21,6 +21,7 @@ from aulalista_api.annexes import Annex, annex_document
 from aulalista_api.documents import (
     TeacherDocument,
     add_generated_pdf,
+    archived_sheet_id,
     check_generated_pdf,
 )
 from aulalista_api.materials import authorize
@@ -81,7 +82,7 @@ def archive_annexes(engine: Engine, actor, scope_id: UUID) -> None:
             session.scalars(
                 select(TeacherDocument.id).where(
                     TeacherDocument.scope_id == scope_id,
-                    TeacherDocument.id.in_([uuid5(i, "hoja") for i in ids]),
+                    TeacherDocument.id.in_([archived_sheet_id(i) for i in ids]),
                 )
             )
         )
@@ -90,7 +91,7 @@ def archive_annexes(engine: Engine, actor, scope_id: UUID) -> None:
             for row in session.scalars(
                 select(Annex).where(
                     Annex.scope_id == scope_id,
-                    Annex.id.in_([i for i in ids if uuid5(i, "hoja") not in saved]),
+                    Annex.id.in_([i for i in ids if archived_sheet_id(i) not in saved]),
                 )
             )
         ]
@@ -105,7 +106,11 @@ def archive_annexes(engine: Engine, actor, scope_id: UUID) -> None:
                 for kind, pdf, (validated, page_count) in files:
                     add_generated_pdf(
                         session,
-                        document_id=uuid5(annex_id, kind),
+                        document_id=(
+                            archived_sheet_id(annex_id)
+                            if kind == "hoja"
+                            else uuid5(annex_id, kind)
+                        ),
                         scope_id=scope_id,
                         actor_id=actor_id,
                         validated=validated,

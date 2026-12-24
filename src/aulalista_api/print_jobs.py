@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
+from io import BytesIO
 from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from pypdf.errors import PyPdfError
+from pypdf import PdfReader
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -43,6 +44,9 @@ from aulalista_api.print_settings import (
     TeacherPrintSettings,
     validate_printer_email,
 )
+
+# Hojas por envío: 50 copias de un cuadernillo de 40 páginas.
+MAX_PRINT_PAGES = 2000
 
 
 class PrintJob(Base):
@@ -576,8 +580,17 @@ class PrintJobsService:
         if content is None:
             raise PdfGenerationError("document_not_found", status=404)
         try:
+            # Se abre también con una copia: dañado o con contraseña no saldría nada.
+            pages = len(PdfReader(BytesIO(content)).pages)
+            if not pages:
+                raise PdfGenerationError("document_unreadable", status=422)
+            if pages * item["copies"] > MAX_PRINT_PAGES:
+                raise PdfGenerationError("too_many_pages", status=422)
             return duplicate_pdf_copies(content, item["copies"])
-        except PyPdfError:
+        except PdfGenerationError:
+            raise
+        except Exception:
+            # pypdf lanza de todo ante un archivo ajeno (KeyError, RecursionError…).
             raise PdfGenerationError("document_unreadable", status=422) from None
 
     def _execute_claimed_job(self, item: dict) -> dict:

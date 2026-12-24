@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { UiIcon } from "./ui";
 import { Capsule, useNarrow } from "./documents-ui";
 import { PrintDocument } from "./PrintDocument";
+import { PrintClient } from "./print-api";
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -119,6 +120,10 @@ export function DocumentsView({
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [printNotice, setPrintNotice] = useState("");
+  const printButton = useRef<HTMLButtonElement>(null);
+  // El envío tarda; al terminar puede haber otro documento elegido.
+  const selectedId = useRef<string | null>(null);
+  selectedId.current = selected?.id ?? null;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -215,6 +220,17 @@ export function DocumentsView({
     }
   };
 
+  // Eliminar cancela lo programado: el punto de «impresión pendiente» no puede quedarse.
+  const refreshPrintDot = async () => {
+    if (!controller.schools.snapshot().hasScheduledPrint) return;
+    try {
+      const jobs = await new PrintClient(controller.api).listPrintJobs();
+      controller.schools.setHasScheduledPrint(jobs.some((j) => j.status === "pending" || j.status === "sending"));
+    } catch {
+      // Sin red se queda como estaba; Impresora lo corrige al abrirse.
+    }
+  };
+
   const handleRevoke = async (doc: TeacherDocumentItem) => {
     setBusy("revoking");
     setError("");
@@ -222,6 +238,7 @@ export function DocumentsView({
     try {
       const purged = await client.revokeDocument(doc.id);
       controller.agentChat.markDocumentRevoked(purged.id);
+      void refreshPrintDot();
       setDocs((prev) => prev.map((d) => (d.id === purged.id ? purged : d)));
       if (selected?.id === purged.id) {
         setSelected(purged);
@@ -463,6 +480,7 @@ export function DocumentsView({
                           Abrir PDF
                         </a>
                         <button
+                          ref={printButton}
                           type="button"
                           className="dc-btn"
                           aria-expanded={printing}
@@ -512,9 +530,15 @@ export function DocumentsView({
                     controller={controller}
                     document={selected}
                     onDone={(message) => {
+                      if (selectedId.current !== selected.id) {
+                        setNotice(message);
+                        return;
+                      }
                       setPrinting(false);
                       setPrintNotice(message);
+                      printButton.current?.focus();
                     }}
+                    onLateError={setError}
                   />
                 )}
                 {printNotice && (

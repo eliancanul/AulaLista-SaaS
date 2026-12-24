@@ -46,7 +46,7 @@ PLANS_CATALOG: list[dict[str, Any]] = [
     {
         "id": "free",
         "name": "Gratis · Beta Docente",
-        "tagline": "Ideal para empezar a planear, generar anexos y probar la impresión remota.",
+        "tagline": "Ideal para empezar a planear, generar material y probar la impresión remota.",
         "price_mxn_monthly": 0,
         "currency": "MXN",
         "limits": {
@@ -78,7 +78,7 @@ PLANS_CATALOG: list[dict[str, Any]] = [
         },
         "features": [
             "Impresión ilimitada y programada a tu Epson sin costo extra",
-            "10× más turnos de IA y anexos por mes",
+            "10× más turnos de IA por mes",
             "Hasta 80 planeaciones y documentos con OCR y derivación directa",
             "Historial completo de revisiones y soporte prioritario",
         ],

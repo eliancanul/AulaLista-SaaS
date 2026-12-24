@@ -227,7 +227,7 @@ test("versioned context: manual notes and reset retain one chat and its history"
   await page.reload();
   await expect(page.getByRole("article", {name: "Tu mensaje 1", exact: true})).toContainText(firstText);
   await expect(page.getByRole("article", {name: "Respuesta 4", exact: true})).toContainText("Contexto confirmado: brújula");
-  await expect(page.getByText("Contexto activo · revisión 2.", {exact: false})).toBeVisible();
+  await expect(page.getByText(/revisión \d/)).toHaveCount(0);
   expect(writes.filter(path => path.endsWith("/turns"))).toHaveLength(4);
   expect(writes.filter(path => path.endsWith("/context"))).toHaveLength(2);
   const persisted = await page.request.get(`/scopes/${owner.scope_id}/active-conversation`);

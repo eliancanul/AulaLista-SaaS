@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aulalista_api.annexes import Annex
 from aulalista_api.app import create_app
+from aulalista_api.documents import TeacherDocument
 from aulalista_api.mail_sender import FakeMailSender
 from aulalista_api.material_routes import require_actor
 from aulalista_api.pdf_annex import render_test_page_pdf
@@ -133,19 +135,80 @@ def test_rejects_other_owner_deleted_and_non_pdf(setup):
     assert mail.sent == []
 
 
-def test_unreadable_pdf_fails_with_its_reason(setup):
+def _locked_pdf() -> bytes:
+    writer, out = PdfWriter(clone_from=BytesIO(_pdf())), BytesIO()
+    writer.encrypt("clave", algorithm="RC4-128")
+    writer.write(out)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("copies", [1, 3])
+def test_unreadable_pdf_is_never_reported_as_sent(setup, copies):
     client, mail, _app, _current, ((_, scope), _), _engine = setup
-    doc_id = _upload(client, scope, "roto.pdf", b"%PDF-1.4 esto no es un PDF")
-    job = _print(client, scope, doc_id).json()
-    assert (job["status"], job["last_error"]) == ("failed", "document_unreadable")
+    for raw in (b"%PDF-1.4 esto no es un PDF", _locked_pdf()):
+        doc_id = _upload(client, scope, "roto.pdf", raw)
+        job = _print(client, scope, doc_id, copies=copies).json()
+        assert (job["status"], job["last_error"]) == ("failed", "document_unreadable")
     assert mail.sent == []
 
 
-def _annex(client, scope, **content) -> str:
+def test_too_many_pages_are_refused_before_copying(setup, monkeypatch):
+    client, mail, _app, _current, ((_, scope), _), _engine = setup
+    monkeypatch.setattr("aulalista_api.print_jobs.MAX_PRINT_PAGES", 2)
+    job = _print(client, scope, _upload(client, scope), copies=3).json()
+    assert (job["status"], job["last_error"]) == ("failed", "too_many_pages")
+    assert mail.sent == []
+
+
+def test_printing_waits_for_a_deletion_in_progress(setup):
+    client, _mail, _app, _current, ((_, scope), _), engine = setup
+    doc_id = _upload(client, scope)
+    with ThreadPoolExecutor(1) as pool, Session(engine) as deleting:
+        row = deleting.get(TeacherDocument, UUID(doc_id), with_for_update=True)
+        row.status = "revoked"
+        deleting.flush()
+        printing = pool.submit(
+            _print,
+            client,
+            scope,
+            doc_id,
+            mode="scheduled",
+            scheduled_for=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        )
+        with pytest.raises(TimeoutError):
+            printing.result(timeout=0.8)
+        deleting.commit()
+        assert printing.result(timeout=5).status_code == 410
+
+
+def test_deleting_a_moved_sheet_cancels_the_print_scheduled_from_annexes(setup):
+    client, mail, app, _current, ((_, scope), _), _engine = setup
+    later = datetime.now(UTC) + timedelta(hours=2)
+    kept, deleted = _annex(client, scope, "Una"), _annex(client, scope, "Dos")
+    for annex_id in (kept, deleted):
+        client.post(f"/scopes/{scope}/annexes/{annex_id}/approve")
+        job = client.post(
+            f"/scopes/{scope}/annexes/{annex_id}/print",
+            json={
+                "mode": "scheduled",
+                "copies": 2,
+                "scheduled_for": later.isoformat(),
+                "printer_email": PRINTER,
+            },
+        )
+        assert job.json()["status"] == "pending"
+    items = client.get(f"/scopes/{scope}/documents").json()["items"]
+    [doc_id] = [d["id"] for d in items if d["filename"] == "Dos.pdf"]
+    client.post(f"/scopes/{scope}/documents/{doc_id}/revoke")
+    app.state.print_jobs.dispatch_due_jobs(as_of=later + timedelta(minutes=1))
+    assert [m.subject for m in mail.sent] == ["Una (2x)"]
+
+
+def _annex(client, scope, title="Fracciones", **content) -> str:
     response = client.post(
         f"/scopes/{scope}/annexes",
         json={
-            "title": "Fracciones",
+            "title": title,
             "subject": "Matemáticas",
             "grade": "3.º",
             "topic": "Medios",

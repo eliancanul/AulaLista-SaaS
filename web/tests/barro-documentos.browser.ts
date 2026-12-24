@@ -171,6 +171,7 @@ test("Imprimir: copias guardadas, sin repetir un envío dudoso, y programado par
     const body = route.request().postDataJSON();
     sent.push(body);
     if (sent.length === 1) return route.abort();
+    if (sent.length === 3) await new Promise((done) => setTimeout(done, 600));
     await route.fulfill({ status: 201, json: { annex_title: "Planeación de diciembre", copies: body.copies, scheduled_for: body.scheduled_for, status: body.mode === "now" ? "sent" : "pending", last_error: null } });
   });
   await openSection(page, "Documentos");
@@ -188,10 +189,20 @@ test("Imprimir: copias guardadas, sin repetir un envío dudoso, y programado par
   await expect(panel.getByLabel("Copias", { exact: true })).toHaveValue("28");
   await panel.getByRole("button", { name: "Menos copias" }).click();
   await panel.getByRole("button", { name: "Mandar a mi impresora" }).click();
-  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("no sale dos veces");
+  // Cerrar y reabrir el panel sigue siendo el mismo envío.
+  await open.click();
+  await expect(panel).toHaveCount(0);
+  await open.click();
+  await expect(panel.getByLabel("Copias", { exact: true })).toHaveValue("28");
+  await panel.getByLabel("Copias", { exact: true }).fill("");
+  await panel.getByRole("button", { name: "Mandar a mi impresora" }).click();
+  await expect(panel.getByRole("alert")).toContainText("de 1 a 50");
+  await panel.getByLabel("Copias", { exact: true }).pressSequentially("27");
   await panel.getByRole("button", { name: "Mandar a mi impresora" }).click();
   await expect(page.getByText("va camino a tu impresora · 27 copias")).toBeVisible();
   await expect(panel).toHaveCount(0);
+  await expect(open).toBeFocused();
   expect(sent.map((s) => [s.mode, s.copies])).toEqual([["now", 27], ["now", 27]]);
   expect(sent[1].idempotency_key).toBe(sent[0].idempotency_key);
 
@@ -200,7 +211,10 @@ test("Imprimir: copias guardadas, sin repetir un envío dudoso, y programado par
   await expect(panel.getByLabel("Día y hora de impresión")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await panel.getByRole("button", { name: "Programar impresión" }).click();
-  await expect(page.getByText(/Se imprime el .* · 28 copias/)).toBeVisible();
+  // Se elige otro documento antes de la respuesta: el aviso no aparece como suyo.
+  await page.locator(".dc-row").nth(1).click();
+  await expect(page.getByText(/«Planeación de diciembre» se imprime el .* · 28 copias/)).toBeVisible();
+  await expect(page.getByRole("article", { name: "Documento seleccionado" })).not.toContainText("se imprime el");
   expect(sent[2].idempotency_key).not.toBe(sent[0].idempotency_key);
   expect(new Date(sent[2].scheduled_for!).getTime()).toBeGreaterThan(Date.now());
 });

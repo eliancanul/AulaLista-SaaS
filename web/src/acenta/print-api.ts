@@ -127,6 +127,8 @@ export const PRINT_ERROR_MESSAGES: Record<string, string> = {
     "El servidor de correo tardó demasiado en responder. Intenta reenviar en un momento.",
   pdf_exceeds_epson_limit:
     "El PDF con tantas copias supera el límite de 20 MB de Epson. Reduce las copias e intenta de nuevo.",
+  too_many_pages:
+    "Son demasiadas páginas para un solo envío. Pide menos copias o manda el documento por partes.",
   printer_email_required:
     "Falta guardar el correo @print.epsonconnect.com de tu impresora.",
   annex_not_found: "La hoja de este envío ya no existe.",

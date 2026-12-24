@@ -688,8 +688,6 @@ export function Chat({
 
   const canSubmit = Boolean(activeDraft.trim()) && sendingText === undefined && (isLocalRule || backendReady || localFallbackAllowed);
 
-  const showLegacyContextRevision = !useAgentChat && !archive && !!thread.document && thread.document.context.revision > 0;
-
   const appendLunaResult = (res: ReturnType<typeof runLunaCommand>) => {
     if (res.nextPrinter) setPrinterPrefs(res.nextPrinter);
     setLunaTurns((prev) => appendTurn(prev, res));
@@ -1290,11 +1288,6 @@ export function Chat({
       {isHome && onboardingVisible && !hasGroup && emptyGroupNotice && (
         <p className="barro-empty-group-reply" role="status">
           {emptyGroupNotice}
-        </p>
-      )}
-      {showLegacyContextRevision && thread.document && (
-        <p className="chat-note chat-context-meta">
-          Contexto activo · revisión {thread.document.context.revision}. Usa {thread.document.context.notes ? "notas manuales y " : ""}los turnos confirmados posteriores al {thread.document.context.through_turn}. El historial anterior permanece guardado.
         </p>
       )}
       {activeStatus === "loading" && <p role="status" className="chat-whisper-status">Recuperando historial…</p>}
