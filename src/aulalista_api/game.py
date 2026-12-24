@@ -39,7 +39,7 @@ class CaraDibujo(_Model):
 
 
 class TextoTarjeta(_Model):
-    texto: _text(24)
+    texto: _text(50)
 
 
 class TextoCasilla(_Model):
@@ -73,7 +73,7 @@ class Memorama(_Model):
     tipo: Literal["memorama"]
     titulo: _text(60)
     instruccion: _text(140)
-    pares: list[Pareja] = Field(min_length=6, max_length=10)
+    pares: list[Pareja] = Field(min_length=5, max_length=10)
 
 
 class CartaLoteria(_Model):

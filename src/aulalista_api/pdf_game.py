@@ -151,7 +151,8 @@ def soup(
     words: Sequence[str], early: bool, rng: random.Random
 ) -> tuple[list[str], list[list[Cell]]]:
     """Cuadrícula y celdas de cada respuesta, en el orden de `words`."""
-    size = 8 if early else 12
+    # La cuadrícula sólo crece si una palabra lo pide («triángulo», «precipitación»).
+    size = max(8 if early else 12, *map(len, words))
     directions = [(0, 1), (1, 0)] if early else [(0, 1), (1, 0), (1, 1)]
     order = sorted(range(len(words)), key=lambda i: -len(words[i]))
     for _ in range(_SOUP_TRIES):
@@ -325,7 +326,7 @@ def _cut_grid(
 def _memorama(sheet: Sheet, game: Memorama, rng: random.Random) -> None:
     cards = [face for pair in game.pares for face in (pair.a, pair.b)]
     rng.shuffle(cards)
-    columns = 3 if len(cards) == 12 else 4
+    columns = {10: 2, 12: 3, 18: 3}.get(len(cards), 4)
     top = _head(sheet, game.titulo, game.instruccion)
     w = WIDTH / columns
     h = (PAGE_H - BOTTOM - 14 - top) / math.ceil(len(cards) / columns)
@@ -464,7 +465,9 @@ def _sopa(sheet: Sheet, game: Sopa, early: bool, rng: random.Random) -> None:
         "palabras pueden ir acostadas, paradas o en diagonal."
     )
     top = _head(sheet, game.titulo, instruction, student=True)
-    cells = (56, 52, 48) if early else (42, 38, 35)
+    # Una cuadrícula mayor ocupa lo mismo, con letras algo más chicas.
+    shrink = (8 if early else 12) / len(grid)
+    cells = [c * shrink for c in ((56, 52, 48) if early else (42, 38, 35))]
     sizes = (22, 20, 18, 16) if early else (18, 17, 16, 15, 14)
     for cell, size in [(c, s) for c in cells for s in sizes]:
         lines, heights = _clue_layout(sheet, game, size)
@@ -491,7 +494,7 @@ def _sopa(sheet: Sheet, game: Sopa, early: bool, rng: random.Random) -> None:
 
     _page_break(sheet)
     top = _head(sheet, "Respuestas · para la docente", game.titulo)
-    cell = 56 if early else 42
+    cell = (56 if early else 42) * shrink
     x0 = _letters(sheet, grid, top, cell)
     canvas = sheet.canvas
     for cells_of_word in placed:
