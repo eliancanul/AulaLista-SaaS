@@ -403,8 +403,17 @@ function strayNumber(said: string): boolean {
   const mentions = (rule: RegExp) => [...said.matchAll(rule)].length;
   return mentions(/\bal\s+\d{1,2}\b/g) > mentions(TO_SOMEONE) || mentions(/\bnumero\s+\d{1,2}\b/g) > mentions(NUMBERED) + mentions(/\banexo\s+numero\s+\d{1,2}\b/g);
 }
-const WHOLE_QUESTION = /^[^¿?]*¿?[^¿?]*\?[\s!.]*$|^\s*¿[^?]*$/;
-const ASKS_TO_RECORD = /\b(?:pued\w+|podri\w+|anot\w+|apunt\w+|pon\w*|marc\w+|registr\w+)\b/;
+/** «¿Me anotas…?», «¿puedes poner…?». «¿Ya anotaste…?» y «¿me puedes decir si…?» sólo preguntan. */
+const ASKS_TO_RECORD =
+  /^[\s¿]*(?:(?:oye|hola|luna|por favor|porfa)[\s,]+)*(?:(?:me|nos|les?|lo|la)\s+)?(?:(?:(?:pued|podri)\w+\s+)(?:anotar|apuntar|poner|marcar|registrar|guardar)(?:me|les?|nos|lo|la)?|(?:(?:les?|lo|la)\s+)?(?:anotas|apuntas|pones|marcas|registras|guardas))\b(?!\s+si\b)/;
+/** Lo que va entre «¿» y «?», o la oración que termina en «?». «Faltó Mateo. ¿Me ayudas?» sí cuenta que faltó. */
+const QUESTIONS = /¿[^?]*|[^.!;¿?]+(?=\?)/g;
+/** Se pregunta por alguien: lo que dice esa pregunta no es un hecho. */
+const asksAboutSomeone = (said: string) =>
+  [...said.matchAll(QUESTIONS)].some(
+    ([question]) =>
+      /\[a\d+\]|(?:#\s*|\b(?:el|la|al|numero)\s+)\d{1,2}\b(?!\s+de\b)/.test(question) && !ASKS_TO_RECORD.test(question),
+  );
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -506,8 +515,7 @@ export function runLocalCommand(
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
-  // «¿Faltaron Ana y Bruno en la mañana?» pregunta: nada de lo que dice es un hecho. «¿Le pones falta a Bruno?» sí lo pide.
-  if (claim && refs.length && WHOLE_QUESTION.test(text) && !ASKS_TO_RECORD.test(said)) return unclear(text, about);
+  if (claim && asksAboutSomeone(said)) return unclear(text, about);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
   if (claim && refs.length && (mixed || contrary || unsaid || restOut || !isStated(said, claim, refs))) return unclear(text, about);

@@ -91,7 +91,9 @@ it("sin ciclo escolar lo dice, en vez de que no hubo clase", () => {
   expect(ask("¿Quién faltó hoy?", s)).toContain("no configuras el ciclo escolar");
 });
 
-it.each([`¿Faltó ${A} o ${B}?`, `¿Faltó ${A} por la lluvia?`, `¿${A} sí vino a clases?`, `¿Llegó tarde ${A} otra vez?`, `¿Vino ${A}? `, `Faltó ${A}?`])(
+it.each([`¿Faltó ${A} o ${B}?`, `¿Faltó ${A} por la lluvia?`, `¿${A} sí vino a clases?`, `¿Llegó tarde ${A} otra vez?`, `¿Vino ${A}? `, `Faltó ${A}?`,
+  `¿Me puedes decir si faltó ${A}?`, `¿Podrías revisar si faltó ${A}?`, `¿Ya anotaste que faltó ${A}?`, `¿Quedó registrado que faltó ${A}?`,
+  `¿Faltaron ${A} y Marcos?`, `¿Faltó ${A} Ponce?`, `¿Faltó ${A}? Gracias`, `¿Faltó ${A}? 😊`, `¿Faltó ${A}? ¿Faltó ${B}?`, `¿Puedes anotar si faltó ${A}?`, `Hoy trabajamos bien. ¿Faltó ${A}?`])(
   "sin IA, «%s» no anota nada",
   (text) => {
     const repo = new MemoryGroupRepository(buildGroupState());
@@ -101,14 +103,17 @@ it.each([`¿Faltó ${A} o ${B}?`, `¿Faltó ${A} por la lluvia?`, `¿${A} sí vi
   },
 );
 
-it("sin IA, pedir que se anote con una pregunta sí se guarda", () => {
-  const repo = new MemoryGroupRepository(buildGroupState());
-  const { turn } = runLocalCommand(`¿Puedes anotar que faltó ${A}?`, repo, DEFAULT_PRINTER_PREFS);
-  expect(turn.payload.kind).toBe("attendance");
-});
+it.each([`¿Puedes anotar que faltó ${A}?`, `¿Me anotas que faltó ${A}?`, `¿Le puedes poner retardo a ${A}?`, `Faltó ${A}. ¿Me ayudas con una lectura?`, `Hoy faltó ${A}, ¿ok?`, `Faltó ${A}, ¿lo guardas?`, `Hoy faltaron ${A} y ${B}. ¿Qué hago mañana?`])(
+  "sin IA, «%s» sí se guarda",
+  (text) => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const { turn } = runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+    expect(turn.payload.kind).toBe("attendance");
+  },
+);
 
 it("no toma una orden ni otra pregunta por esta consulta", () => {
   const s = state([]);
-  for (const text of [`Faltó ${A}`, `Hoy faltaron ${A} y ${B}`, `¿Faltó ${A} o ${B}?`, `¿Faltó ${A} el lunes?`, "¿Quién lleva más faltas?", "¿Quién no trajo el anexo 1?", `¿A ${A} le faltó el anexo 1?`])
+  for (const text of [`Faltó ${A}`, `Hoy faltaron ${A} y ${B}`, `¿Faltó ${A} o ${B}?`, `¿Faltó ${A} el lunes?`, "¿Faltaron 3 hoy?", "¿Vinieron 20?", "¿Llegaron 25 hoy?", "¿Vinieron el 20?", "¿Quién lleva más faltas?", "¿Quién no trajo el anexo 1?", `¿A ${A} le faltó el anexo 1?`])
     expect(answerAttendance(text, s), text).toBeNull();
 });

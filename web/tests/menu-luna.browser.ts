@@ -177,7 +177,7 @@ test("volver atrás a Proyectos con la pregunta abierta no traba la app", async 
 });
 
 /** Chat por grupo con respuestas que llegan cuando la prueba lo dice. */
-async function heldLuna(page: Page, saved = 0) {
+async function heldLuna(page: Page, saved = 0, loading?: Promise<void>) {
   await mount(page, "3.º A");
   let number = saved;
   let release = () => {};
@@ -197,6 +197,7 @@ async function heldLuna(page: Page, saved = 0) {
       operation_id: crypto.randomUUID(), number: n, context_revision: 0, user_text: text, assistant_text: `Respuesta lista ${n}`,
       state: "succeeded", error_code: null, model: "sintético", delegated_subject_id: null, usage: { input_tokens: 1, output_tokens: 1, estimated_cost_usd: null }, created_at: at,
     });
+    if (!path.endsWith("/turns")) await loading;
     if (!path.endsWith("/turns"))
       return route.fulfill({ json: { channel, turns: Array.from({ length: saved }, (_, i) => turn(i + 1, `Mensaje ${i + 1}`)), subject_digests: [], orchestrator_brief: "" } });
     const body = req.postDataJSON();
@@ -264,6 +265,20 @@ test("la respuesta de Luna queda debajo de la tarjeta de asistencia que se pidi�
   // Cambiar algo en la tarjeta no la mueve.
   await turns.nth(1).getByRole("button", { name: "Retardo" }).first().click();
   await expect(turns.last()).toContainText("Respuesta lista 2");
+});
+
+test("lo que se dijo mientras cargaba el chat queda después de lo guardado y antes de lo que sigue", async ({ page }) => {
+  let loaded = () => {};
+  const release = await heldLuna(page, 2, new Promise<void>((resolve) => (loaded = resolve)));
+  release();
+  const turns = page.locator(".chat-turn");
+  await say(page, "¿Quién faltó hoy?");
+  await expect(turns).toHaveCount(1);
+  loaded();
+  await expect(turns).toHaveCount(3);
+  await say(page, "Haz una hoja de sumas");
+  await expect(turns.last()).toContainText("Respuesta lista 3");
+  await expect(turns.nth(2)).toContainText("¿Quién faltó hoy?");
 });
 
 test("una conversación guardada se abre en su último mensaje, también al volver de Escuela", async ({ page }) => {

@@ -3,7 +3,7 @@ import { maskStudents } from "./decision";
 import { buildNoticeTurn, displayFirstName, normalizeText } from "./lunaEngine";
 import type { LunaTurn } from "./types";
 
-const PERSON = "(?:\\[a\\d+\\]|(?:(?:el|la) )?(?:#|numero )?\\d{1,2})";
+const PERSON = "(?:\\[a\\d+\\]|(?:(?:el|la) (?:#|numero )?|#|numero )\\d{1,2})";
 const WHO = `(${PERSON}(?: (?:(?:y|e) )?${PERSON})*)`;
 const DID =
   "(?:falto|faltaron|(?:no )?(?:vino|vinieron|asistio|asistieron)|(?:llego|llegaron)(?: tarde| a tiempo)?)";
@@ -34,6 +34,8 @@ export function answerAttendance(text: string, state: GroupState): LunaTurn | nu
     .replace(/ luna$/, "");
   const one = /[¿?]/.test(raw) ? ONE.exec(said) : null;
   if (!one && !GROUP.test(said)) return null;
+  // «¿Vinieron el 20?» habla de una fecha, no del alumno 20.
+  if (one && /ron\b/.test(said) && /^\D+\d{1,2}$/.test((one[1] ?? one[2])!) && !said.includes("[")) return null;
 
   const yesterday = /\bayer\b/.test(said);
   const date = yesterday ? addDays(state.today, -1) : captureDayAtOrBefore(state.today, state.schoolYear) ?? state.today;
