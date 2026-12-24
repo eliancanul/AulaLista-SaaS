@@ -292,3 +292,4 @@
 @media (prefers-contrast: more) {
   :is(.gp-root, .barro-viewbar) .bt-scope .bt-card, :is(.gp-root, .barro-viewbar) .bt-scope .bt-kpi, :is(.gp-root, .barro-viewbar) .bt-scope .bt-seg, :is(.gp-root, .barro-viewbar) .bt-scope .bt-panel { box-shadow: 0 0 0 1px var(--stroke-2); }
 }
+:is(.gp-root, .barro-viewbar) .bt-scope .bt-empty > p { margin: 0 0 12px; }

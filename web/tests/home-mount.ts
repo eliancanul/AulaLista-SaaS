@@ -4,7 +4,12 @@ import { session } from "./acenta-fixtures";
 import { exampleSchoolApi } from "./school-fixtures";
 
 /** Grupos de ejemplo: 4.º A (sin proyectos, activo al entrar) y 3.º B; `grade` cambia el primero. */
-export async function mount(page: Page, firstGrade = "4.º A") {
+export async function mount(
+  page: Page,
+  firstGrade = "4.º A",
+  /** Retiene la respuesta de una ruta hasta que se cumpla la promesa. */
+  hold: (path: string) => Promise<void> | undefined = () => undefined,
+) {
   const identity = {
     principal_id: session.actorId,
     scope_id: session.scopeId,
@@ -17,6 +22,7 @@ export async function mount(page: Page, firstGrade = "4.º A") {
   await page.route("**/scopes/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
+    await hold(url.pathname);
     if (req.method() === "POST") posts.push(url.pathname);
     if (req.method() === "GET" && url.pathname.endsWith("/groups")) {
       const { groups } = exampleSchoolApi();

@@ -306,11 +306,11 @@ function Kpi({ label, tone, children }: { label: string; tone?: "danger"; childr
 const STATUS_KEYS: Record<string, AttendanceStatus> = { a: "present", f: "absent", r: "late" };
 
 function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: string | null; onSaved: () => void }) {
-  const { state, repo, readOnly } = useGroup();
+  const { state, repo, readOnly, navigate } = useGroup();
   const students = useDayStudents(date);
   const month = monthRange(monthOf(date));
   const monthToDate: DateRange = { start: month.start, end: month.end < state.today ? month.end : state.today };
-  const totals = attendanceTotals(students, state.attendance, monthToDate, state.schoolYear);
+  const totals = attendanceTotals(students, state, monthToDate);
   const [query, setQuery] = useState("");
   const list = useRef<HTMLUListElement>(null);
 
@@ -399,7 +399,7 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
         actions={
           <>
             <ReadOnlyPill />
-            {open && !readOnly && (
+            {open && !readOnly && students.length > 0 && (
               <button type="button" className="bt-btn is-outline" onClick={complete}>
                 Todos los demás asistieron
               </button>
@@ -431,7 +431,16 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
         )}
       </div>
       <div className="bt-card bt-listwrap">
-        {visible.length === 0 ? (
+        {students.length === 0 ? (
+          <div className="bt-empty">
+            <p>Este grupo aún no tiene alumnos.</p>
+            {!readOnly && (
+              <button type="button" className="bt-btn is-primary" onClick={() => navigate("alumnos")}>
+                Agregar alumnos
+              </button>
+            )}
+          </div>
+        ) : visible.length === 0 ? (
           <p className="bt-empty">Ningún alumno coincide con «{query}».</p>
         ) : (
           <ul className="bt-list" ref={list} aria-label={`Asistencia del ${formatDayShort(date)}`}>
@@ -488,7 +497,7 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
           </ul>
         )}
       </div>
-      <div className="bt-hint">
+      {students.length > 0 && <div className="bt-hint">
         <UiIcon name="search" size={15} />
         <input
           data-bt-search
@@ -500,7 +509,7 @@ function AttendanceTab({ date, savedAt, onSaved }: { date: ISODate; savedAt: str
           onChange={(e) => setQuery(e.target.value)}
         />
         <span className="bt-hint-keys">↑↓ moverte · A asistió · F faltó · R retardo</span>
-      </div>
+      </div>}
     </div>
   );
 }

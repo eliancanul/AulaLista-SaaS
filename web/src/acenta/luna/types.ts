@@ -130,7 +130,10 @@ export interface QueryCardPayload {
     name: string;
     absences: number;
     lates: number;
-    ratePct: number;
+    /** Días con lista o marca: sin ellos, un «0 %» de un solo día parecería de todo el ciclo. */
+    days?: number;
+    /** `null` cuando no hay ningún día con lista para ese alumno. */
+    ratePct: number | null;
     belowThreshold: boolean;
   }[];
   followUps: { label: string; prompt: string }[];

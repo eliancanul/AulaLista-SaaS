@@ -33,6 +33,23 @@ for (const [width, height] of [[1280, 720], [1280, 560], [390, 844], [390, 500],
     }
   });
 
+test("si el grupo termina de cargar con el menú abierto, el menú sigue entero en pantalla", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await mount(page, "3.º A", (path) => (/\/groups$/.test(path) ? held : undefined));
+  await openMenu(page);
+  const before = (await composer(page).boundingBox())!.y;
+  release();
+  await expect.poll(async () => (await composer(page).boundingBox())!.y).not.toBe(before);
+  const box = await menu(page).boundingBox();
+  // Queda donde se abriría ahora, no donde cabía antes de moverse el cuadro.
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await openMenu(page);
+  expect(box).toEqual(await menu(page).boundingBox());
+});
+
 test("elegir escribe la petición con el tema seleccionado y no la envía sin tema", async ({ page }) => {
   await mount(page, "3.º A");
   await pick(page, "Hoja de ejercicios");

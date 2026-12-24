@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { ExactConfirmDialog } from "../ExactConfirmDialog";
+import { MAX_ROSTER_STUDENTS, parseStudentRosterText } from "../roster-parser";
 import { Dialog } from "../ui";
 import {
   NOTEBOOKS_LABELS,
@@ -14,6 +15,7 @@ import {
   formatGroupLabel,
   formatWithYear,
   schoolYearRange,
+  type ISODate,
   type NotebooksStatus,
   type OwnNameLevel,
   type SisatLevel,
@@ -21,6 +23,7 @@ import {
   type StudentSex,
   type WritingLevel,
 } from "./model";
+import type { GroupRepository } from "./store";
 import { PageHead, SavedPill, pct, useGroup } from "./shared";
 
 export function StudentsView() {
@@ -35,7 +38,7 @@ export function StudentsView() {
   const all = state.students.slice().sort(byList);
   const active = all.filter((s) => enrolledOn(s, state.today) || s.joinedOn > state.today);
   const withdrawn = all.filter((s) => s.leftOn && s.leftOn <= state.today);
-  const attendance = attendanceTotals(all, state.attendance, range, state.schoolYear);
+  const attendance = attendanceTotals(all, state, range);
   const annexes = annexCompliance(all, state.annexes, state.annexMarks, state.attendance, schoolYearRange(state.schoolYear), state.schoolYear);
   const behavior = (id: string) => state.behavior.filter((b) => b.studentId === id).length;
 
@@ -143,7 +146,7 @@ export function StudentsView() {
               Dar de baja
             </button>
             <button type="button" className="gp-btn is-primary" disabled={readOnly} onClick={() => setDialog("add")}>
-              + Agregar alumno
+              + Agregar alumnos
             </button>
           </>
         }
@@ -468,41 +471,132 @@ function StudentProfileDialog({ studentId, onClose }: { studentId: string; onClo
   );
 }
 
+/** La lista entra completa o no entra: una sola operación, y sin inventar sexo ni otros datos. */
+export function addRoster(repo: Pick<GroupRepository, "addStudent" | "runBatch">, names: string[], joinedOn: ISODate) {
+  const addAll = () => names.forEach((name) => repo.addStudent(name, joinedOn));
+  if (repo.runBatch) repo.runBatch(addAll);
+  else addAll();
+}
+
+const sameName = (name: string) =>
+  name.normalize("NFD").replace(/[\u0300-\u036f,]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
 function AddStudentDialog({ onClose }: { onClose: () => void }) {
   const { state, repo } = useGroup();
+  const active = state.students.filter((s) => !s.leftOn || s.leftOn > state.today).length;
+  // Con el grupo vacío lo normal es traer la lista completa; después, a quien llega.
+  const empty = state.students.length === 0;
+  const [mode, setMode] = useState<"one" | "list">(empty ? "list" : "one");
+  const [roster, setRoster] = useState("");
+  const [joinColumns, setJoinColumns] = useState(false);
   const [surnames, setSurnames] = useState("");
   const [given, setGiven] = useState("");
-  const [sex, setSex] = useState<StudentSex>("F");
-  const [joinedOn, setJoinedOn] = useState(state.today);
+  const [sex, setSex] = useState<StudentSex | "">("");
+  const [joinedOn, setJoinedOn] = useState(
+    empty && state.schoolYear.start && state.schoolYear.start <= state.today ? state.schoolYear.start : state.today,
+  );
   const [error, setError] = useState("");
-  const ids = { surnames: useId(), given: useId(), sex: useId(), date: useId() };
+  const ids = { surnames: useId(), given: useId(), sex: useId(), date: useId(), roster: useId() };
+  const parsed = parseStudentRosterText(roster, { maxStudents: Math.max(0, MAX_ROSTER_STUDENTS - active), joinColumns });
+  const count = parsed.names.length;
+  // Un nombre repetido puede ser cierto: se avisa, no se quita.
+  const known = new Set(state.students.map((s) => sameName(s.name)));
+  const repeated = parsed.names.filter((name) => {
+    const key = sameName(name);
+    if (known.has(key)) return true;
+    known.add(key);
+    return false;
+  });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!surnames.trim() || !given.trim()) {
-      setError("Escribe apellidos y nombre.");
+    const room = MAX_ROSTER_STUDENTS - active;
+    if (room <= 0) {
+      setError(`Un grupo tiene hasta ${MAX_ROSTER_STUDENTS} alumnos y éste ya está lleno.`);
+      return;
+    }
+    if (mode === "one" ? !surnames.trim() || !given.trim() : !count) {
+      setError(mode === "one" ? "Escribe apellidos y nombre." : "Pega un nombre por renglón.");
+      return;
+    }
+    if (mode === "list" && parsed.truncated) {
+      setError(`Un grupo tiene hasta ${MAX_ROSTER_STUDENTS} alumnos: sobran ${parsed.truncated}.`);
       return;
     }
     if (joinedOn < state.schoolYear.start || joinedOn > state.schoolYear.end) {
       setError("La fecha de alta debe estar dentro del ciclo.");
       return;
     }
-    repo.addStudent(`${surnames.trim()}, ${given.trim()}`, joinedOn, { sex, ownName: "si", notebooks: "al_dia" });
+    if (mode === "one") {
+      repo.addStudent(`${surnames.trim()}, ${given.trim()}`, joinedOn, sex ? { sex } : undefined);
+    } else {
+      addRoster(repo, parsed.names, joinedOn);
+    }
     onClose();
   };
   return (
-    <Dialog title="Agregar alumno" onClose={onClose} className="gp-dialog">
+    <Dialog title="Agregar alumnos" onClose={onClose} className="gp-dialog">
       <form className="gp-form-body" onSubmit={submit}>
-        <h2 className="gp-dialog-title">Agregar alumno que llega</h2>
-        <p className="gp-muted">Se agrega al final de la lista con el siguiente número.</p>
+        <h2 className="gp-dialog-title">Agregar alumnos</h2>
+        <div className="gp-tabs is-small" role="group" aria-label="Cómo agregar">
+          {([["one", "Un alumno"], ["list", "Pegar la lista"]] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`gp-tab${mode === id ? " is-on" : ""}`}
+              aria-pressed={mode === id}
+              onClick={() => {
+                setMode(id);
+                setError("");
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === "list" ? (
+          <>
+            <label htmlFor={ids.roster}>Un nombre por renglón, como en tu lista de Excel o WhatsApp</label>
+            <textarea
+              id={ids.roster}
+              className="gp-input"
+              rows={9}
+              value={roster}
+              placeholder={"1. Apellidos y nombre\n2. Apellidos y nombre"}
+              onChange={(e) => setRoster(e.target.value)}
+              autoFocus
+            />
+            <p className="gp-muted" role="status">
+              {count === 0 ? "Se agregan al final, en este orden." : `${count} ${count === 1 ? "alumno" : "alumnos"}. Revisa que los nombres estén completos:`}
+              {parsed.droppedExtraColumns && " Sólo se toman los nombres; lo demás no se guarda."}
+              {parsed.truncated > 0 && ` Sobran ${parsed.truncated}: un grupo tiene hasta ${MAX_ROSTER_STUDENTS}.`}
+              {repeated.length > 0 && ` Repetidos: ${repeated.join(", ")}.`}
+            </p>
+            {parsed.splitName && (
+              <label className="gp-checkbox">
+                <input type="checkbox" checked={joinColumns} onChange={(e) => setJoinColumns(e.target.checked)} />
+                <span>Mi lista trae apellidos y nombre en columnas separadas</span>
+              </label>
+            )}
+            {count > 0 && (
+              <ol className="gp-roster-preview" tabIndex={0} aria-label="Nombres que se van a agregar">
+                {parsed.names.map((name, i) => <li key={i}>{name}</li>)}
+              </ol>
+            )}
+          </>
+        ) : (
+          <>
         <label htmlFor={ids.surnames}>Apellidos</label>
         <input id={ids.surnames} className="gp-input" value={surnames} onChange={(e) => setSurnames(e.target.value)} autoFocus />
         <label htmlFor={ids.given}>Nombre(s)</label>
         <input id={ids.given} className="gp-input" value={given} onChange={(e) => setGiven(e.target.value)} />
         <label htmlFor={ids.sex}>Sexo</label>
         <select id={ids.sex} className="gp-input" value={sex} onChange={(e) => setSex(e.target.value as StudentSex)}>
+          <option value="">Sin indicar</option>
           <option value="F">Mujer</option>
           <option value="M">Hombre</option>
         </select>
+          </>
+        )}
         <label htmlFor={ids.date}>Fecha de alta</label>
         <input
           id={ids.date}
@@ -523,7 +617,7 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
             Cancelar
           </button>
           <button type="submit" className="gp-btn is-primary">
-            Agregar
+            {mode === "list" && count > 1 ? `Agregar ${count}` : "Agregar"}
           </button>
         </div>
       </form>

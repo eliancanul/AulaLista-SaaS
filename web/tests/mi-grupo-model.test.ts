@@ -76,22 +76,12 @@ describe("Mi grupo — modelo, ciclo escolar (#158) y pantallas (#159)", () => {
 
     repo.setAttendanceStatus(student.id, TODAY, "late");
     expect(attendanceStatusOf(repo.snapshot().attendance, student.id, TODAY)).toBe("late");
-    const summaryLate = attendanceTotals(
-      repo.snapshot().students,
-      repo.snapshot().attendance,
-      decRange,
-      repo.snapshot().schoolYear,
-    ).rows.find((r) => r.studentId === student.id)!;
+    const summaryLate = attendanceTotals(repo.snapshot().students, repo.snapshot(), decRange).rows.find((r) => r.studentId === student.id)!;
     expect(summaryLate.late).toBeGreaterThanOrEqual(1);
 
     repo.setAttendanceStatus(student.id, TODAY, "absent");
     expect(attendanceStatusOf(repo.snapshot().attendance, student.id, TODAY)).toBe("absent");
-    const summaryAbsent = attendanceTotals(
-      repo.snapshot().students,
-      repo.snapshot().attendance,
-      decRange,
-      repo.snapshot().schoolYear,
-    ).rows.find((r) => r.studentId === student.id)!;
+    const summaryAbsent = attendanceTotals(repo.snapshot().students, repo.snapshot(), decRange).rows.find((r) => r.studentId === student.id)!;
     expect(summaryAbsent.absent).toBe(summaryLate.absent + 1);
     expect(summaryAbsent.present).toBe(summaryLate.present - 1);
   });
@@ -183,16 +173,41 @@ describe("Asistencia: lista cerrada o abierta", () => {
     const repo = new MemoryGroupRepository(buildGroupState());
     const before = repo.snapshot();
     const range = { start: "2026-12-01", end: TODAY };
-    const totalsBefore = attendanceTotals(before.students, before.attendance, range, before.schoolYear);
+    const totalsBefore = attendanceTotals(before.students, before, range);
     repo.setAttendanceStatus("s01", TODAY, "present");
     repo.setAttendanceStatus("s05", TODAY, "present");
     const after = repo.snapshot();
     expect(after.attendance.filter((r) => r.date === TODAY && r.status === "present")).toHaveLength(2);
     expect(absenceIndex(after.attendance).has(`s01|${TODAY}`)).toBe(false);
     expect(lateIndex(after.attendance).has(`s01|${TODAY}`)).toBe(false);
-    const totalsAfter = attendanceTotals(after.students, after.attendance, range, after.schoolYear);
-    expect(totalsAfter.group).toEqual(totalsBefore.group);
-    expect(monthlyDelivery(after, "2026-12").attendance.group).toEqual(monthlyDelivery(before, "2026-12").attendance.group);
+    const totalsAfter = attendanceTotals(after.students, after, range);
+    // La lista de hoy sigue abierta: sólo suman los dos que ya tienen marca.
+    const { present, absent, late } = totalsBefore.group;
+    expect(totalsAfter.group).toMatchObject({ present: present + 2, absent, late });
+    expect(monthlyDelivery(after, "2026-12").attendance.group).toMatchObject({ present: present + 2, absent, late });
+  });
+
+  it("un día sin lista no cuenta como asistencia, ni en la pantalla ni en la entrega", () => {
+    const base = buildGroupState();
+    const none = { ...base, attendance: [], attendanceTaken: [], behavior: [] };
+    const range = monthRange("2026-11");
+    const totals = attendanceTotals(none.students, none, range);
+    expect(totals.classDays).toBeGreaterThan(0);
+    expect(totals.group).toEqual({ present: 0, absent: 0, late: 0, rate: null });
+    expect(totals.rows.every((r) => r.present === 0 && r.rate === null)).toBe(true);
+    expect(monthlyDelivery(none, "2026-11").status).toMatchObject({ attendance: "empty", behavior: "empty" });
+
+    // Una lista cerrada y otro día con una sola falta: 2 de esos días cuentan para quien faltó, 1 para el resto.
+    const [first, second] = classDaysIn(range, base.schoolYear);
+    const some = {
+      ...none,
+      attendanceTaken: [first!],
+      attendance: [{ studentId: "s01", date: second!, status: "absent" as const, present: false }],
+    };
+    const rows = new Map(attendanceTotals(some.students, some, range).rows.map((r) => [r.studentId, r]));
+    expect(rows.get("s01")).toMatchObject({ days: 2, present: 1, absent: 1, rate: 0.5 });
+    expect(rows.get("s02")).toMatchObject({ days: 1, present: 1, absent: 0, rate: 1 });
+    expect(monthlyDelivery(some, "2026-11").status.attendance).toBe("partial");
   });
 
   it("completeAttendance cierra el día, es idempotente y deja lo no marcado como asistió", () => {

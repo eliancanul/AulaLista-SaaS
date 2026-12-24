@@ -1,3 +1,4 @@
+import { addRoster } from "../src/acenta/grupo/StudentsView";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -231,6 +232,52 @@ describe("QA #7 · Sin llamadas redundantes a active-conversation cuando chat IA
 });
 
 describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 60)", () => {
+  it.each([
+    ["tres columnas", "Pech\tUc\tLucía María\nTun\tMay\tJoel", ["Pech Uc Lucía María", "Tun May Joel"]],
+    ["apellidos y nombre", "1\tPech Uc\tLucía\tF\n2\tTun May\tJoel\tM", ["Pech Uc Lucía", "Tun May Joel"]],
+    ["dos nombres en columnas", "Pech\tUc\tLucía\tMaría\nTun\tMay\tJoel\tIván", ["Pech Uc Lucía María", "Tun May Joel Iván"]],
+  ])("columnas de Excel sin encabezado, %s: se unen sólo si la docente lo pide", (_, text, names) => {
+    const alone = parseStudentRosterText(text);
+    expect(alone.splitName).toBe(true);
+    expect(alone.names).not.toEqual(names);
+    expect(parseStudentRosterText(text, { joinColumns: true }).names).toEqual(names);
+  });
+
+  it.each([
+    ["tutora", "Pech Uc Lucía\tCarmen Uc\nTun May Joel\tRosa May\nKu Inés\tMarta Ku", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["colonia", "Pech Uc Lucía\tCentro\nTun May Joel\tCentro\nKu Inés\tCentro", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["apoyo", "Pech Uc Lucía\tNinguno\nTun May Joel\tUSAER\nKu Inés\tNinguno", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["tutora con encabezado", "No.\tAlumnos\tTutor\n1\tLucía Pech\tCarmen Uc\n2\tJoel Tun\tRosa May", ["Lucía Pech", "Joel Tun"]],
+  ])("la columna de %s nunca entra en el nombre", (_, text, names) => {
+    for (const joinColumns of [false, true]) expect(parseStudentRosterText(text, { joinColumns }).names).toEqual(names);
+  });
+
+  it.each(["Alumnos", "ALUMNAS", "Estudiantes", "Lista de alumnos"])("un título «%s» no parte «Apellidos, Nombre»", (title) => {
+    expect(parseStudentRosterText(`${title}\n1. Pech Uc, Lucía\n2. Tun May, Joel`).names).toEqual(["Pech Uc, Lucía", "Tun May, Joel"]);
+  });
+
+  it("un CSV con el título en su propia fila conserva a todos", () => {
+    expect(parseStudentRosterText("Alumnos,\nNo.,Nombre\n1,Pech Uc Lucía\n2,Tun May Joel\n3,Ku Chan Inés").names).toEqual(["Pech Uc Lucía", "Tun May Joel", "Ku Chan Inés"]);
+  });
+
+  it.each(["Nombre del alumno(a)", "Nombres y apellidos", "Alumno(a)", "Apellido paterno, materno y nombre"])(
+    "el encabezado «%s» no entra como alumno",
+    (header) => {
+      const rows = "1\tPech Uc Lucía\tF\n2\tTun May Joel\tM";
+      expect(parseStudentRosterText(`No.\t${header}\tSexo\n${rows}`).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+    },
+  );
+
+  it("agrega la lista en una sola operación y sin inventar datos del alumno", () => {
+    const calls: string[] = [];
+    const repo = {
+      addStudent: (...args: unknown[]) => { calls.push(JSON.stringify(args)); return ""; },
+      runBatch: (run: () => void) => { calls.push("abre"); run(); calls.push("cierra"); return ""; },
+    };
+    addRoster(repo as never, ["Pech Uc Lucía", "Tun May Joel"], "2026-09-01");
+    expect(calls).toEqual(["abre", '["Pech Uc Lucía","2026-09-01"]', '["Tun May Joel","2026-09-01"]', "cierra"]);
+  });
+
   it("descarta columnas sensibles (CURP, teléfono, correo) y encabezados de un CSV", () => {
     const csv = [
       "\uFEFFNo.,Nombre completo,CURP,Teléfono,Correo",

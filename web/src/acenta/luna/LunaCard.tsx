@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   FIELDS,
+  attendanceMarkOf,
   attendanceStatusOf,
   byList,
   enrolledOn,
@@ -194,23 +195,25 @@ function AttendanceCardBody({
   const counts = useMemo(() => {
     let absent = 0;
     let late = 0;
+    let pending = 0;
     for (const s of active) {
-      const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+      const st = attendanceMarkOf(state, s.id, payload.date);
       if (st === "absent") absent++;
       else if (st === "late") late++;
+      else if (st === "pending") pending++;
     }
-    return { present: active.length - absent - late, absent, late };
-  }, [active, state.attendance, payload.date]);
+    return { present: active.length - absent - late - pending, absent, late, pending };
+  }, [active, state, payload.date]);
 
   const highlightedStudents = useMemo(() => {
     const idSet = new Set(payload.affectedIds);
     for (const s of active) {
-      if (attendanceStatusOf(state.attendance, s.id, payload.date) !== "present") {
+      if (attendanceMarkOf(state, s.id, payload.date) === "absent" || attendanceMarkOf(state, s.id, payload.date) === "late") {
         idSet.add(s.id);
       }
     }
     return active.filter((s) => idSet.has(s.id));
-  }, [active, payload.affectedIds, state.attendance, payload.date]);
+  }, [active, payload.affectedIds, state, payload.date]);
 
   const setStatus = (studentId: string, status: AttendanceStatus) => {
     repo.setAttendanceStatus(studentId, payload.date, status);
@@ -221,6 +224,7 @@ function AttendanceCardBody({
       <div className="luna-kpi-strip">
         <span className="luna-pill is-ok">{counts.present} asistieron</span>
         <span className="luna-pill is-no">{counts.absent} faltaron</span>
+        {counts.pending > 0 && <span className="luna-pill is-wait">{counts.pending} sin registro</span>}
         {counts.late > 0 && <span className="luna-pill is-wait">{counts.late} retardo{counts.late === 1 ? "" : "s"}</span>}
       </div>
 
@@ -247,10 +251,10 @@ function AttendanceCardBody({
       <div className="luna-mobile-compact">
         <div className="luna-chip-wrap">
           {highlightedStudents.map((s) => {
-            const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+            const st = attendanceMarkOf(state, s.id, payload.date);
             return (
-              <span key={s.id} className={`luna-pill ${st === "absent" ? "is-no" : st === "late" ? "is-wait" : "is-ok"}`}>
-                {displayShortStudent(s)} · {ATT_LABEL[st]}
+              <span key={s.id} className={`luna-pill ${st === "absent" ? "is-no" : st === "present" ? "is-ok" : "is-wait"}`}>
+                {displayShortStudent(s)} · {st === "pending" ? "Sin registro" : ATT_LABEL[st]}
               </span>
             );
           })}
@@ -267,7 +271,7 @@ function AttendanceCardBody({
       {/* Desktop interactive 3-state rows */}
       <ul className="luna-rows luna-desktop-rows" aria-label={`Asistencia del ${formatDayShort(payload.date)}`}>
         {highlightedStudents.map((s) => {
-          const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+          const st = attendanceMarkOf(state, s.id, payload.date);
           return (
             <li key={s.id} className="luna-row">
               <span className="luna-row-num">{s.listNumber}</span>
@@ -307,7 +311,7 @@ function AttendanceCardBody({
             </div>
             <ul className="luna-sheet-list">
               {highlightedStudents.map((s) => {
-                const st = attendanceStatusOf(state.attendance, s.id, payload.date);
+                const st = attendanceMarkOf(state, s.id, payload.date);
                 return (
                   <li key={s.id} className="luna-sheet-row">
                     <span className="luna-sheet-name">
@@ -694,9 +698,10 @@ function QueryCardBody({
             <span className="luna-query-stats">
               <strong>{r.absences} faltas</strong>
               {r.lates > 0 && <small> · {r.lates} ret.</small>}
+              {r.days !== undefined && <small> · {r.days} {r.days === 1 ? "día" : "días"} con lista</small>}
             </span>
             <span className={`luna-pill ${r.belowThreshold ? "is-no" : "is-ok"}`}>
-              {r.ratePct.toFixed(1)} %
+              {r.ratePct === null ? "—" : `${r.ratePct.toFixed(1)} %`}
             </span>
           </li>
         ))}

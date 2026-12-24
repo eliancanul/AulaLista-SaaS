@@ -142,3 +142,50 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   // En el build de demostración (VITE_ACENTA_DEMO=true) nunca se llama a la API de /groups/{id}
   expect(groupApiCalls.filter((c) => /\/groups\/[^/]+(\/operations|$)/.test(c))).toEqual([]);
 });
+
+test("Alumnos: pegar la lista agrega a todos de una vez y en orden", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountApp(page);
+  await openSection(page, "Alumnos");
+  const rows = page.locator(".gp-student-row");
+  const before = await rows.count();
+  await page.getByRole("button", { name: "+ Agregar alumnos" }).click();
+  const dialog = page.getByRole("dialog", { name: "Agregar alumnos" });
+  await dialog.getByRole("button", { name: "Pegar la lista" }).click();
+  await dialog.getByRole("button", { name: "Agregar", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Pega un nombre por renglón.");
+  await dialog.getByRole("textbox", { name: /Un nombre por renglón/ }).fill("Nombre\n1. Pech Uc Lucía\n2. Tun May Joel\n3. Zapata Ku Inés");
+  await dialog.getByRole("button", { name: "Agregar 3" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(rows).toHaveCount(before + 3);
+  await expect(rows.nth(before)).toContainText("Pech Uc Lucía");
+  await expect(rows.nth(before + 2)).toContainText("Zapata Ku Inés");
+});
+
+test("Alumnos: la lista pegada se revisa antes de agregar y no se pierde al soltar el ratón fuera", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mountApp(page);
+  await openSection(page, "Alumnos");
+  await page.getByRole("button", { name: "+ Agregar alumnos" }).click();
+  const dialog = page.getByRole("dialog", { name: "Agregar alumnos" });
+  await dialog.getByRole("button", { name: "Pegar la lista" }).click();
+  const box = dialog.getByRole("textbox", { name: /Un nombre por renglón/ });
+  await box.fill("Pech\tUc\tLucía\nTun\tMay\tJoel\nTun\tMay\tJoel");
+  await dialog.getByRole("checkbox", { name: /columnas separadas/ }).check();
+  await expect(dialog.getByRole("list", { name: "Nombres que se van a agregar" }).getByRole("listitem")).toHaveText(["Pech Uc Lucía", "Tun May Joel", "Tun May Joel"]);
+  await expect(dialog.getByRole("status")).toContainText("Repetidos: Tun May Joel");
+
+  const inside = (await box.boundingBox())!;
+  await page.mouse.move(inside.x + 40, inside.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await expect(box).toHaveValue(/Lucía/);
+
+  await box.fill(Array.from({ length: 61 }, (_, i) => `Pech Uc Alumno ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${"xyz"[Math.floor(i / 26)]}`).join("\n"));
+  await expect(dialog.getByRole("status")).toContainText(/Sobran \d+: un grupo tiene hasta 60/);
+  await dialog.getByRole("button", { name: /^Agregar \d+$/ }).click();
+  await expect(dialog.getByRole("alert")).toContainText("un grupo tiene hasta 60 alumnos", { ignoreCase: true });
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+});

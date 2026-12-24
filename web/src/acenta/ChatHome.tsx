@@ -8,10 +8,10 @@ import {
   type GroupState,
 } from "./grupo";
 
-export type TodayTarget = "bitacora" | "entrega";
+export type TodayTarget = "alumnos" | "bitacora" | "entrega";
 
 export interface TodayCard {
-  id: "attendance" | "annexes" | "delivery";
+  id: "students" | "attendance" | "annexes" | "delivery";
   badge: { tone: "wait" | "ok"; label: string };
   title: string;
   text?: string;
@@ -38,6 +38,17 @@ function joinList(items: string[]): string {
 export function buildTodayCards(state: GroupState): TodayCard[] {
   const cards: TodayCard[] = [];
   const today = state.today;
+
+  // Sin alumnos no hay lista que pasar ni entrega que revisar.
+  if (!state.students.length) {
+    return [{
+      id: "students",
+      badge: { tone: "wait", label: "Pendiente" },
+      title: "Agrega a tus alumnos",
+      text: "Pega tu lista y quedan todos de una vez.",
+      action: { label: "Agregar alumnos", target: "alumnos" },
+    }];
+  }
 
   if (isClassDay(today, state.schoolYear)) {
     // Con la lista cerrada, quien no tiene fila asistió; abierta, solo hay lo anotado hasta ahora.

@@ -969,12 +969,7 @@ function useReportData(period: Period) {
   const students = state.students
     .filter((s) => enrolledDuring(s, range))
     .sort(byList);
-  const attendance = attendanceTotals(
-    students,
-    state.attendance,
-    range,
-    state.schoolYear,
-  );
+  const attendance = attendanceTotals(students, state, range);
   const annexes = annexCompliance(
     students,
     state.annexes,

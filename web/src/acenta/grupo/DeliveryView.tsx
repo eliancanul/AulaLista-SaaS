@@ -70,8 +70,8 @@ export function DeliveryView({ topbarSlot }: { topbarSlot?: HTMLElement | null }
     },
     {
       id: "behavior",
-      status: "complete",
-      badge: "Completa",
+      status: delivery.status.behavior,
+      badge: STATUS_TEXT[delivery.status.behavior],
       detail: `Cosas a mejorar del mes por fecha · ${delivery.behavior.length} ${delivery.behavior.length === 1 ? "registro" : "registros"}`,
     },
   ];

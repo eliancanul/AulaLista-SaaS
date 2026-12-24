@@ -15,6 +15,8 @@ export interface ParsedRosterResult {
   truncated: number;
   skippedHeaders: number;
   droppedExtraColumns: boolean;
+  /** Hay otras columnas que podrían ser parte del nombre: se le pregunta a la docente. */
+  splitName?: boolean;
 }
 
 const CURP_RE = /^[A-Z]{4}\d{6}(?:[HMX][A-Z]{5}[A-Z0-9]\d|[A-Z0-9]{8})$/i;
@@ -158,9 +160,30 @@ interface ColumnPlan {
   headerRow: boolean;
   nameCols: number[];
   droppedExtra: boolean;
+  split?: boolean;
 }
 
-function planColumns(rows: string[][]): ColumnPlan {
+/**
+ * «Pech | Uc | Lucía»: columnas que parecen un solo nombre partido. Podrían ser del alumno y de su tutora,
+ * así que nunca se unen solas: se proponen y decide la docente.
+ */
+function splitNameColumns(best: number, rows: string[][], maxCols: number, header: string[]): number[] | null {
+  const cells = (col: number) => rows.map((r) => (r[col] ?? "").trim()).filter(Boolean);
+  const short = cells(best).filter((cell) => cell.split(/\s+/).length < 3).length;
+  if (short * 2 <= cells(best).length) return null;
+  const isName = (col: number) => {
+    if (SENSITIVE_OR_META_HEADER_RE.test(header[col] ?? "")) return false;
+    const own = cells(col);
+    return own.length * 2 > rows.length && own.every((cell) => !looksNonNameValue(cell) && !SENSITIVE_OR_META_HEADER_RE.test(cell));
+  };
+  let from = best;
+  let to = best;
+  while (from > 0 && isName(from - 1)) from--;
+  while (to < maxCols - 1 && isName(to + 1)) to++;
+  return to > from ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : null;
+}
+
+function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
   const first = rows[0] ?? [];
   const headerMatches = first.filter(
     (c) =>
@@ -221,16 +244,19 @@ function planColumns(rows: string[][]): ColumnPlan {
       bestCol = col;
     }
   }
+  const split = splitNameColumns(bestCol, dataRows.slice(0, 20), maxCols, isHeader ? first : []);
+  const nameCols = joinColumns && split ? split : [bestCol];
   return {
     headerRow: isHeader,
-    nameCols: [bestCol],
-    droppedExtra: maxCols > 1,
+    nameCols,
+    droppedExtra: maxCols > nameCols.length,
+    split: split !== null,
   };
 }
 
 export function parseStudentRosterText(
   raw: string,
-  options?: { maxStudents?: number },
+  options?: { maxStudents?: number; joinColumns?: boolean },
 ): ParsedRosterResult {
   const maxStudents = options?.maxStudents ?? MAX_ROSTER_STUDENTS;
   const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -253,10 +279,12 @@ export function parseStudentRosterText(
   const detected: string[] = [];
   let skippedHeaders = 0;
   let droppedExtraColumns = false;
+  let splitName = false;
 
   if (delimiter) {
     const rows = rawLines.map((line) => parseDelimitedLine(line, delimiter));
-    const plan = planColumns(rows);
+    const plan = planColumns(rows, options?.joinColumns ?? false);
+    splitName = plan.split ?? false;
     droppedExtraColumns = plan.droppedExtra;
     const startIdx = plan.headerRow ? 1 : 0;
     if (plan.headerRow) skippedHeaders += 1;
@@ -302,5 +330,6 @@ export function parseStudentRosterText(
     truncated: Math.max(0, detected.length - limited.length),
     skippedHeaders,
     droppedExtraColumns,
+    splitName,
   };
 }

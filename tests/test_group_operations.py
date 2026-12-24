@@ -5,6 +5,7 @@ Todo corre contra PostgreSQL real con el rol runtime sin privilegios de dueño.
 
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from uuid import uuid4
@@ -912,6 +913,52 @@ def test_concurrency_races_and_limits(runtime_database, actors, monkeypatch):
             ),
         )
     assert (err.value.status, err.value.detail) == (422, "limit_reached")
+
+    # Una baja y un registro anulado dejan su lugar; el grupo vuelve a llenarse ahí.
+    enrolled = json.loads(svc.get_group_document_bytes(actor, scope, group["id"]))[
+        "students"
+    ]
+
+    def apply(*steps):
+        svc.apply_operations(
+            actor,
+            scope,
+            group["id"],
+            uuid4(),
+            OperationsRequest.model_validate({"steps": list(steps)}),
+        )
+
+    def newcomer(name):
+        return {
+            "type": "student.add",
+            "id": str(uuid4()),
+            "name": name,
+            "joined_on": "2026-09-01",
+        }
+
+    first, second = enrolled[0], enrolled[1]
+    apply(
+        {
+            "type": "student.withdraw",
+            "student_id": first["id"],
+            "left_on": "2026-09-02",
+            "expected_revision": first["revision"],
+        }
+    )
+    with pytest.raises(MaterialError) as over:
+        apply(newcomer("Llega 1"), newcomer("Llega 2"))
+    assert over.value.detail == "limit_reached"
+    apply(newcomer("Llega 1"))
+    apply(
+        {
+            "type": "student.void",
+            "student_id": second["id"],
+            "expected_revision": second["revision"],
+        }
+    )
+    apply(newcomer("Llega 2"))
+    with pytest.raises(MaterialError):
+        apply(newcomer("Llega 3"))
 
     # 5. Tope de 2 MiB en GET /groups/{group} -> 413 group_too_large.
     monkeypatch.setattr(go_mod, "MAX_GROUP_DOCUMENT_BYTES", 512)

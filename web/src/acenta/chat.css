@@ -1019,7 +1019,7 @@
   gap: 12px;
   padding: 16px 18px;
   flex: none;
-  background: rgba(247, 246, 242, 0.72);
+  background: var(--sunken);
   border-bottom: 1px solid var(--ac-glass-stroke);
   z-index: 1;
 }
