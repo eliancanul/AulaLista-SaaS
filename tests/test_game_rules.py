@@ -375,6 +375,10 @@ def test_two_cards_may_share_a_cell_but_nine_must_differ():
         ("condensación", "el vapor se enfría y forma nubes"),
         ("u", "uva"),
         ("I", "i"),
+        # La letra no siempre es una inicial.
+        ("V", "cinco"),
+        ("m", "eme"),
+        ("a", "vocal"),
     ],
 )
 def test_right_operations_are_accepted(pair):
@@ -424,9 +428,34 @@ def test_every_wrong_answer_is_said_at_once():
     assert "norte" in str(error.value) and "«luna» dice" in str(error.value)
 
 
+def test_every_wrong_pair_or_card_is_said_at_once():
+    raw = _pairs(("mamá", "cocina"), ("i", "avión"), ("3 + 2", "6"), ("4 + 4", "9"))
+    with pytest.raises(GameError) as error:
+        build_game(raw, early=True)
+    for piece in ("cocina", "avion", "3 + 2", "4 + 4"):
+        assert piece in str(error.value)
+    raw = _change(LOTERIA, ["cartas", 0, "casilla"], {"texto": "25"})
+    raw["cartas"][1]["casilla"] = {"texto": "57"}
+    with pytest.raises(GameError) as error:
+        build_game(raw, early=False)
+    assert "«25»" in str(error.value) and "«57»" in str(error.value)
+
+
+def test_a_repeated_clue_is_left_out_too():
+    extra = [
+        {"pista": {"texto": "Cae del cielo"}, "respuesta": "granizo"},
+        {"pista": {"texto": "Cae del cielo."}, "respuesta": "nieve"},
+    ]
+    game = build_game({**SOPA, "pistas": [*SOPA["pistas"][:6], *extra]}, early=False)
+    assert [clue.respuesta for clue in game.pistas][6:] == ["granizo"]
+
+
 def test_a_repeated_pair_is_left_out_when_enough_remain():
     pairs = MEMORAMA["pares"]
     game = build_game({**MEMORAMA, "pares": [*pairs[:7], pairs[0]]}, early=True)
+    assert len(game.pares) == 7
+    turned = {"a": pairs[0]["b"], "b": pairs[0]["a"]}
+    game = build_game({**MEMORAMA, "pares": [*pairs[:7], turned]}, early=True)
     assert len(game.pares) == 7
 
 

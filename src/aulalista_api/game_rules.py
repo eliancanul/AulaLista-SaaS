@@ -214,18 +214,19 @@ _META_RE = re.compile(
 )
 
 
-def _check_faces(groups: Sequence[Sequence[Any]]) -> None:
+def _check_faces(groups: Sequence[Sequence[Any]]) -> list[str]:
     """Nada repetido, y un texto no puede nombrar el dibujo de otra tarjeta."""
     seen: set[tuple[str, str]] = set()
     drawn: dict[str, int] = {}
     twice: list[str] = []
+    wrong: list[str] = []
     for number, group in enumerate(groups):
         # Dos tarjetas iguales sí son pareja; lo que no puede es repetirse en otra.
         keys = {_key(face) for face in group}
         for face in group:
             # El modelo a veces explica en la tarjeta que no hay dibujo.
             if not isinstance(face, CaraDibujo) and _META_RE.search(_fold(face.texto)):
-                raise GameError(f"«{face.texto}» no es del tema: escribe contenido.")
+                wrong.append(f"«{face.texto}» no es del tema: escribe contenido.")
             if _key(face) in seen:
                 what = face.dibujo if isinstance(face, CaraDibujo) else face.texto
                 twice.append(f"«{what}»")
@@ -233,7 +234,7 @@ def _check_faces(groups: Sequence[Sequence[Any]]) -> None:
                 drawn[_name(ICONS[face.dibujo].nombre)] = number
         seen |= keys
     if twice:
-        raise GameError(
+        wrong.append(
             f"Cada tarjeta se usa una sola vez y se repite {', '.join(twice)}: "
             "cambia esas por otras distintas."
         )
@@ -243,9 +244,10 @@ def _check_faces(groups: Sequence[Sequence[Any]]) -> None:
                 not isinstance(face, CaraDibujo)
                 and drawn.get(_name(face.texto), number) != number
             ):
-                raise GameError(
+                wrong.append(
                     f"«{face.texto}» también se ve como dibujo en otra: deja sólo uno."
                 )
+    return wrong
 
 
 _FAMILY_RE = re.compile(
@@ -261,8 +263,9 @@ _CHORE_RE = re.compile(
 )
 
 
-def _check_roles(pairs: Sequence[Sequence[Any]]) -> None:
+def _check_roles(pairs: Sequence[Sequence[Any]]) -> list[str]:
     """Un familiar no se empareja con un cuarto ni un quehacer: es arbitrario y encasilla."""
+    wrong = []
     for pair in pairs:
         texts = [
             ICONS[f.dibujo].nombre if isinstance(f, CaraDibujo) else f.texto
@@ -272,16 +275,24 @@ def _check_roles(pairs: Sequence[Sequence[Any]]) -> None:
             if _PARENT_RE.fullmatch(_fold(person)) and _GRANDPARENT_RE.match(
                 _fold(other)
             ):
-                raise GameError(f"«{other}» no es «{person}»: es otro familiar.")
+                wrong.append(f"«{other}» no es «{person}»: es otro familiar.")
             if _FAMILY_RE.fullmatch(_fold(person)) and _CHORE_RE.search(_fold(other)):
-                raise GameError(
+                wrong.append(
                     f"«{person}» no va con «{other}»: une cada familiar con quién es "
                     "(«abuela», «mamá de mi papá») y cada cuarto con para qué sirve."
                 )
+    return wrong
 
 
-def _check_initials(pairs: Sequence[Sequence[Any]]) -> None:
-    """Una letra sola va con algo que empieza con ella: «i» no va con el avión."""
+_DRAWN_NAMES = {_name(icon.nombre) for icon in ICONS.values()}
+
+
+def _check_initials(pairs: Sequence[Sequence[Any]]) -> list[str]:
+    """Una letra sola con una cosa es su inicial: «i» no va con el avión.
+
+    Sólo con lo que hay en el catálogo: «V» sí va con «cinco» y «m» con «eme».
+    """
+    wrong = []
     for pair in pairs:
         names = [
             _name(ICONS[f.dibujo].nombre if isinstance(f, CaraDibujo) else f.texto)
@@ -291,32 +302,36 @@ def _check_initials(pairs: Sequence[Sequence[Any]]) -> None:
             if (
                 len(letter) == 1
                 and letter.isalpha()
-                and other.isalpha()
+                and other in _DRAWN_NAMES
                 and not other.startswith(letter)
             ):
-                raise GameError(f"«{other}» no empieza con «{letter}»: cambia ese par.")
+                wrong.append(f"«{other}» no empieza con «{letter}»: cambia ese par.")
+    return wrong
 
 
-def _check_sums(groups: Sequence[Sequence[str]], shared: bool = False) -> None:
+def _check_sums(groups: Sequence[Sequence[str]], shared: bool = False) -> list[str]:
     """Cada operación da lo que dice su pareja y ningún resultado sirve para dos.
 
     Con `shared`, dos cartas pueden ir a la misma casilla (el último texto).
     """
+    wrong: list[str] = []
     values: list[tuple[set[Fraction], set[Fraction]]] = []
     for texts in groups:
         results = {value for t in texts if (value := _result(t)) is not None}
         numbers = {value for t in texts if (value := _number(t)) is not None}
         if results and (len(results) > 1 or (numbers and numbers != results)):
-            raise GameError(f"El resultado no cuadra: «{'» y «'.join(texts)}».")
+            wrong.append(f"El resultado no cuadra: «{'» y «'.join(texts)}».")
         for before, (other_results, other_numbers) in zip(groups, values):
             if shared and before[-1] == texts[-1]:
                 continue
             if results & (other_results | other_numbers) or numbers & other_results:
-                raise GameError(
+                wrong.append(
                     f"«{'» y «'.join(texts)}»: ese resultado ya está en otra; cambia "
                     "la operación."
                 )
+                break
         values.append((results, numbers))
+    return wrong
 
 
 # «treintaydos»: el modelo junta lo que se escribe separado.
@@ -349,14 +364,16 @@ def _check_soup(game: Sopa, early: bool) -> Sopa:
     good, wrong = [], []
     for clue in game.pistas:
         word = grid_word(clue.respuesta)
-        if problem := _clue_problem(clue, word, longest, words):
+        problem = _clue_problem(clue, word, longest, words) or " ".join(
+            _check_faces([[other.pista] for other in (*good, clue)])
+        )
+        if problem:
             wrong.append(problem)
         else:
             words.append(word)
             good.append(clue)
     if len(good) < MIN_CLUES:
         raise GameError(" ".join(wrong))
-    _check_faces([[clue.pista] for clue in good])
     return game.model_copy(update={"pistas": good})
 
 
@@ -369,7 +386,7 @@ def build_game(raw: Any, *, early: bool) -> Game:
     except ValidationError as error:
         raise GameError(
             "; ".join(
-                f"«{e['input']}» pasa de {e['ctx']['max_length']} letras: acórtalo"
+                f"«{e['input'][:80]}» pasa de {e['ctx']['max_length']} letras: acórtalo"
                 if e["type"] == "string_too_long"
                 else f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}"
                 for e in error.errors()[:10]
@@ -377,32 +394,34 @@ def build_game(raw: Any, *, early: bool) -> Game:
         ) from None
     if isinstance(game, Memorama):
         # Un par entero repetido sobra; quedan los distintos.
-        distinct_pairs = {pair.model_dump_json(): pair for pair in game.pares}
+        distinct_pairs = {
+            frozenset((_key(pair.a), _key(pair.b))): pair for pair in game.pares
+        }
         if len(distinct_pairs) < MIN_PAIRS:
             raise GameError(f"Faltan pares distintos: al menos {MIN_PAIRS}.")
         game = game.model_copy(update={"pares": list(distinct_pairs.values())})
         pairs = [(pair.a, pair.b) for pair in game.pares]
-        _check_faces(pairs)
-        _check_roles(pairs)
-        _check_initials(pairs)
-        _check_sums(
+        wrong = [*_check_faces(pairs), *_check_roles(pairs), *_check_initials(pairs)]
+        wrong += _check_sums(
             [[face.texto for face in pair if hasattr(face, "texto")] for pair in pairs]
         )
     elif isinstance(game, Loteria):
         distinct = {c.casilla.model_dump_json(): c.casilla for c in game.cartas}
-        _check_faces([[face] for face in distinct.values()])
+        wrong = _check_faces([[face] for face in distinct.values()])
         sung = [
             re.sub(r"\s", "", _bare(_fold(card.cantar))).strip(".¡!¿?")
             for card in game.cartas
         ]
         if len(set(sung)) < len(sung):
-            raise GameError("Hay dos cartas que se cantan igual.")
-        _check_sums(
+            wrong.append("Hay dos cartas que se cantan igual.")
+        wrong += _check_sums(
             [[card.cantar, getattr(card.casilla, "texto", "")] for card in game.cartas],
             shared=True,
         )
     else:
-        game = _check_soup(game, early)
+        game, wrong = _check_soup(game, early), []
+    if wrong:
+        raise GameError(" ".join(wrong))
     try:
         render_game_pdf(game, early=early)
     except GameLayoutError as error:
