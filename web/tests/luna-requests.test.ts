@@ -13,3 +13,8 @@ it.each(["Califica la rúbrica del mural", "Lista de cotejo: todo en sí, menos 
   "«%s» sigue siendo una orden de calificar",
   (order) => expect(matchesLunaRule(order)).toBe(true),
 );
+
+it.each(["Hazme una rúbrica para calificar una exposición oral", "Elabora una lista de cotejo del cuento"])(
+  "«%s» pide un material nuevo",
+  (message) => expect(matchesLunaRule(message)).toBe(false),
+);

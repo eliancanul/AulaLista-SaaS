@@ -467,10 +467,10 @@ export function Chat({
   const composerBusy = useAgentChat
     ? agentThread.status === "sending"
     : !archive && (thread.status === "sending" || Boolean(thread.pending));
-  const [queued, setQueued] = useState<string | null>(null);
+  const [queued, setQueued] = useState<{ channelKey: string; message: string } | null>(null);
   const requestFromMenu = (message: string) => {
     setPlusOpen(false);
-    if (composerBusy) return setQueued(message);
+    if (composerBusy) return setQueued({ channelKey: activeTarget.channelKey, message });
     if (activeDraft.trim() && activeDraft !== message && !isUntouchedRequest(activeDraft)) setReplacement(message);
     else writeRequest(message);
   };
@@ -482,14 +482,18 @@ export function Chat({
     setReplacement(null);
   }, [activeTarget.channelKey]);
   useEffect(() => {
-    if (!visible) setReplacement(null);
-  }, [visible]);
+    if (!visible || showProjects) setReplacement(null);
+  }, [visible, showProjects]);
   useEffect(() => {
-    if (queued === null || composerBusy || !visible) return;
+    if (queued === null || composerBusy || !visible || showProjects) return;
     setQueued(null);
-    requestFromMenu(queued);
+    if (queued.channelKey !== activeTarget.channelKey) return;
+    // Quien ya está en otro control sigue ahí: lo que teclea no debe caer sobre la petición.
+    const active = document.activeElement;
+    keepFocus.current = Boolean(active && active !== document.body && !composer.current?.contains(active));
+    requestFromMenu(queued.message);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queued, composerBusy, visible]);
+  }, [queued, composerBusy, visible, showProjects]);
   useEffect(() => {
     if (!request || !visible) return;
     onRequestTaken?.();
@@ -499,6 +503,7 @@ export function Chat({
 
   // El mensaje elegido se escribe ya de vuelta en Inicio: oculto, el cuadro no se puede medir ni enfocar.
   const picked = useRef<string | null>(null);
+  const keepFocus = useRef(false);
   useEffect(() => {
     const message = picked.current;
     if (projectsOpen || message === null) return;
@@ -506,6 +511,10 @@ export function Chat({
     if (activeDraft !== message && setDraftValue(message)) return;
     picked.current = null;
     if (activeDraft !== message) return;
+    if (keepFocus.current) {
+      keepFocus.current = false;
+      return;
+    }
     focusComposer();
     if (selectTopic()) return;
     input.current?.setSelectionRange(message.length, message.length);
@@ -1667,9 +1676,13 @@ export function Chat({
         <ReplaceDraftDialog
           onKeep={() => {
             setReplacement(null);
+            keepFocus.current = false;
             requestAnimationFrame(focusComposer);
           }}
-          onReplace={() => writeRequest(replacement)} />
+          onReplace={() => {
+            keepFocus.current = false;
+            writeRequest(replacement);
+          }} />
       )}
       {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>

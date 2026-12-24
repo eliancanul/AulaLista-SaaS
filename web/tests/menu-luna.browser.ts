@@ -146,3 +146,72 @@ for (const [width, height] of [[1280, 560], [390, 560], [320, 480]] as const)
     expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
     expect(box.y + box.height).toBeLessThanOrEqual(height);
   });
+
+test("volver atrás a Proyectos con la pregunta abierta no traba la app", async ({ page }) => {
+  await mount(page, "3.º A");
+  await page.getByRole("button", { name: "Proyectos", exact: true }).click();
+  await page.getByRole("button", { name: /^Elegir / }).first().click();
+  await pick(page, "Planeación");
+  await expect(page.getByRole("dialog", { name: "¿Cambiar tu mensaje?" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: /^Proyectos para/ })).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await openSection(page, "Escuela");
+});
+
+/** Chat por grupo con una respuesta que llega cuando la prueba lo dice. */
+async function slowLuna(page: Page) {
+  await mount(page, "3.º A");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/agent-chat/**", async (route) => {
+    const req = route.request(), path = new URL(req.url()).pathname;
+    if (path.endsWith("/capability")) return route.fulfill({ json: { available: true, model: "sintético" } });
+    if (path.endsWith("/channels")) return route.fulfill({ json: { items: [] } });
+    if (!path.endsWith("/turns")) return route.fulfill({ status: 404, json: { detail: "not_found" } });
+    const body = req.postDataJSON();
+    await held;
+    const at = "2026-11-22T03:01:00Z";
+    await route.fulfill({
+      status: 201,
+      json: {
+        channel: {
+          id: "ch", channel_key: decodeURIComponent(path.split("/").at(-2)!), agent_kind: body.agent_kind, school_id: body.group_id,
+          subject_id: null, subject_name: null, version: 1, context_revision: 0, through_turn: 0, context_notes: "",
+          summary_topic: "", digest: "", created_at: at, updated_at: at,
+        },
+        turn: {
+          operation_id: crypto.randomUUID(), number: 1, context_revision: 0, user_text: body.text, assistant_text: "Respuesta lista",
+          state: "succeeded", error_code: null, model: "sintético", delegated_subject_id: null, usage: { input_tokens: 1, output_tokens: 1, estimated_cost_usd: null }, created_at: at,
+        },
+      },
+    });
+  });
+  await page.reload();
+  await composer(page).fill("Hola");
+  await page.keyboard.press("Enter");
+  await pick(page, "Planeación");
+  await expect(page.getByText("En cuanto Luna termine")).toBeVisible();
+  return release;
+}
+
+test("la petición en espera no se escribe en otro grupo", async ({ page }) => {
+  const release = await slowLuna(page);
+  await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
+  await page.getByRole("option", { name: /^3\.º B/ }).click();
+  await expect(page.getByText("En cuanto Luna termine")).toHaveCount(0);
+  await expect(composer(page)).toHaveValue("");
+  release();
+  await page.waitForTimeout(300);
+  await expect(composer(page)).toHaveValue("");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test("la petición en espera no quita el foco a otro control", async ({ page }) => {
+  const release = await slowLuna(page);
+  const other = page.getByRole("button", { name: "Opciones del chat", exact: true });
+  await other.focus();
+  release();
+  await expect(composer(page)).toHaveValue(LUNA_REQUESTS[4].message);
+  await expect(other).toBeFocused();
+});

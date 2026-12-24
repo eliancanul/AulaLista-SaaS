@@ -350,12 +350,12 @@ export function resolveStudentsInText(
   return { resolved, mentions };
 }
 
-/** Determina si una frase corresponde a una regla local de Luna (Mi grupo / Impresora / Importar / Ficha / Informe). */
 /** «Hazme una rúbrica para…» pide un material nuevo; no es calificar uno que ya existe. */
 const asksForNewInstrument = (n: string) =>
-  /\b(haz|hazme|crea|creame|prepara|preparame|arma|armame|genera|generame|disena|dame|quiero|necesito)\s+(una|otra)( nueva)? (rubrica|lista de cotejo|escala valorativa)\b/.test(n) &&
-  !/\b(todo en si|califica|calificar)\b/.test(n);
+  /\b(haz|hazme|elabora|elaborame|crea|creame|prepara|preparame|arma|armame|genera|generame|disena|dame|quiero|necesito)\s+(una|otra)( nueva)? (rubrica|lista de cotejo|escala valorativa)\b/.test(n) &&
+  !/\b(todo en si|califica)\b/.test(n);
 
+/** Determina si una frase corresponde a una regla local de Luna (Mi grupo / Impresora / Importar / Ficha / Informe). */
 export function matchesLunaRule(rawText: string): boolean {
   const n = normalizeText(rawText);
   if (!n) return false;
