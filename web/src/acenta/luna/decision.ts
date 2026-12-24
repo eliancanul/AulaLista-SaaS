@@ -442,7 +442,7 @@ const NUMBERED =
   /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\b(?:me|les?|nos)\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b(?!\s+de)|(?:este|mi)\s+(?:grupo|salon)\b))/g;
 /** «Faltó el ejercicio #5», «el 2 bloque», «las preguntas… menos la 5»: el número es del trabajo o del horario. */
 const TASK_NUMBER = new RegExp(
-  `\\bfalt\\w+ (?:el|la) (?!numero|nin|alumn|chic|companer|dia|${WEEKDAY})[a-z]+ (?:numero )?#?\\s*\\d|` +
+  `\\bfalt\\w+ (?:el|la) (?!numero|nin|alumn|chic|companer|estudiante|joven|senorita|dia|${WEEKDAY})[a-z]+ (?:numero )?#?\\s*\\d|` +
     `\\b(?:preguntas|actividades|paginas|hojas|lecciones)\\b.*\\b${EXCEPT}\\s+la\\s+\\d|\\b(?:ejercicios|problemas)\\b.*\\b${EXCEPT}\\s+el\\s+\\d|` +
     "\\b(?:el|la)\\s+\\d{1,2}\\s+(?:bloque|sesion|clase|hora|modulo|recreo|turno|periodo|trimestre)\\b",
 );
@@ -490,11 +490,14 @@ const claimOf = (said: string): Claim | null =>
           : /\banexo\s*\d/.test(said)
             ? "no_entregaron"
             : null;
-/** «Faltaron Bruno y Kevin»: el verbo habla de varios y sólo uno está en la lista. «Sus papás no vinieron» es otra cosa. */
+const PLURAL = `(?:faltaron|no\\s+${BRIEF}(?:vinieron|llegaron|asistieron|trajeron|entregaron|hicieron)|llegaron\\s+tarde)`;
+/** «Faltaron Bruno y Kevin»: el verbo habla de varios, Bruno es uno de ellos y no hay otro en la lista. «Bruno faltó, no lo trajeron» no. */
 const SEVERAL = new RegExp(
-  `(?<!\\b(?:les?|sus \\w+|l[oa]s \\w+) )\\b(?:faltaron|no ${BRIEF}(?:vinieron|llegaron|asistieron|trajeron|entregaron|hicieron)|llegaron\\s+tarde)\\b(?!\\s+(?:sus?|l[oa]s)\\s)`,
+  `\\b${PLURAL}(?:\\s+hoy)?\\s*:?\\s+(?:a\\s+)?(?:[a-z]+(?:\\s*,\\s*|\\s+(?:y|e)\\s+)){0,2}${PERSON}|` +
+    `\\b[a-z]+(?:\\s*,\\s*|\\s+(?:y|e)\\s+)${PERSON}\\s+${PLURAL}\\b|${PERSON}(?:\\s*,\\s*|\\s+(?:y|e)\\s+)[a-z]+(?:\\s[a-z]+)?\\s+${PLURAL}\\b`,
 );
-const NOT_A_NAME = "(?!(?:hoy|ayer|no|si|ya|yo|el|ella|ellos|eso|esta|gracias|tambien|tampoco|avisaron|luna)\\b)";
+const NOT_A_NAME =
+  "(?!(?:hoy|ayer|antier|anteayer|manana|siempre|ahora|aqui|no|si|ya|yo|el|ella|ellos|eso|esta|gracias|tambien|tampoco|luna|listo|punto|aviso|justifico|llamo|hablo|mando|(?!aaron)[a-z]+(?:aron|ieron))\\b)";
 /** «Faltaron A, B y kevin»; «A no vino, Kevin tampoco». */
 const ONE_MORE = new RegExp(
   `\\b(?:faltaron|vinieron|llegaron)\\b[^;.]*${PERSON}\\s+(?:y|e)\\s+${NOT_A_NAME}[a-z]{3,}\\s*(?:[,;.]|$|(?:hoy|por|porque)\\b)|(?:^|,|\\by)\\s*${NOT_A_NAME}[a-z]{3,}\\s+(?:tambien|tampoco)\\s*(?:[,;.]|$)|^\\W*${NOT_A_NAME}[a-z]{3,}\\s+(?:falto|no\\s+vino|llego\\s+tarde)\\s*(?:,|y\\b)`,
@@ -540,7 +543,10 @@ export function runLocalCommand(
     const result = runDecision(fullMarks(text), text, masked, repo, printer, offline);
     if (result) return result;
   }
-  const claim = claimOf(withoutRemoval(said)) ?? claimOf(said);
+  const kept = withoutRemoval(said);
+  const claim = claimOf(kept) ?? claimOf(said);
+  // Las reglas de texto leen el mensaje entero: sólo aciertan en «quítale la falta, llegó tarde» o «…, sí vino».
+  if (claim && kept !== said && (claim === "falta" || /\bretardos?\b/.test(said))) return unclear(text, claim);
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
   // «A Bruno le faltó completar el anexo 1» tampoco lo es.
   const about: Claim = claim === "falta" && /\banexo\b/.test(said) ? "no_entregaron" : claim ?? "falta";

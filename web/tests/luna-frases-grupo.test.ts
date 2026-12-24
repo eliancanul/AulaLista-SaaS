@@ -335,7 +335,8 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
     "Faltaron Bruno y Kevin porque están enfermos", "Faltaron Bruno y Kevin a clase", "Bruno faltó y Kevin también", "Bruno no vino, Kevin tampoco", "Kevin faltó y Bruno también",
     "Bruno y kevin no vinieron", "bruno y kevin faltaron", "Faltaron Bruno, Regina y kevin", "FALTARON BRUNO Y KEVIN", "Llegaron tarde Kevin y Bruno", "El anexo 1 no lo trajeron Kevin y Bruno",
     "Puedes quitarle el retardo a Bruno", "Hay que quitarle el retardo a Bruno", "Hoy quítale el retardo a Bruno", "A Bruno quítale el retardo", "Le quité el retardo a Bruno", "No le pongas retardo a Bruno",
-    "Faltó el libro #5", "Faltó Bruno y el número 8 hoy cumple años",
+    "Faltó el libro #5",
+    "Quítale el retardo a Bruno y ponle falta", "Quita el retardo a Bruno, ponle falta", "Quítale el retardo a Bruno, faltó", "No le pongas retardo a Bruno, faltó", "Faltaron Bruno y Aarón", "Faltó Bruno y el número 8 hoy cumple años",
   ])("sin IA, «%s» no anota a quien no toca", (text) => {
     const repo = new MemoryGroupRepository(buildGroupState());
     const before = structuredClone(repo.snapshot());
@@ -347,7 +348,10 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
     "Faltó Bruno, Marta vino por la tarea", "Faltó Bruno, Doña Rosa vino a avisar", "Faltó Bruno y Marta no avisó", "Faltó Bruno y Rosa, su mamá, me avisó",
     "Bruno, También faltó", "Faltó Bruno, También faltó Regina", "Bruno, Faltó hoy", "Bruno, Retardo", "Faltó Bruno, Enfermo", "Faltó Bruno, Gripa", "Faltó Bruno, Maestra",
     "Bruno faltó, vino la mamá de Bruno a avisar", "La mamá de Bruno vino, Bruno faltó", "Regina no trajo el anexo 1, vino la mamá de Bruno",
-    "Todos trajeron las hojas del anexo 1 menos el 5", "Bruno llegó tarde y hizo el ejercicio 5", "Bruno faltó, sus papás no vinieron", "Quítale la falta a Bruno, llegó tarde"])(
+    "Todos trajeron las hojas del anexo 1 menos el 5", "Bruno llegó tarde y hizo el ejercicio 5", "Bruno faltó, sus papás no vinieron", "Quítale la falta a Bruno, llegó tarde",
+    "Bruno faltó, no lo trajeron", "Bruno faltó porque no lo trajeron", "Bruno faltó, no me trajeron justificante", "Bruno faltó, no llegaron por él", "Bruno llegó tarde porque llegaron tarde por él",
+    "Bruno faltó, mamá y papá no vinieron", "Bruno no trajo el anexo 1, no me lo entregaron", "Bruno faltó, los demás no faltaron", "Bruno faltó, mañana también", "Faltó Bruno, antier también",
+    "Bruno faltó, avisó también", "Bruno faltó, justificó también", "Faltaron Bruno y Regina y listo", "Faltaron Bruno y Regina y justificaron", "Faltaron Bruno y Regina y llamaron por teléfono", "Faltó el estudiante #5"])(
     "sin IA, «%s» se sigue anotando",
     (text) => expect(runLocalCommand(text, new MemoryGroupRepository(buildGroupState()), DEFAULT_PRINTER_PREFS).turn.payload.kind).not.toBe("limits"),
   );
