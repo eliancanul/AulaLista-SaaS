@@ -233,7 +233,7 @@ function AttendanceCardBody({
       {payload.correctionDiff && (
         <div className="luna-diff-row">
           <span className="luna-diff-name">
-            {corrected ? displayShortStudent(corrected) : "Alumno dado de baja"}
+            {corrected ? displayShortStudent(corrected) : "Alumno eliminado"}
           </span>
           <span className="luna-old">{ATT_LABEL[payload.correctionDiff.from]}</span>
           <span className="luna-arrow" aria-hidden="true">→</span>
@@ -412,7 +412,7 @@ function AnnexCardBody({
       {payload.correctionDiff && (
         <div className="luna-diff-row">
           <span className="luna-diff-name">
-            {corrected ? displayShortStudent(corrected) : "Alumno dado de baja"}
+            {corrected ? displayShortStudent(corrected) : "Alumno eliminado"}
           </span>
           <span className="luna-old">{payload.correctionDiff.from}</span>
           <span className="luna-arrow" aria-hidden="true">→</span>
