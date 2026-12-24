@@ -268,6 +268,57 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     },
   );
 
+  it("sin encabezado, «USAER» en la primera fila no borra a esa alumna", () => {
+    expect(parseStudentRosterText("Pech Uc Lucía\tUSAER\nTun May Joel\t\nKu Chan Inés\tBAP").names).toEqual(["Pech Uc Lucía", "Tun May Joel", "Ku Chan Inés"]);
+    expect(parseStudentRosterText("Nombre de la alumna\tUSAER\nPech Uc Lucía\tUSAER\nTun May Inés\t").names).toEqual(["Pech Uc Lucía", "Tun May Inés"]);
+  });
+
+  it("una primera celda vacía no recorre las columnas ni pierde al alumno", () => {
+    expect(parseStudentRosterText("USAER\tPech Uc Lucía\n\tTun May Joel\nBAP\tKu Chan Inés").names).toEqual(["Pech Uc Lucía", "Tun May Joel", "Ku Chan Inés"]);
+    expect(parseStudentRosterText("Pech Uc Lucía\n\tTun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
+  it.each([
+    ["\tNombre\tMamá\n\tLucía\tCarmen Uc May\n\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+    ["\tNo.\tNombre\tMamá\tFirma\n\t1\tLucía\tCarmen Uc May\n\t2\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+    ["\tNombre y apellidos\tEscuela\n\tPech Uc Lucía\tSol\n\tTun May Joel\tSol", ["Pech Uc Lucía", "Tun May Joel"]],
+    ["Lista 3A\n\tNombre\tMamá\n\tLucía\tCarmen Uc May\n\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+    ["Apellidos\tTutora\nPech Uc\tCarmen Uc May\nTun May\tRosa Ku Tun", ["Pech Uc", "Tun May"]],
+    ["\tNombre\tMamá\n1\tLucía\tCarmen Uc May\n2\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+  ])("con la columna A vacía no guarda a las mamás: %j", (text, names) => {
+    expect(parseStudentRosterText(text).names).toEqual(names);
+  });
+
+  it("un título arriba de los encabezados no cambia la lectura ni deja pasar a la tutora", () => {
+    const table = "No.\tPaterno\tMaterno\tNombre\tTutora\n1\tPech\tUc\tLucía\tCarmen\n2\tTun\tMay\tJoel\tRosa";
+    expect(parseStudentRosterText(`Lista 3A\n${table}`)).toMatchObject({ names: ["Pech Uc Lucía", "Tun May Joel"], splitText: undefined });
+    expect(parseStudentRosterText("Alumno,\nNo.,Nombre\n1,Pech Uc Lucía").names).toEqual(["Pech Uc Lucía"]);
+    expect(parseStudentRosterText("Pech\tUc\tLucía\tPEUL800101AB1\nTun\tMay\tJoel\tTUMJ800101AB2", { joinColumns: true }).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
+  it.each([
+    "Grupo\t3A\nNombre\tMamá\nPech Uc Lucía\tCarmen Uc May\nTun May Joel\tRosa Ku Tun",
+    "Grupo,3A\nNombre,Tutor\nPech Uc Lucía,Carmen Uc May\nTun May Joel,Rosa Ku Tun",
+    "Turno\tMatutino\nAlumnos\tObservaciones\nPech Uc Lucía\tUsa lentes\nTun May Joel\t",
+    "No.\tLista\tEdad\n1\tPech Uc Lucía\t8\n2\tTun May Joel\t8",
+    "Pech Uc Lucía\tMamá\nTun May Joel\tPapá",
+    "1\tPech Uc Lucía\tMamá\tUSAER\n2\tTun May Joel\tAbuela\t",
+  ])("ni los datos del grupo ni el parentesco esconden a los alumnos: %j", (text) => {
+    expect(parseStudentRosterText(text).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
+  it("«Alumno,» como título sobre una tabla numerada conserva a todos", () => {
+    expect(parseStudentRosterText("Alumno,\n1,Pech Uc Lucía\n2,Tun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+    // Con otro encabezado no es un título: no se toman los nombres de los tutores.
+    expect(parseStudentRosterText("Alumno,Tutor\n1,Carmen Uc\n2,Rosa May").names).toEqual([]);
+  });
+
+  it("un archivo con el nombre en columnas conserva los apellidos y deja fuera lo demás", () => {
+    const { splitText } = parseStudentRosterText("1\tPech\tUc\tLucía\t9991234567\n2\tTun\tMay\tJoel\t9997654321");
+    expect(splitText).toBe("Pech\tUc\tLucía\nTun\tMay\tJoel");
+    expect(parseStudentRosterText(splitText!, { joinColumns: true }).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
   it("agrega la lista en una sola operación y sin inventar datos del alumno", () => {
     const calls: string[] = [];
     const repo = {

@@ -17,9 +17,12 @@ export interface ParsedRosterResult {
   droppedExtraColumns: boolean;
   /** Hay otras columnas que podrían ser parte del nombre: se le pregunta a la docente. */
   splitName?: boolean;
+  /** Sólo esas columnas, separadas por tabulador, para volver a leerlas sin CURP ni teléfonos. */
+  splitText?: string;
 }
 
 const CURP_RE = /^[A-Z]{4}\d{6}(?:[HMX][A-Z]{5}[A-Z0-9]\d|[A-Z0-9]{8})$/i;
+const RFC_RE = /^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^(?:\+?\d[\d\s\-()]{6,}\d)$/;
 const INLINE_CURP_RE =
@@ -40,7 +43,11 @@ const FIRST_NAME_HEADER_RE = /^(?:nombre(?:\(s\))?|nombres?)$/i;
 const SURNAME_HEADER_RE = /^(?:apellidos?|apellido\s+paterno|primer\s+apellido|paterno)$/i;
 const SECOND_SURNAME_HEADER_RE = /^(?:apellido\s+materno|segundo\s+apellido|materno)$/i;
 const SENSITIVE_OR_META_HEADER_RE =
-  /^(?:no\.?|n[úu]m\.?|#|n[úu]mero|lista|curp|rfc|tel[ée]fono|tel\.?|cel\.?|celular|m[óo]vil|whatsapp|correo(?:\s+electr[óo]nico)?|email|e-mail|domicilio|direcci[óo]n|tutor|madre|padre|sexo|g[ée]nero|edad|fecha(?:\s+de\s+nacimiento)?|grado|grupo|turno|promedio|calificaci[óo]n|observaciones|notas|usaer|bap)$/i;
+  /^(?:no\.?|n[úu]m\.?|#|n[úu]mero|lista|curp|rfc|tel[ée]fono|tel\.?|cel\.?|celular|m[óo]vil|whatsapp|correo(?:\s+electr[óo]nico)?|email|e-mail|domicilio|direcci[óo]n|tutor(?:a|es)?|madre|padre|mam[áa]|pap[áa]|sexo|g[ée]nero|edad|fecha(?:\s+de\s+nacimiento)?|grado|grupo|turno|promedio|calificaci[óo]n|observaciones|notas|usaer|bap)$/i;
+
+/** Lo que una escuela anota en la fila de cada alumno: solo, no prueba que la fila sea un encabezado. */
+const SUPPORT_VALUE_RE = /^(?:usaer|bap|tutor(?:a|es)?|madre|padre|mam[áa]|pap[áa])$/i;
+const HEADER_WORD_RE = /\b(?:nombres?|alumn[oa]s?|estudiantes?|apellidos?|nom|niñ[oa]s)\b/i;
 
 function stripControlChars(value: string): string {
   // Remove NUL, lone surrogates, and ASCII control chars except space.
@@ -87,7 +94,7 @@ function looksNonNameValue(value: string): boolean {
   const v = value.trim();
   if (!v) return true;
   if (PURE_NUMBER_RE.test(v)) return true;
-  if (CURP_RE.test(v)) return true;
+  if (CURP_RE.test(v) || RFC_RE.test(v)) return true;
   if (EMAIL_RE.test(v)) return true;
   if (PHONE_RE.test(v)) return true;
   if (GRADE_OR_SEX_RE.test(v)) return true;
@@ -160,7 +167,7 @@ interface ColumnPlan {
   headerRow: boolean;
   nameCols: number[];
   droppedExtra: boolean;
-  split?: boolean;
+  split?: number[] | null;
 }
 
 /**
@@ -183,20 +190,34 @@ function splitNameColumns(best: number, rows: string[][], maxCols: number, heade
   return to > from ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : null;
 }
 
+const isNameHeader = (c: string) =>
+  NAME_HEADER_RE.test(c) || FIRST_NAME_HEADER_RE.test(c) || SURNAME_HEADER_RE.test(c) || SECOND_SURNAME_HEADER_RE.test(c);
+const isHeaderCell = (c: string) => isNameHeader(c) || SENSITIVE_OR_META_HEADER_RE.test(c);
+
+/** «Lista 3.º A» o «Alumno,» en su propio renglón, justo arriba de los encabezados de la tabla. */
+function hasTitleRow(rows: string[][]): boolean {
+  const next = rows[1] ?? [];
+  return (
+    rows.length > 2 &&
+    rows[0]!.filter(Boolean).length === 1 &&
+    next.filter(isHeaderCell).length >= 2 &&
+    next.some(isNameHeader)
+  );
+}
+
 function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
   const first = rows[0] ?? [];
-  const headerMatches = first.filter(
-    (c) =>
-      NAME_HEADER_RE.test(c) ||
-      FIRST_NAME_HEADER_RE.test(c) ||
-      SURNAME_HEADER_RE.test(c) ||
-      SECOND_SURNAME_HEADER_RE.test(c) ||
-      SENSITIVE_OR_META_HEADER_RE.test(c),
-  ).length;
+  const matches = first.filter(isHeaderCell);
+  // «Pech Uc Lucía | USAER» ya es una alumna.
+  const isStudentRow =
+    matches.every((c) => SUPPORT_VALUE_RE.test(c)) &&
+    first.some((c) => /\s/.test(c) && !looksNonNameValue(c) && !HEADER_WORD_RE.test(c));
 
   const isHeader =
     first.length >= 2 &&
-    headerMatches >= Math.max(1, Math.ceil(first.length / 2));
+    !isStudentRow &&
+    // «| Nombre | Mamá» sobre la columna de números: la celda vacía del inicio no cuenta.
+    matches.length >= Math.max(1, Math.ceil((first[0] ? first.length : first.filter(Boolean).length) / 2));
 
   if (isHeader) {
     const surname1 = first.findIndex((c) => SURNAME_HEADER_RE.test(c));
@@ -213,7 +234,11 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
       };
     }
     const fullNameIdx = first.findIndex((c) => NAME_HEADER_RE.test(c));
-    if (fullNameIdx !== -1) {
+    // «Alumno,» sobre «1,Pech Uc Lucía» es el título de la lista, no el nombre de esa columna.
+    const isTitle =
+      first.filter(Boolean).length === 1 &&
+      rows.slice(1).every((r) => looksNonNameValue(r[fullNameIdx] ?? ""));
+    if (fullNameIdx !== -1 && !isTitle) {
       return {
         headerRow: true,
         nameCols: [fullNameIdx],
@@ -228,6 +253,8 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
   let bestCol = 0;
   let bestScore = -1;
   for (let col = 0; col < maxCols; col++) {
+    // «Apellidos | Tutor»: el encabezado ya dice que esa columna no es del alumno. «Grupo | 3A» no lo dice.
+    if (isHeader && first.some(isNameHeader) && SENSITIVE_OR_META_HEADER_RE.test(first[col] ?? "")) continue;
     let score = 0;
     for (const row of dataRows.slice(0, 20)) {
       const raw = row[col] ?? "";
@@ -250,7 +277,7 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
     headerRow: isHeader,
     nameCols,
     droppedExtra: maxCols > nameCols.length,
-    split: split !== null,
+    split,
   };
 }
 
@@ -260,10 +287,12 @@ export function parseStudentRosterText(
 ): ParsedRosterResult {
   const maxStudents = options?.maxStudents ?? MAX_ROSTER_STUDENTS;
   const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const rawLines = normalized
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const written = normalized.split("\n").filter((line) => line.trim());
+  // En una tabla de Excel, el tabulador inicial es una celda vacía: sin él, las columnas se recorren.
+  // Si lo traen todos los renglones de la tabla, sólo es la columna A sin usar.
+  const table = written.filter((line) => /\S\s*\t\s*\S/.test(line));
+  const keepsBlank = table.length * 2 >= written.length && table.some((line) => !/^ *\t/.test(line));
+  const rawLines = written.map((line) => (keepsBlank && /^ *\t/.test(line) ? line.trimEnd() : line.trim()));
 
   if (rawLines.length === 0) {
     return {
@@ -279,12 +308,23 @@ export function parseStudentRosterText(
   const detected: string[] = [];
   let skippedHeaders = 0;
   let droppedExtraColumns = false;
-  let splitName = false;
+  let splitText: string | undefined;
 
   if (delimiter) {
     const rows = rawLines.map((line) => parseDelimitedLine(line, delimiter));
+    if (hasTitleRow(rows)) {
+      rows.shift();
+      skippedHeaders += 1;
+    }
     const plan = planColumns(rows, options?.joinColumns ?? false);
-    splitName = plan.split ?? false;
+    if (plan.split) {
+      const cols = plan.split;
+      splitText = rows
+        .slice(plan.headerRow ? 1 : 0)
+        .map((row) => cols.map((col) => cleanNameToken(row[col] ?? "")).join("\t"))
+        .filter((line) => line.trim())
+        .join("\n");
+    }
     droppedExtraColumns = plan.droppedExtra;
     const startIdx = plan.headerRow ? 1 : 0;
     if (plan.headerRow) skippedHeaders += 1;
@@ -330,6 +370,7 @@ export function parseStudentRosterText(
     truncated: Math.max(0, detected.length - limited.length),
     skippedHeaders,
     droppedExtraColumns,
-    splitName,
+    splitName: splitText !== undefined,
+    splitText,
   };
 }

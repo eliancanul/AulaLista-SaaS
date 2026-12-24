@@ -149,7 +149,7 @@ function makeValidatingServer(initialDoc = makeDoc()) {
   const postedOps: { key: string; steps: Record<string, unknown>[] }[] = [];
   const undoCalls: string[] = [];
   const scriptedResponses: Array<Response | Error> = [];
-  let undoShouldConflict = false;
+  let undoShouldConflict: boolean | "full" = false;
 
   const api = new AcentaApi(session, async (rawPath, init) => {
     const path = String(rawPath);
@@ -325,7 +325,7 @@ function makeValidatingServer(initialDoc = makeDoc()) {
       const opId = path.split("/").slice(-2, -1)[0]!;
       undoCalls.push(opId);
       if (undoShouldConflict) {
-        return json({ detail: "undo_conflict" }, 409);
+        return undoShouldConflict === "full" ? json({ detail: "limit_reached" }, 422) : json({ detail: "undo_conflict" }, 409);
       }
       doc.attendance = [];
       return json(
@@ -349,7 +349,7 @@ function makeValidatingServer(initialDoc = makeDoc()) {
     undoCalls,
     scriptedResponses,
     getDoc: () => doc,
-    setUndoConflict: (val: boolean) => {
+    setUndoConflict: (val: boolean | "full") => {
       undoShouldConflict = val;
     },
   };
@@ -435,6 +435,8 @@ describe("Luna sobre HttpGroupRepository (#190)", () => {
     if (!undoConflict.ok) {
       expect(undoConflict.reason).toMatch(/cambio posterior/i);
     }
+    server.setUndoConflict("full");
+    expect(await repo.undo(att.turn.undoOperationId!)).toEqual({ ok: false, reason: expect.stringMatching(/grupo ya está lleno/) });
 
     // 4. Tarjeta de anexo nuevo con 2 excepciones -> excepciones ANTES de mark_all_done (sin 409)
     const annex = runLunaCommand("El anexo 10 no lo hicieron Mateo y Ximena", repo, DEFAULT_PRINTER_PREFS);

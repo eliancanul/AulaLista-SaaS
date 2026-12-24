@@ -727,6 +727,39 @@
   color: var(--ink-4);
 }
 
+.ob-roster-check p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.ob-roster-check ol {
+  margin: 0;
+  padding: 10px 14px 10px 42px;
+  max-height: 132px;
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.ob-roster-join {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ob-roster-join input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--clay);
+}
+
 .ob-notice {
   margin: 0;
   padding: 10px 13px;
