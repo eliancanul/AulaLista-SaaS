@@ -36,17 +36,18 @@ export async function sendOnce(
   const pending = unconfirmed.get(request);
   const key = pending ?? `ui-${documentId}-${crypto.randomUUID()}`;
   unconfirmed.set(request, key);
+  let job: PrintJob;
   try {
-    const job = await client.printDocument(documentId, { ...input, idempotency_key: key });
-    if (unconfirmed.get(request) === key) unconfirmed.delete(request);
-    // Se canceló en Impresora mientras tanto: pedirlo otra vez es un envío nuevo.
-    if (pending && job.status === "cancelled") return await sendOnce(client, documentId, input);
-    return { job, repeated: pending !== undefined };
+    job = await client.printDocument(documentId, { ...input, idempotency_key: key });
   } catch (err) {
     // Otro intento igual pudo confirmarse y borrar la clave; éste sigue en duda.
     if (isUnsure(err)) unconfirmed.set(request, key);
     throw err;
   }
+  if (unconfirmed.get(request) === key) unconfirmed.delete(request);
+  // Se canceló en Impresora mientras tanto: pedirlo otra vez es un envío nuevo, con su propia duda.
+  if (pending && job.status === "cancelled") return sendOnce(client, documentId, input);
+  return { job, repeated: pending !== undefined };
 }
 
 /** Copias, hora y envío de un PDF a la impresora configurada. */
@@ -99,7 +100,7 @@ export function PrintDocument({
     }
     const when = scheduled === null ? null : new Date(scheduled);
     if (when && !(when.getTime() > Date.now())) {
-      setError("Elige una fecha y hora que todavía no pasen.");
+      setError("Esa hora ya pasó. Elige otra; si ya habías programado esta hoja, revisa antes en Impresora.");
       return;
     }
     const fail = (message: string) =>
@@ -115,6 +116,8 @@ export function PrintDocument({
       const amount = `${job.copies} ${job.copies === 1 ? "copia" : "copias"}`;
       if (job.status === "failed") {
         fail(humanizePrintError(job.last_error));
+      } else if (job.status === "cancelled") {
+        fail("La impresión se canceló antes de salir.");
       } else if (job.status === "pending") {
         controller.schools.setHasScheduledPrint(true);
         onDone(

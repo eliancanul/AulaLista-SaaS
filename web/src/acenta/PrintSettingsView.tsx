@@ -669,7 +669,7 @@ export function PrintSettingsView({
                       </time>
                     </p>
                     {(job.status === "failed" ||
-                      (job.status !== "sent" && Boolean(job.last_error))) && (
+                      (job.status === "pending" && Boolean(job.last_error))) && (
                       <p className="ps-row-error" role="alert">
                         {humanizePrintError(job.last_error)}
                       </p>

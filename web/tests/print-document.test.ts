@@ -77,3 +77,14 @@ it("si se canceló en Impresora, pedirlo de nuevo crea otro envío", async () =>
   expect((await sendOnce(client, "doc-d", now(28))).job.status).toBe("sent");
   expect(jobs.size).toBe(2);
 });
+
+it("el envío nuevo tras cancelar también se repite sin duplicar si se pierde su respuesta", async () => {
+  const { jobs, plan, client } = printer();
+  plan.push("lost");
+  await expect(sendOnce(client, "doc-e", now(28))).rejects.toThrow();
+  for (const job of jobs.values()) job.status = "cancelled";
+  plan.push(Promise.resolve(), "lost");
+  await expect(sendOnce(client, "doc-e", now(28))).rejects.toThrow();
+  await sendOnce(client, "doc-e", now(28));
+  expect([...jobs.values()].filter((job) => job.status === "sent")).toHaveLength(1);
+});

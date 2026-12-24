@@ -213,8 +213,11 @@ export function DocumentsView({
     setError("");
     try {
       const full = await client.readDocument(doc.id);
+      if (chosenId.current !== doc.id) return;
+      setPrinting(false);
       setSelected(full);
     } catch {
+      if (chosenId.current !== doc.id) return;
       chosenId.current = selected?.id ?? null;
       setError("No se pudo leer el contenido extraído del documento.");
     } finally {
