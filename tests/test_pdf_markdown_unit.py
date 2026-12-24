@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from pypdf import PdfReader
 
+from aulalista_api.documents import check_generated_pdf
 from aulalista_api.pdf_markdown import (
     MIN_COLUMN_WIDTH,
     Block,
@@ -483,3 +484,9 @@ def test_date_is_the_teachers_and_not_utc():
         SAMPLE, context_line="", created_at=datetime(2026, 12, 22, 2, 30, tzinfo=UTC)
     )
     assert "21/12/2026" in _text(pdf)
+
+
+def test_the_file_keeps_the_grade_of_its_title():
+    pdf = render_markdown_pdf("Hola", context_line="")
+    document, _ = check_generated_pdf("Cotejo: La tiendita de 1.º", pdf)
+    assert document.filename == "Cotejo La tiendita de 1.º.pdf"
