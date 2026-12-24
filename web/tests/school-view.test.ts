@@ -60,7 +60,7 @@ describe("Escuela", () => {
     const behavior = (attendanceTaken: string[], attendance = state.attendance) =>
       deliveryParts(monthlyDelivery({ ...state, attendance, attendanceTaken }, "2026-11")).find((p) => p.id === "behavior")!;
     expect(behavior(state.attendanceTaken)).toMatchObject({ detail: "Sin incidentes", badge: "Lista" });
-    expect(behavior([], [])).toMatchObject({ detail: "Sin incidentes", badge: "Sin registros" });
+    expect(behavior([], [])).toMatchObject({ detail: "Aún no se pasa lista", badge: "Sin registros" });
   });
 
   it("reúne los grupos por escuela aunque no lleguen seguidos", () => {
