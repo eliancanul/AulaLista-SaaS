@@ -225,7 +225,7 @@ def test_the_same_content_gives_the_same_game(raw):
     )
 
 
-@pytest.mark.parametrize("pairs", [6, 8, 10])
+@pytest.mark.parametrize("pairs", range(5, 11))
 def test_every_card_is_printed_whole(pairs):
     raw = deepcopy(MEMORAMA)
     words = [f"{word} del huerto grande" for word in WORDS]
