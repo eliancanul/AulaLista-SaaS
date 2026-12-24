@@ -183,6 +183,25 @@ def test_pdf_docx_png_upload_extraction_and_annex_generation(runtime_database):
         assert listed.status_code == 200
         assert len(listed.json()["items"]) == 3
 
+        # Con más de 60, los primeros siguen en la lista: sin ella no se pueden abrir.
+        with Session(runtime_database) as session:
+            session.add_all(
+                TeacherDocument(
+                    scope_id=scope_id,
+                    actor_id=principal_id,
+                    filename=f"material {n}.pdf",
+                    detected_mime="application/pdf",
+                    size_bytes=1,
+                    sha256="0" * 64,
+                    status="ready",
+                )
+                for n in range(61)
+            )
+            session.commit()
+        items = client.get(f"/scopes/{scope_id}/documents").json()["items"]
+        assert len(items) == 64
+        assert pdf_doc["id"] in {item["id"] for item in items}
+
         # 6. Cross-scope isolation
         current_actor[0] = other_principal_id
         assert client.get(f"/scopes/{scope_id}/documents").status_code == 404
