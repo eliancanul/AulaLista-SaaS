@@ -343,7 +343,6 @@ export class HttpGroupRepository implements GroupRepository {
   private flushPromise: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
-  private gone = false;
   private enqueued = 0;
   private rereadDue = false;
   private batchBuffer: { steps: Record<string, unknown>[]; entityKeys: string[]; localValue?: unknown } | null = null;
@@ -567,12 +566,15 @@ export class HttpGroupRepository implements GroupRepository {
       if (this.closed) return false;
       this.hydrateFromDocument(doc);
       this.loaded = true;
+      this.rereadDue = false;
       this.recomputePhase();
       this.emit();
       return await this.resumeHeld();
     } catch (error) {
       if (!this.closed) {
-        this.gone = error instanceof ApiError && error.status === 404;
+        // El grupo ya no existe: reintentarlo no lo guardaría.
+        if (error instanceof ApiError && error.status === 404 && groupOutbox.take(ownerOf(this.api.session), this.groupId).length)
+          groupOutbox.report(this.groupId, "rejected");
         this.phase = "error";
         this.emit();
       }
@@ -605,8 +607,10 @@ export class HttpGroupRepository implements GroupRepository {
         this.recomputePhase();
       } catch {
         if (this.closed) return;
-        this.rereadDue = false;
+        // Queda por releer: se repite con «Reintentar» o tras el siguiente envío.
         this.phase = "error";
+        this.emit();
+        return;
       }
       this.emit();
     }
@@ -616,13 +620,8 @@ export class HttpGroupRepository implements GroupRepository {
     return this.queue.filter((op) => op.status !== "rejected").length;
   }
 
-  isGone(): boolean {
-    return this.gone;
-  }
-
-  /** El servidor no aceptó algo, o el grupo ya no existe: reintentarlo no lo guardaría. */
   hasRejected(): boolean {
-    return this.gone || this.validationErrors.size > 0;
+    return this.validationErrors.size > 0;
   }
 
   /** Copia de lo que falta por enviar, también lo que aún se estaba escribiendo. */
@@ -1927,6 +1926,7 @@ export class GroupRepoManager {
   private detachBeforeUnload: (() => void) | null = null;
   private disposed = false;
   private demoRequested = false;
+  private abandoned: GroupRepository | null = null;
   /** Grupos que no están abiertos y cuyo pendiente se está enviando. */
   private background = new Map<string, HttpGroupRepository>();
 
@@ -1948,15 +1948,20 @@ export class GroupRepoManager {
     for (const l of this.listeners) l();
   }
 
-  /** `keep`: el grupo se cierra sin que la docente lo haya dejado; lo que falte por enviar se conserva. */
-  private releaseCurrent(keep: boolean) {
+  /** La docente eligió cambiar o salir sin guardar lo de este grupo. */
+  abandonPending(): void {
+    this.abandoned = this.repo;
+  }
+
+  /** Se cierre por lo que se cierre, lo que falte por enviar se conserva, salvo que la docente haya elegido dejarlo. */
+  private releaseCurrent() {
     if (this.detachBeforeUnload) {
       this.detachBeforeUnload();
       this.detachBeforeUnload = null;
     }
     if (this.repo && this.repo instanceof HttpGroupRepository) {
-      if (keep) groupOutbox.capture(this.activeGroupId);
-      else groupOutbox.forget(this.activeGroupId);
+      if (this.abandoned === this.repo) groupOutbox.forget(this.activeGroupId);
+      groupOutbox.capture(this.activeGroupId);
       this.repo.close();
     }
     this.repo = null;
@@ -1978,7 +1983,7 @@ export class GroupRepoManager {
     }
     if (!activeGroupId) {
       if (this.repo !== null || this.activeGroupId !== "") {
-        this.releaseCurrent(false);
+        this.releaseCurrent();
         this.emit();
       }
       return;
@@ -1986,12 +1991,12 @@ export class GroupRepoManager {
     if (this.repo && this.activeGroupId === activeGroupId && this.activeApi === api) {
       return;
     }
-    this.releaseCurrent(this.activeGroupId === activeGroupId);
+    this.releaseCurrent();
     // Si lo de este grupo se estaba enviando por separado, sigue desde aquí con las mismas claves.
     groupOutbox.capture(activeGroupId);
     this.background.get(activeGroupId)?.close();
     this.background.delete(activeGroupId);
-    groupOutbox.report(activeGroupId, null);
+    if (groupOutbox.notices().get(activeGroupId) === "unsent") groupOutbox.report(activeGroupId, null);
     const nextRepo = new HttpGroupRepository(api, activeGroupId);
     this.repo = nextRepo;
     this.activeApi = api;
@@ -2000,7 +2005,7 @@ export class GroupRepoManager {
       this.detachBeforeUnload = attachBeforeUnloadGuard(nextRepo);
     }
     const owner = ownerOf(api.session);
-    groupOutbox.watch({ owner, groupId: activeGroupId, takeUnsent: () => nextRepo.takeUnsent() });
+    groupOutbox.watch({ owner, groupId: activeGroupId, takeUnsent: () => nextRepo.takeUnsent(), hasRejected: () => nextRepo.hasRejected() });
     // Si ahora está abierto otro grupo, lo de aquél se envía igual.
     for (const groupId of groupOutbox.groups(owner)) {
       if (groupId !== activeGroupId && !this.background.has(groupId)) this.sendInBackground(api, owner, groupId);
@@ -2012,15 +2017,14 @@ export class GroupRepoManager {
   private sendInBackground(api: AcentaApi, owner: string, groupId: string) {
     const other = new HttpGroupRepository(api, groupId);
     this.background.set(groupId, other);
-    groupOutbox.watch({ owner, groupId, takeUnsent: () => other.takeUnsent() });
+    groupOutbox.watch({ owner, groupId, takeUnsent: () => other.takeUnsent(), hasRejected: () => other.hasRejected() });
     void other.load().then(() => {
       if (this.background.get(groupId) !== other) return;
       this.background.delete(groupId);
-      const rejected = other.hasRejected();
       groupOutbox.capture(groupId);
-      if (other.isGone()) groupOutbox.take(owner, groupId);
       other.close();
-      groupOutbox.report(groupId, rejected ? "rejected" : groupOutbox.groups(owner).includes(groupId) ? "unsent" : null);
+      if (groupOutbox.notices().get(groupId) !== "rejected")
+        groupOutbox.report(groupId, groupOutbox.groups(owner).includes(groupId) ? "unsent" : null);
     });
   }
 
@@ -2042,6 +2046,7 @@ export class GroupRepoManager {
     isCurrent: () => boolean = () => true,
     waitMs = 4_000,
   ): boolean {
+    this.abandoned = null;
     const repo = this.repo;
     if (!(repo instanceof HttpGroupRepository) || !repo.unsavedReason()) return true;
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, waitMs));
@@ -2053,7 +2058,8 @@ export class GroupRepoManager {
 
   dispose(): void {
     this.disposed = true;
-    this.releaseCurrent(true);
+    this.abandoned = null;
+    this.releaseCurrent();
     for (const [groupId, repo] of this.background) {
       groupOutbox.capture(groupId);
       repo.close();

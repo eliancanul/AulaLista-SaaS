@@ -89,7 +89,7 @@ describe("real session boundary", () => {
     await s.auth.start();
     let open = true;
     const step = { operationId: "op-1", steps: [], entityKeys: [], attempts: 1, status: "queued" as const };
-    groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => (open ? [step] : []) });
+    groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => (open ? [step] : []), hasRejected: () => false });
     const stop = s.auth.subscribe(() => { if (!s.auth.snapshot().controller) open = false; });
     s.setSession(null);
     await s.auth.expire();
@@ -109,7 +109,7 @@ describe("real session boundary", () => {
     s.setSession(session);
     await s.auth.start();
     const step = { operationId: "op-1", steps: [], entityKeys: [], attempts: 1, status: "queued" as const };
-    const watch = () => groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => [step] });
+    const watch = () => groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => [step], hasRejected: () => false });
     watch();
     s.setSession({ ...session, csrf_token: "renovado" });
     await s.auth.revalidate();

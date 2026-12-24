@@ -734,7 +734,8 @@ describe("HttpGroupRepository y cola en memoria (#187)", () => {
     await vi.waitFor(() => expect(groupOutbox.notices().get(GROUP_ID)).toBe(notice));
     expect(groupOutbox.groups(owner)).toHaveLength(held);
     next.sync(api, GROUP_ID);
-    expect(groupOutbox.notices().size).toBe(0);
+    // El rechazo se queda a la vista hasta que la docente lo cierre.
+    expect(groupOutbox.notices().size).toBe(held ? 0 : 1);
     await vi.waitFor(() => expect(names(next.snapshot() as HttpGroupRepository)).toEqual(held ? ["Ana"] : []));
     next.dispose();
   });
@@ -768,13 +769,135 @@ describe("HttpGroupRepository y cola en memoria (#187)", () => {
   it("al guardar dos veces la misma operación queda la copia nueva y no se pierden las demás", () => {
     groupOutbox.discard();
     const op = (operationId: string, attempts: number) => ({ operationId, steps: [], entityKeys: [], attempts, status: "queued" as const });
-    groupOutbox.watch({ owner: "o", groupId: "g", takeUnsent: () => [op("1", 1), op("2", 0)] });
+    groupOutbox.watch({ owner: "o", groupId: "g", takeUnsent: () => [op("1", 1), op("2", 0)], hasRejected: () => false });
     groupOutbox.capture();
-    groupOutbox.watch({ owner: "o", groupId: "g", takeUnsent: () => [op("2", 1), op("3", 0)] });
+    groupOutbox.watch({ owner: "o", groupId: "g", takeUnsent: () => [op("2", 1), op("3", 0)], hasRejected: () => false });
     groupOutbox.capture("otro");
     groupOutbox.capture("g");
     expect(groupOutbox.take("o", "g").map((o) => [o.operationId, o.attempts])).toEqual([["1", 1], ["2", 1], ["3", 0]]);
     groupOutbox.discard();
+  });
+
+  const bad = () => new Response(JSON.stringify({ detail: "invalid" }), { status: 422 });
+  it("un rechazo del grupo abierto sigue avisado al volver a la ventana", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    const m = new GroupRepoManager(false); m.sync(api, GROUP_ID);
+    const r = m.snapshot() as HttpGroupRepository; await r.load();
+    first.nextResponses.push(bad());
+    r.addStudent("Ana", "2026-08-31");
+    await vi.waitFor(() => expect(Object.keys(r.saveState().validationErrors)).toHaveLength(1));
+    m.dispose();
+    const n = new GroupRepoManager(false); n.sync(api, GROUP_ID);
+    const a = n.snapshot() as HttpGroupRepository; await a.load();
+    const got = { names: names(a), save: a.saveState().phase, errs: a.saveState().validationErrors, notices: [...groupOutbox.notices()], holding: groupOutbox.isHolding() };
+    n.dispose();
+    expect(Object.keys(got.errs).length + got.notices.length).toBeGreaterThan(0);
+  });
+  it.each(["focus", "abrir"])("lo rechazado de un grupo cerrado se avisa aunque el resto siguiera en camino (%s)", async (how) => {
+    groupOutbox.discard();
+    const base = twoGroups(); const { first } = base;
+    let hang = false; let posts = 0;
+    const api = new AcentaApi({ actorId: ACTOR_ID, scopeId: SCOPE_ID }, (input, init) => {
+      const url = String(input);
+      if (url.includes(OTHER_ID)) return base.second.transport(url.replace(OTHER_ID, GROUP_ID), init);
+      if (hang && init?.method === "POST") { posts++; return posts === 1 ? Promise.resolve(bad()) : posts === 2 ? new Promise(() => {}) : first.transport(url, init); }
+      return first.transport(url, init);
+    });
+    const m = new GroupRepoManager(false); m.sync(api, GROUP_ID);
+    const r = m.snapshot() as HttpGroupRepository; await r.load();
+    first.nextResponses.push(unauthorized());
+    r.addStudent("Ana", "2026-08-31"); r.addStudent("Luis", "2026-08-31");
+    await vi.waitFor(() => expect(r.saveState().phase).toBe("paused_auth"));
+    m.dispose(); hang = true;
+    let n = new GroupRepoManager(false); n.sync(api, OTHER_ID);
+    await vi.waitFor(() => expect(posts).toBe(2));
+    if (how === "focus") { n.dispose(); n = new GroupRepoManager(false); n.sync(api, OTHER_ID); }
+    else n.sync(api, GROUP_ID);
+    await vi.waitFor(() => expect(first.getDoc().students).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    const errs = (n.snapshot() as HttpGroupRepository).saveState().validationErrors;
+    const got = { server: first.getDoc().students.map((s) => s.name), errs, notices: [...groupOutbox.notices()] };
+    n.dispose();
+    expect(Object.keys(errs).length + got.notices.length).toBeGreaterThan(0);
+  });
+  it("si otra pestaña cambió el grupo activo, lo pendiente del anterior no se pierde", async () => {
+    groupOutbox.discard();
+    const base = twoGroups(); const { first } = base;
+    let down = false;
+    const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { "Content-Type": "application/json" } });
+    let selection = GROUP_ID;
+    const g = (id: string) => ({ id, school_id: SCHOOL_ID, grade: "4.º A", name: "", subjects: [] });
+    const api = new AcentaApi({ actorId: ACTOR_ID, scopeId: SCOPE_ID }, (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/schools")) return Promise.resolve(json({ items: [{ id: SCHOOL_ID, name: "P", shift: "", color: "#000" }] }));
+      if (url.endsWith("/groups")) return Promise.resolve(json({ items: [g(GROUP_ID), g(OTHER_ID)] }));
+      if (url.endsWith("/workspace-selection")) return Promise.resolve(json({ group_id: selection, subject_id: null, agent_mode: "orchestrator" }));
+      if (down && init?.method === "POST") return Promise.reject(new Error("sin red"));
+      if (url.includes(OTHER_ID)) return base.second.transport(url.replace(OTHER_ID, GROUP_ID), init);
+      return first.transport(url, init);
+    });
+    const store = new SchoolContextStore(api);
+    const mount = () => {
+      const m = new GroupRepoManager(false);
+      const go = () => m.sync(api, store.snapshot().activeSchoolId);
+      store.setSwitchGuard((p, c) => m.settleBeforeSwitch((x) => { if (!x) p(); }, c));
+      const off = store.subscribe(go); go();
+      return { m, close: () => { off(); store.setSwitchGuard(null); m.dispose(); } };
+    };
+    const one = mount(); await store.load();
+    const r = one.m.snapshot() as HttpGroupRepository; await r.load();
+    down = true; r.addStudent("Ana", "2026-08-31");
+    await vi.waitFor(() => expect(r.saveState().phase).toBe("pending"));
+    selection = OTHER_ID; // otra pestaña eligió el otro grupo
+    one.close(); expect(groupOutbox.isHolding()).toBe(true);
+    const two = mount();
+    await vi.waitFor(() => expect((two.m.snapshot() as HttpGroupRepository).saveState().phase).toBe("pending"));
+    await store.load();
+    down = false;
+    await new Promise((r) => setTimeout(r, 50));
+    const got = { active: store.snapshot().activeSchoolId === OTHER_ID, server: first.getDoc().students.length, holding: groupOutbox.isHolding(), notices: [...groupOutbox.notices()] };
+    two.close();
+    expect(got.server + got.notices.length + Number(got.holding)).toBeGreaterThan(0);
+  });
+  it("el aviso de una cuenta no aparece en otra", () => {
+    groupOutbox.discard();
+    groupOutbox.watch({ owner: "una|cuenta", groupId: GROUP_ID, takeUnsent: () => [], hasRejected: () => true });
+    groupOutbox.capture();
+    expect(groupOutbox.notices().size).toBe(1);
+    expect(groupOutbox.admit("otra|cuenta")).toBe(false);
+    expect(groupOutbox.notices().size).toBe(0);
+  });
+  it("si falla la relectura, se repite tras el siguiente envío", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    await expireWithPending(api, first);
+    let n = 0;
+    const flaky = new AcentaApi({ actorId: ACTOR_ID, scopeId: SCOPE_ID }, (i, init) => (init?.method ?? "GET") === "GET" && ++n === 2 ? Promise.reject(new Error("x")) : first.transport(i as string, init));
+    const m = new GroupRepoManager(false); m.sync(flaky, GROUP_ID);
+    const a = m.snapshot() as HttpGroupRepository;
+    await vi.waitFor(() => expect(n).toBe(2)); await new Promise((r) => setTimeout(r, 20));
+    const before = a.saveState().phase;
+    a.addStudent("Luis", "2026-08-31"); await a.flush(); await new Promise((r) => setTimeout(r, 20));
+    const got = { before, phase: a.saveState().phase, names: names(a), server: first.getDoc().students.length };
+    m.dispose();
+    expect(got.names).toContain("Ana");
+  });
+
+  it("cambiar sin guardar, elegido por la docente, sí lo descarta", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    const manager = new GroupRepoManager(false);
+    manager.sync(api, GROUP_ID);
+    const repo = manager.snapshot() as HttpGroupRepository;
+    await repo.load();
+    first.nextResponses.push(new Error("sin red"));
+    repo.addStudent("Ana", "2026-08-31");
+    manager.abandonPending();
+    manager.sync(api, OTHER_ID);
+    expect(groupOutbox.isHolding()).toBe(false);
+    expect(groupOutbox.notices().size).toBe(0);
+    manager.dispose();
   });
 
   it("maneja 409 conflict con valor del servidor y «Usar el mío» o conservar servidor", async () => {

@@ -5,9 +5,11 @@ interface OutboxSource {
   owner: string;
   groupId: string;
   takeUnsent: () => PendingGroupOperation[];
+  /** El servidor no aceptó algo que la docente aún no corrige. */
+  hasRejected: () => boolean;
 }
 
-/** «unsent»: sigue guardado y sale al abrir ese grupo. «rejected»: el servidor no lo aceptó. */
+/** «unsent»: sigue guardado y sale al abrir ese grupo. «rejected»: el servidor no lo aceptó; se quita al leerlo. */
 export type OutboxNotice = "unsent" | "rejected";
 
 /**
@@ -46,7 +48,7 @@ class GroupOutbox {
     this.sources.set(source.groupId, source);
   }
 
-  /** La docente decidió salir de ese grupo: lo que quede ahí ya no se rescata. */
+  /** La docente eligió dejarlo sin guardar. */
   forget(groupId: string): void {
     this.sources.delete(groupId);
   }
@@ -62,6 +64,7 @@ class GroupOutbox {
       // La copia nueva de una misma operación reemplaza a la anterior; las demás se suman en orden.
       const merged = new Map([...(this.held.get(source.groupId) ?? []), ...unsent].map((op) => [op.operationId, op]));
       if (merged.size) this.held.set(source.groupId, [...merged.values()]);
+      if (source.hasRejected()) this.report(source.groupId, "rejected");
     }
     return this.isHolding();
   }
@@ -72,8 +75,9 @@ class GroupOutbox {
 
   /** Entró una cuenta. Devuelve si hubo que descartar lo de otra. */
   admit(owner: string): boolean {
-    const foreign = this.isHolding() && this.owner !== owner;
-    if (foreign) this.discard();
+    if (this.owner === null || this.owner === owner) return false;
+    const foreign = this.isHolding();
+    this.discard();
     return foreign;
   }
 

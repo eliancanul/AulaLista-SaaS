@@ -781,6 +781,12 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await page.route("**/operations", (route) => route.abort());
   await mateoRow.getByRole("button", { name: "Retardo", exact: true }).click();
   await expect(page.getByText(/[Pp]endiente de enviar/).filter({ visible: true }).first()).toBeVisible();
+  // Cerrar sesión lo borraría: avisa antes.
+  await accountBtn.click();
+  await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+  await expect(page.getByRole("button", { name: "Salir sin guardar" })).toBeVisible();
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/salir.png` : undefined });
+  await page.getByRole("button", { name: "Quedarme", exact: true }).click();
   const checked = page.waitForResponse((r) => new URL(r.url()).pathname === "/auth/session");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await checked;
