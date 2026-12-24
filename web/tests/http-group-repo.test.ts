@@ -1,3 +1,4 @@
+import { groupOutbox, ownerOf } from "../src/acenta/grupo/outbox";
 import { describe, expect, it, vi } from "vitest";
 import { AcentaApi } from "../src/acenta/api";
 import { SchoolContextStore } from "../src/acenta/school-context";
@@ -572,6 +573,53 @@ describe("HttpGroupRepository y cola en memoria (#187)", () => {
     expect(http.saveState().hasUnsavedChanges).toBe(true);
     expect(http.saveState().pending[0].status).toBe("rejected");
     expect(http.saveState().pending[0].errorCode).toBe("not_found");
+  });
+
+  it("al vencer la sesión conserva las marcas y las reenvía con sus claves si vuelve la misma cuenta", async () => {
+    const server = makeFakeServer();
+    const manager = new GroupRepoManager(false);
+    manager.sync(server.api, GROUP_ID);
+    const before = manager.snapshot() as HttpGroupRepository;
+    await before.load();
+    server.nextResponses.push(new Response(JSON.stringify({ detail: "unauthorized" }), { status: 401 }));
+    before.addStudent("Ana", "2026-08-31");
+    before.addStudent("Luis", "2026-08-31");
+    expect(groupOutbox.capture()).toBe(true);
+    manager.dispose();
+    const sent = server.calls.filter((c) => c.method === "POST").map((c) => c.key);
+
+    expect(groupOutbox.admit(ownerOf(server.api.session))).toBe(false);
+    const next = new GroupRepoManager(false);
+    next.sync(server.api, GROUP_ID);
+    const after = next.snapshot() as HttpGroupRepository;
+    await vi.waitFor(() => expect(after.snapshot().students.map((s) => s.name)).toEqual(["Ana", "Luis"]));
+    await vi.waitFor(() => expect(after.saveState().phase).toBe("synced"));
+    const again = server.calls.filter((c) => c.method === "POST").map((c) => c.key).slice(sent.length);
+    expect(again).toHaveLength(2);
+    expect(again[0]).toBe(sent[0]);
+    expect(groupOutbox.groups(ownerOf(server.api.session))).toEqual([]);
+    next.dispose();
+  });
+
+  it("si entra otra cuenta o se cierra sesión, lo pendiente se descarta y se dice", async () => {
+    const server = makeFakeServer();
+    const hold = async () => {
+      const manager = new GroupRepoManager(false);
+      manager.sync(server.api, GROUP_ID);
+      const repo = manager.snapshot() as HttpGroupRepository;
+      await repo.load();
+      server.nextResponses.push(new Response(JSON.stringify({ detail: "unauthorized" }), { status: 401 }));
+      repo.addStudent("Ana", "2026-08-31");
+      expect(groupOutbox.capture()).toBe(true);
+      manager.dispose();
+    };
+    await hold();
+    expect(groupOutbox.admit("otra|cuenta")).toBe(true);
+    expect(groupOutbox.groups(ownerOf(server.api.session))).toEqual([]);
+    await hold();
+    groupOutbox.discard();
+    expect(groupOutbox.admit(ownerOf(server.api.session))).toBe(false);
+    expect(groupOutbox.groups(ownerOf(server.api.session))).toEqual([]);
   });
 
   it("maneja 409 conflict con valor del servidor y «Usar el mío» o conservar servidor", async () => {

@@ -8,6 +8,7 @@
  * - `today` es la fecha local del dispositivo.
  */
 
+import { groupOutbox, ownerOf } from "./outbox";
 import { ApiError, type AcentaApi } from "../api";
 import { BASE_CONTENTS } from "./catalog";
 import {
@@ -565,7 +566,7 @@ export class HttpGroupRepository implements GroupRepository {
       this.loaded = true;
       this.recomputePhase();
       this.emit();
-      return true;
+      return await this.resumeHeld();
     } catch {
       if (!this.closed) {
         this.phase = "error";
@@ -573,6 +574,34 @@ export class HttpGroupRepository implements GroupRepository {
       }
       return false;
     }
+  }
+
+  /** Lo que quedó sin enviar al vencer la sesión sale con sus mismas claves; después se relee el grupo. */
+  private async resumeHeld(): Promise<boolean> {
+    const held = groupOutbox.take(ownerOf(this.api.session), this.groupId);
+    if (!held.length) return true;
+    this.queue.unshift(...held);
+    this.recomputePhase();
+    this.emit();
+    await this.scheduleFlush();
+    // Con algo todavía pendiente, releer taparía lo que falta: su aviso queda a la vista.
+    return this.closed || this.saveState().hasUnsavedChanges || this.validationErrors.size > 0 ? true : this.fetchGroup();
+  }
+
+  /** Copia de lo que falta por enviar, también lo que aún se estaba escribiendo. */
+  takeUnsent(): PendingGroupOperation[] {
+    if (this.closed) return [];
+    this.unsavedReason();
+    return this.queue
+      .filter((op) => op.status !== "rejected")
+      .map(({ operationId, steps, entityKeys, attempts, localValue }) => ({
+        operationId,
+        steps: structuredClone(steps),
+        entityKeys: [...entityKeys],
+        attempts,
+        status: "queued" as const,
+        ...(localValue === undefined ? {} : { localValue }),
+      }));
   }
 
   private mutate(
@@ -1885,6 +1914,7 @@ export class GroupRepoManager {
     }
     if (this.repo && this.repo instanceof HttpGroupRepository) {
       this.repo.close();
+      groupOutbox.watch(null);
     }
     this.repo = null;
     this.activeApi = null;
@@ -1920,6 +1950,17 @@ export class GroupRepoManager {
     this.activeGroupId = activeGroupId;
     if (typeof window !== "undefined") {
       this.detachBeforeUnload = attachBeforeUnloadGuard(nextRepo);
+    }
+    const owner = ownerOf(api.session);
+    groupOutbox.watch({ owner, groupId: activeGroupId, takeUnsent: () => nextRepo.takeUnsent() });
+    // Si ahora está abierto otro grupo, lo de aquél se envía igual.
+    for (const groupId of groupOutbox.groups(owner)) {
+      if (groupId === activeGroupId) continue;
+      const other = new HttpGroupRepository(api, groupId);
+      void other.load().then(() => {
+        groupOutbox.putBack(owner, groupId, other.takeUnsent());
+        other.close();
+      });
     }
     void nextRepo.load();
     this.emit();
