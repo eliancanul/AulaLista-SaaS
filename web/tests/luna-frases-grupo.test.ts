@@ -250,3 +250,39 @@ describe("con más de un alumno", () => {
     },
   );
 });
+
+describe("alguien más, sin nombre de la lista (#240)", () => {
+  const decisions = (text: string) => (/anexo/i.test(text) ? ANNEX : ATTENDANCE).map(([, decision]) => decision);
+  const results = (text: string) =>
+    [
+      ...decisions(text).map((decision) => (repo: MemoryGroupRepository) =>
+        runDecision(decision, text, maskStudents(text, repo.snapshot().students), repo, DEFAULT_PRINTER_PREFS)!),
+      (repo: MemoryGroupRepository) => runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS),
+    ].map((run) => {
+      const repo = new MemoryGroupRepository(buildGroupState());
+      const before = structuredClone(repo.snapshot());
+      const saved = run(repo).turn.payload.kind !== "limits";
+      if (!saved) expect(repo.snapshot()).toEqual(before);
+      return saved;
+    });
+
+  it.each([
+    "Regina no vino, su hermano tampoco", "Regina no vino, sus primos tampoco", "Faltó Regina, también su hermana", "Faltó Regina con su prima",
+    "Regina y compañía no vinieron", "Faltaron los del equipo 2 y Regina", "Faltó Regina y el niño nuevo", "Faltaron Regina, Bruno, etc.",
+    "Más de diez deben el anexo 1, Regina también", "Regina no trajo el anexo 1, su hermano tampoco", "Faltaron 7, Regina y Bruno",
+  ])("«%s» se pregunta, con cualquier decisión y sin IA", (text) => expect(results(text)).not.toContain(true));
+
+  it.each([
+    "Faltó Regina, nadie avisó", "Regina y Bruno, los dos faltaron", "Pasé lista y sólo faltó Regina", "Regina faltó hoy, los demás trabajaron bien",
+    "Faltaron los hermanos Regina y Bruno", "Regina faltó, avisó su hermano", "Faltó Regina, su hermana está enferma", "Regina no vino, su hermano trajo el justificante",
+    "Regina faltó porque se fue con su prima", "Regina faltó, el equipo 2 expuso sin ella", "Faltó la niña nueva Regina",
+  ])("«%s» sólo se guarda como falta, también sin IA", (text) => expect(results(text)).toEqual([true, false, false, true]));
+
+  it("«Regina y Bruno, los tres faltaron»: la cuenta no coincide y se pregunta", () => {
+    expect(results("Regina y Bruno, los tres faltaron")).not.toContain(true);
+  });
+
+  it("«Llegaron el 9 y Regina tarde» sólo es un retardo", () => {
+    expect(results("Llegaron el 9 y Regina tarde").slice(0, 3)).toEqual([false, true, false]);
+  });
+});
