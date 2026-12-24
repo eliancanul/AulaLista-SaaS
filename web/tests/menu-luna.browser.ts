@@ -176,37 +176,52 @@ test("volver atrás a Proyectos con la pregunta abierta no traba la app", async 
   await openSection(page, "Escuela");
 });
 
-/** Chat por grupo con una respuesta que llega cuando la prueba lo dice. */
-async function slowLuna(page: Page) {
+/** Chat por grupo con respuestas que llegan cuando la prueba lo dice. */
+async function heldLuna(page: Page) {
   await mount(page, "3.º A");
+  let number = 0;
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/agent-chat/**", async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname;
     if (path.endsWith("/capability")) return route.fulfill({ json: { available: true, model: "sintético" } });
     if (path.endsWith("/channels")) return route.fulfill({ json: { items: [] } });
-    if (!path.endsWith("/turns")) return route.fulfill({ status: 404, json: { detail: "not_found" } });
+    const at = "2026-11-22T03:01:00Z";
+    const key = decodeURIComponent(path.split("/")[path.split("/").indexOf("channels") + 1]!);
+    const channel = {
+      id: "ch", channel_key: key, agent_kind: "orchestrator", school_id: key.split(":")[1],
+      subject_id: null, subject_name: null, version: number, context_revision: 0, through_turn: 0, context_notes: "",
+      summary_topic: "", digest: "", created_at: at, updated_at: at,
+    };
+    if (!path.endsWith("/turns"))
+      return route.fulfill({ json: { channel, turns: [], subject_digests: [], orchestrator_brief: "" } });
     const body = req.postDataJSON();
     await held;
-    const at = "2026-11-22T03:01:00Z";
+    number += 1;
     await route.fulfill({
       status: 201,
       json: {
-        channel: {
-          id: "ch", channel_key: decodeURIComponent(path.split("/").at(-2)!), agent_kind: body.agent_kind, school_id: body.group_id,
-          subject_id: null, subject_name: null, version: 1, context_revision: 0, through_turn: 0, context_notes: "",
-          summary_topic: "", digest: "", created_at: at, updated_at: at,
-        },
+        channel: { ...channel, version: number },
         turn: {
-          operation_id: crypto.randomUUID(), number: 1, context_revision: 0, user_text: body.text, assistant_text: "Respuesta lista",
+          operation_id: crypto.randomUUID(), number, context_revision: 0, user_text: body.text, assistant_text: `Respuesta lista ${number}`,
           state: "succeeded", error_code: null, model: "sintético", delegated_subject_id: null, usage: { input_tokens: 1, output_tokens: 1, estimated_cost_usd: null }, created_at: at,
         },
       },
     });
   });
   await page.reload();
-  await composer(page).fill("Hola");
+  return release;
+}
+
+const say = async (page: Page, text: string) => {
+  await composer(page).fill(text);
   await page.keyboard.press("Enter");
+};
+
+/** Una petición del menú que espera a que Luna termine de contestar. */
+async function slowLuna(page: Page) {
+  const release = await heldLuna(page);
+  await say(page, "Hola");
   await pick(page, "Planeación");
   await expect(page.getByText("En cuanto Luna termine")).toBeVisible();
   return release;
@@ -231,4 +246,21 @@ test("la petición en espera no quita el foco a otro control", async ({ page }) 
   release();
   await expect(composer(page)).toHaveValue(LUNA_REQUESTS[4].message);
   await expect(other).toBeFocused();
+});
+
+test("la respuesta de Luna queda debajo de la tarjeta de asistencia que se pidió antes", async ({ page }) => {
+  const release = await heldLuna(page);
+  release();
+  const turns = page.locator(".chat-turn");
+  await say(page, "Hola");
+  await expect(turns.last()).toContainText("Respuesta lista 1");
+  await say(page, "Hoy faltó Mateo");
+  await expect(turns.last()).toContainText("Asistencia ·");
+  await say(page, "Haz una hoja de sumas");
+  await expect(turns).toHaveCount(3);
+  await expect(turns.last()).toContainText("Respuesta lista 2");
+  await expect(turns.nth(1)).toContainText("Asistencia ·");
+  // Cambiar algo en la tarjeta no la mueve.
+  await turns.nth(1).getByRole("button", { name: "Retardo" }).first().click();
+  await expect(turns.last()).toContainText("Respuesta lista 2");
 });

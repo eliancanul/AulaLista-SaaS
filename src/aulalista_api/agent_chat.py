@@ -639,9 +639,9 @@ class AgentChatService:
             turns = session.scalars(
                 select(AgentChatTurn)
                 .where(AgentChatTurn.channel_id == channel.id)
-                .order_by(AgentChatTurn.number.asc())
+                .order_by(AgentChatTurn.number.desc())
                 .limit(MAX_TURNS_RETURNED)
-            ).all()
+            ).all()[::-1]
             documents = _turn_documents(session, scope_id, turns)
             return {
                 "channel": _channel_summary(channel),

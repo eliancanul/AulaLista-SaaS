@@ -1479,6 +1479,7 @@
 }
 @keyframes luna-typing-fade { 30% { opacity: 1; } 0%, 60%, 100% { opacity: 0.4; } }
 .luna-export-btn {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 7px;

@@ -33,3 +33,4 @@ export {
 } from "./documents";
 export { maskStudents, runDecision, runLocalCommand, type GroupDecision, type MaskedMessage } from "./decision";
 export * from "./types";
+export { answerAttendance, isPlainAnswer } from "./attendanceQuestion";

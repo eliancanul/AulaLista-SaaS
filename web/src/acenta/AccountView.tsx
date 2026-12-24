@@ -74,7 +74,7 @@ export function AccountView({
             : err.message === "identity_already_linked"
               ? "Este correo ya está vinculado a tu cuenta."
               : err.message === "email_sender_unavailable"
-                ? "El envío de códigos OTP por SMTP no está habilitado en este entorno."
+                ? "El envío de códigos por correo no está disponible ahora."
                 : `No se pudo enviar el código (${err.message}).`
           : "No se pudo enviar el código.",
       );
@@ -139,7 +139,7 @@ export function AccountView({
           <article className="account-card">
             <h2>Métodos de acceso vinculados</h2>
             <p className="support-muted">
-              Puedes vincular Google y correo con código OTP bajo la misma cuenta docente.
+              Puedes vincular Google y un correo a la misma cuenta.
             </p>
             {account.identities.length ? (
               <ul className="account-identity-list">
@@ -147,7 +147,7 @@ export function AccountView({
                   <li key={id.id} className="account-identity-row">
                     <div>
                       <strong>
-                        {id.provider === "google" ? "Google" : "Correo OTP"}
+                        {id.provider === "google" ? "Google" : "Correo"}
                       </strong>
                       <span>{id.email}</span>
                     </div>
@@ -164,7 +164,7 @@ export function AccountView({
             )}
 
             <div className="account-link-box">
-              <h3>Vincular acceso por correo (OTP)</h3>
+              <h3>Entrar también con tu correo</h3>
               {!challengeId ? (
                 <form className="account-inline-form" onSubmit={(e) => void handleRequestLink(e)}>
                   <input
@@ -175,7 +175,7 @@ export function AccountView({
                     onChange={(e) => setLinkEmail(e.target.value)}
                   />
                   <button type="submit" className="support-btn-primary" disabled={linking}>
-                    {linking ? "Enviando…" : "Enviar código OTP"}
+                    {linking ? "Enviando…" : "Enviar código"}
                   </button>
                 </form>
               ) : (

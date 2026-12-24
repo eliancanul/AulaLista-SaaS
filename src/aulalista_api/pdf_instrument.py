@@ -39,6 +39,7 @@ from aulalista_api.pdf_markdown import (
     _drop_unsupported,
     _fonts,
     _styles,
+    local_date,
 )
 
 BLANK_ROWS = 25
@@ -299,7 +300,7 @@ def render_instrument_pdf(
         above = _one_page(instrument, students, size)
         label = kind_label(instrument)
         head = _drop_unsupported(context_line)
-        date = created_at.strftime("%d/%m/%Y") if created_at else ""
+        date = local_date(created_at)
         room = _WIDTH - stringWidth(date, BODY, 8.5) - 12
         while head and stringWidth(head, BODY, 8.5) > room:
             head = head[:-2].rstrip() + "…"
