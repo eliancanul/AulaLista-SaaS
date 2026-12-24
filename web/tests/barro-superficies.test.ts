@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "../src/acenta");
 /** Hojas que siempre son papel blanco, y adornos con su propio color de texto. */
-const PAPER = /\.letter-|paper|\.sheet\b|\.pdf-page|-doc-icon|\.sc-file|avatar|\.luna-cite-btn/;
+const PAPER = /\.letter-|paper|\.pdf-page|-doc-icon|\.sc-file|avatar|\.luna-cite-btn/;
 const LIGHT = /#fff\b|#f{6}\b|\bwhite\b|#[ef][0-9a-f]{5}\b|rgba\(2[2-5]\d, ?2[2-5]\d, ?2[2-5]\d, ?0?\.[4-9]\d*\)/i;
 
 export function fixedLightSurfaces(css: string): string[] {

@@ -419,6 +419,8 @@ export function Dialog({
   anchor?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Seleccionar texto y soltar fuera no es un clic en el fondo: cerraría y perdería lo escrito.
+  const pressedOutside = useRef(false);
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const previousDialog = previous?.closest("dialog");
@@ -492,8 +494,11 @@ export function Dialog({
         e.stopPropagation();
         onClose();
       }}
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target !== e.currentTarget) return;
+        if (e.target !== e.currentTarget || !pressedOutside.current) return;
         const bounds = e.currentTarget.getBoundingClientRect();
         if (
           !anchor ||

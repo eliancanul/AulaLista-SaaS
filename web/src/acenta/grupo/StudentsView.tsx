@@ -15,6 +15,7 @@ import {
   formatGroupLabel,
   formatWithYear,
   schoolYearRange,
+  type ISODate,
   type NotebooksStatus,
   type OwnNameLevel,
   type SisatLevel,
@@ -22,6 +23,7 @@ import {
   type StudentSex,
   type WritingLevel,
 } from "./model";
+import type { GroupRepository } from "./store";
 import { PageHead, SavedPill, pct, useGroup } from "./shared";
 
 export function StudentsView() {
@@ -469,6 +471,16 @@ function StudentProfileDialog({ studentId, onClose }: { studentId: string; onClo
   );
 }
 
+/** La lista entra completa o no entra: una sola operación, y sin inventar sexo ni otros datos. */
+export function addRoster(repo: Pick<GroupRepository, "addStudent" | "runBatch">, names: string[], joinedOn: ISODate) {
+  const addAll = () => names.forEach((name) => repo.addStudent(name, joinedOn));
+  if (repo.runBatch) repo.runBatch(addAll);
+  else addAll();
+}
+
+const sameName = (name: string) =>
+  name.normalize("NFD").replace(/[\u0300-\u036f,]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
 function AddStudentDialog({ onClose }: { onClose: () => void }) {
   const { state, repo } = useGroup();
   const active = state.students.filter((s) => !s.leftOn || s.leftOn > state.today).length;
@@ -486,8 +498,21 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
   const ids = { surnames: useId(), given: useId(), sex: useId(), date: useId(), roster: useId() };
   const parsed = parseStudentRosterText(roster, { maxStudents: Math.max(0, MAX_ROSTER_STUDENTS - active) });
   const count = parsed.names.length;
+  // Un nombre repetido puede ser cierto: se avisa, no se quita.
+  const known = new Set(state.students.map((s) => sameName(s.name)));
+  const repeated = parsed.names.filter((name) => {
+    const key = sameName(name);
+    if (known.has(key)) return true;
+    known.add(key);
+    return false;
+  });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const room = MAX_ROSTER_STUDENTS - active;
+    if (room <= 0) {
+      setError(`Un grupo tiene hasta ${MAX_ROSTER_STUDENTS} alumnos y éste ya está lleno.`);
+      return;
+    }
     if (mode === "one" ? !surnames.trim() || !given.trim() : !count) {
       setError(mode === "one" ? "Escribe apellidos y nombre." : "Pega un nombre por renglón.");
       return;
@@ -503,9 +528,7 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
     if (mode === "one") {
       repo.addStudent(`${surnames.trim()}, ${given.trim()}`, joinedOn, sex ? { sex } : undefined);
     } else {
-      const addAll = () => parsed.names.forEach((name) => repo.addStudent(name, joinedOn));
-      if (repo.runBatch) repo.runBatch(addAll);
-      else addAll();
+      addRoster(repo, parsed.names, joinedOn);
     }
     onClose();
   };
@@ -542,9 +565,16 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
               autoFocus
             />
             <p className="gp-muted" role="status">
-              {count === 0 ? "Se agregan al final, en este orden." : `${count} ${count === 1 ? "alumno" : "alumnos"}, en este orden.`}
+              {count === 0 ? "Se agregan al final, en este orden." : `${count} ${count === 1 ? "alumno" : "alumnos"}. Revisa que los nombres estén completos:`}
               {parsed.droppedExtraColumns && " Sólo se toman los nombres; lo demás no se guarda."}
+              {parsed.truncated > 0 && ` Sobran ${parsed.truncated}: un grupo tiene hasta ${MAX_ROSTER_STUDENTS}.`}
+              {repeated.length > 0 && ` Repetidos: ${repeated.join(", ")}.`}
             </p>
+            {count > 0 && (
+              <ol className="gp-roster-preview" tabIndex={0} aria-label="Nombres que se van a agregar">
+                {parsed.names.map((name, i) => <li key={i}>{name}</li>)}
+              </ol>
+            )}
           </>
         ) : (
           <>

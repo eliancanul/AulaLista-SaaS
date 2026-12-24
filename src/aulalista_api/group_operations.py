@@ -31,7 +31,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -525,9 +525,13 @@ def _upsert_sensitive(ctx: _OpContext, student: Student, value: str | None) -> b
 
 def _apply_student_add(ctx: _OpContext, step: StudentAddStep) -> None:
     _check_not_future(step.joined_on, ctx.tomorrow_mx)
+    # Cuentan los inscritos, igual que en pantalla: una baja deja su lugar.
     count = ctx.session.scalar(
         select(func.count()).where(
-            Student.scope_id == ctx.scope_id, Student.group_id == ctx.group.id
+            Student.scope_id == ctx.scope_id,
+            Student.group_id == ctx.group.id,
+            Student.voided_at.is_(None),
+            or_(Student.left_on.is_(None), Student.left_on > ctx.today_mx),
         )
     )
     if count >= MAX_STUDENTS_PER_GROUP:

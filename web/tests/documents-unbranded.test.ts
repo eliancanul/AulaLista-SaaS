@@ -1,3 +1,4 @@
+import { enrolledOn } from "../src/acenta/grupo";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -246,6 +247,26 @@ describe("Bloque 4 · Ficha de grupo (#160), Informe de rezago (#161) y Document
     expect(snap.activeCount).toBe(5);
     expect(snap.girlsCount).toBe(3);
     expect(snap.boysCount).toBe(2);
+  });
+
+  it("la ficha no cuenta como inasistente a quien no tiene registro", () => {
+    const base = deterministicGroupState();
+    const today = base.today;
+    const active = base.students.filter((s) => enrolledOn(s, today));
+    const strengths = (attendance: typeof base.attendance, attendanceTaken: string[]) =>
+      createInitialFichaPayload({ ...base, attendance, attendanceTaken }, "m1").strengths;
+    const day = base.attendanceTaken[0]!;
+    const missed = [{ studentId: active[0]!.id, date: day, status: "absent" as const, present: false }];
+
+    expect(strengths(missed, [])).toContain("0 de 1 alumnos con asistencia registrada");
+    expect(strengths(missed, [day])).toContain(`${active.length - 1} de ${active.length} alumnos mantienen`);
+    const none = strengths([], []);
+    expect(none).toContain("Aún no hay asistencia registrada");
+    expect(none).toContain("alumnos consolidaron el nivel alfabético");
+
+    const state = { ...base, attendance: missed, attendanceTaken: [] };
+    const risk = computeFichaSnapshot(state, createInitialFichaPayload(state, "m1")).riskStudents;
+    expect(risk.find((r) => r.studentId === active[0]!.id)?.reasons).toContain("Asistencia 0 % (0 de 1 día con registro)");
   });
 
   it("#160 conteo · repetidores: cuenta exactamente repetidores activos sin incluir bajas", () => {

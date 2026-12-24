@@ -440,6 +440,7 @@ export function buildAbsencesQueryTurn(
         name: displayShortStudent(s),
         absences: r.absent,
         lates: r.late,
+        days: r.days,
         ratePct,
         belowThreshold: ratePct !== null && ratePct < 80,
       };

@@ -160,6 +160,23 @@ interface ColumnPlan {
   droppedExtra: boolean;
 }
 
+/** «Pech | Uc | Lucía»: si la mejor columna no trae el nombre completo, se une con las de junto que también son nombres. */
+function withNeighbors(best: number, rows: string[][], maxCols: number): number[] {
+  const words = rows.map((r) => (r[best] ?? "").trim().split(/\s+/).filter(Boolean).length).filter((n) => n > 0);
+  const average = words.reduce((sum, n) => sum + n, 0) / Math.max(1, words.length);
+  if (average >= 3) return [best];
+  const isName = (col: number) => {
+    const cells = rows.map((r) => (r[col] ?? "").trim()).filter(Boolean);
+    return cells.length * 2 > rows.length && cells.every((cell) => !looksNonNameValue(cell) && !/\d/.test(cell));
+  };
+  let from = best;
+  let to = best;
+  while (from > 0 && isName(from - 1)) from--;
+  while (to < maxCols - 1 && isName(to + 1)) to++;
+  // Más de tres columnas ya no es un nombre partido.
+  return to - from < 3 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [best];
+}
+
 function planColumns(rows: string[][]): ColumnPlan {
   const first = rows[0] ?? [];
   const headerMatches = first.filter(
@@ -221,10 +238,11 @@ function planColumns(rows: string[][]): ColumnPlan {
       bestCol = col;
     }
   }
+  const nameCols = withNeighbors(bestCol, dataRows.slice(0, 20), maxCols);
   return {
     headerRow: isHeader,
-    nameCols: [bestCol],
-    droppedExtra: maxCols > 1,
+    nameCols,
+    droppedExtra: maxCols > nameCols.length,
   };
 }
 

@@ -1276,7 +1276,7 @@ dialog::backdrop {
   color: var(--secondary);
 }
 .sheet {
-  background: white;
+  background: var(--surface);
   border-radius: 16px;
   padding: 32px;
   display: flex;

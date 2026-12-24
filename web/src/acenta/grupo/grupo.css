@@ -203,6 +203,7 @@
   padding: 0; width: min(460px, calc(100vw - 32px)); background: var(--mat-pop); color: var(--ink-2); font-family: var(--sans);
 }
 .gp-root dialog.gp-dialog.gp-dialog-wide { width: min(620px, calc(100vw - 24px)); }
+.gp-root .gp-roster-preview { margin: 0; padding: 10px 14px 10px 40px; max-height: 148px; overflow: auto; border-radius: 14px; background: var(--sunken); color: var(--ink); font-size: 14px; line-height: 1.6; }
 .gp-root .gp-dialog-title { margin: 0 0 4px; font: 400 22px/1.2 var(--serif); color: var(--ink); }
 
 /* ---------- conducta / eventos ---------- */

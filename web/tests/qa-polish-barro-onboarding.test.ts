@@ -1,3 +1,4 @@
+import { addRoster } from "../src/acenta/grupo/StudentsView";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -231,6 +232,25 @@ describe("QA #7 · Sin llamadas redundantes a active-conversation cuando chat IA
 });
 
 describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 60)", () => {
+  it.each([
+    ["tres columnas", "Pech\tUc\tLucía María\nTun\tMay\tJoel", ["Pech Uc Lucía María", "Tun May Joel"]],
+    ["apellidos y nombre", "1\tPech Uc\tLucía\tF\n2\tTun May\tJoel\tM", ["Pech Uc Lucía", "Tun May Joel"]],
+    ["nombre completo y tutora", "Pech Uc Lucía\tCarmen Uc\nTun May Joel\tRosa May", ["Pech Uc Lucía", "Tun May Joel"]],
+    ["sin encabezado y con teléfono", "Pech Uc\tLucía\t9991234567\nTun May\tJoel\t9997654321", ["Pech Uc Lucía", "Tun May Joel"]],
+  ])("columnas de Excel sin encabezado, %s: guarda el nombre completo", (_, text, names) => {
+    expect(parseStudentRosterText(text).names).toEqual(names);
+  });
+
+  it("agrega la lista en una sola operación y sin inventar datos del alumno", () => {
+    const calls: string[] = [];
+    const repo = {
+      addStudent: (...args: unknown[]) => { calls.push(JSON.stringify(args)); return ""; },
+      runBatch: (run: () => void) => { calls.push("abre"); run(); calls.push("cierra"); return ""; },
+    };
+    addRoster(repo as never, ["Pech Uc Lucía", "Tun May Joel"], "2026-09-01");
+    expect(calls).toEqual(["abre", '["Pech Uc Lucía","2026-09-01"]', '["Tun May Joel","2026-09-01"]', "cierra"]);
+  });
+
   it("descarta columnas sensibles (CURP, teléfono, correo) y encabezados de un CSV", () => {
     const csv = [
       "\uFEFFNo.,Nombre completo,CURP,Teléfono,Correo",

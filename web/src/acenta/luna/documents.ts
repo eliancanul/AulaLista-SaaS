@@ -308,7 +308,8 @@ export function createInitialFichaPayload(
 ): FichaCardPayload {
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
   const att = attendanceTotals(active, state, { start: state.schoolYear.start, end: state.today });
-  const above80 = att.rows.filter((r) => r.rate !== null && r.rate > 0.8).length;
+  const measured = att.rows.filter((r) => r.rate !== null);
+  const above80 = measured.filter((r) => r.rate! > 0.8).length;
   const writingCaptured = active.filter((s) => Boolean(s.writingLevel?.[moment])).length;
   const alfabeticos = active.filter((s) => s.writingLevel?.[moment] === "alfabetico").length;
   const lecturaApoyo = active.filter((s) => s.sisat?.lectura === "requiere_apoyo").length;
@@ -335,11 +336,21 @@ export function createInitialFichaPayload(
     humano: pickGrade("humano"),
   };
 
-  const defaultStrengths = !att.rows.some((r) => r.rate !== null)
-    ? "Aún no hay asistencia registrada en el ciclo."
-    : writingCaptured > 0
-      ? `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 % y ${alfabeticos} consolidaron el nivel alfabético de escritura (${FICHA_MOMENTS[moment].shortLabel}).`
-      : `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 %.`;
+  // Quien no tiene registro no cuenta como si hubiera faltado.
+  const attendanceText = !measured.length
+    ? ""
+    : measured.length === active.length
+      ? `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 %`
+      : `${above80} de ${measured.length} alumnos con asistencia registrada mantienen más del 80 %`;
+  const writingText = writingCaptured
+    ? `${alfabeticos} consolidaron el nivel alfabético de escritura (${FICHA_MOMENTS[moment].shortLabel})`
+    : "";
+  const defaultStrengths = [
+    `${[attendanceText, attendanceText ? writingText : writingText.replace(" ", " alumnos ")].filter(Boolean).join(" y ")}.`,
+    attendanceText ? "" : "Aún no hay asistencia registrada en el ciclo.",
+  ]
+    .filter((part) => part && part !== ".")
+    .join(" ");
   const defaultOpportunities = `Fortalecer comprensión lectora (${lecturaApoyo} requieren apoyo y ${lecturaDes} están en desarrollo) y acompañar a quienes acumulan más faltas.`;
 
   const savedActions = (saved.actions && typeof saved.actions === "object"
@@ -552,7 +563,7 @@ export function computeFichaSnapshot(
     const r = attByStudent.get(s.id);
     const pct = r?.rate !== null && r?.rate !== undefined ? Math.round(r.rate * 100) : 100;
     const reasons: string[] = [];
-    if (pct < 85) reasons.push(`Asistencia ${pct} %`);
+    if (r && pct < 85) reasons.push(`Asistencia ${pct} % (${r.present} de ${r.days} ${r.days === 1 ? "día" : "días"} con registro)`);
     if (s.sisat?.lectura === "requiere_apoyo") reasons.push("Lectura SISAT: requiere apoyo");
     // Solo usa el nivel de escritura del momento pedido (sin fallback a m1).
     const wl = s.writingLevel?.[payload.moment];
