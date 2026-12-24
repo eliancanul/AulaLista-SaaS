@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { AcentaApi } from "../src/acenta/api";
 import { AuthApi, AuthController } from "../src/acenta/auth";
 import { AcentaController } from "../src/acenta/controller";
-import { Chat, ChatExitGuard, ChatUsageDetails, Conversations } from "../src/acenta/Chat";
+import { Chat, ChatExitGuard, Conversations } from "../src/acenta/Chat";
 import { EditorExitGuard } from "../src/acenta/editor-exit";
 import { appendTurn, chatDocument, chatId, ChatServer, deferredResponse } from "./chat-fixtures";
 import { json, planning, session } from "./acenta-fixtures";
@@ -13,7 +13,7 @@ vi.mock("react", async original => {
   return {...react, useSyncExternalStore: <T,>(_subscribe: unknown, snapshot: () => T) => snapshot()};
 });
 const render = (controller: AcentaController) => renderToStaticMarkup(createElement(Chat, {controller, onPlan() {}, onContext() {}}));
-it("renders escaped text, multiline answers and observed usage separately from reserve", async () => {
+it("renders escaped text, multiline answers and no technical usage data", async () => {
   const server = new ChatServer(), c = new AcentaController(new AcentaApi(session, server.transport));
   const doc = appendTurn(chatDocument(), crypto.randomUUID(), "<script>private()</script>\nPregunta");
   doc.turns[0].assistant_text = "<img src=x onerror=private()>\nRespuesta";
@@ -22,14 +22,7 @@ it("renders escaped text, multiline answers and observed usage separately from r
   expect(html).toContain("&lt;script&gt;private()&lt;/script&gt;\nPregunta");
   expect(html).toContain("&lt;img src=x onerror=private()&gt;<br/>Respuesta");
   expect(html).not.toContain("<script>"); expect(html).not.toContain("<img src=\"x\"");
-  expect(html).toContain("Tokens de entrada observados"); expect(html).toContain("23");
-  expect(html).toContain("0.000120 USD"); expect(html).toContain("Reserva del intento");
-  expect(html).toContain("no es consumo observado ni una factura"); expect(html).toContain("saldo disponible no está informado");
-});
-it("unknown usage never renders as zero or a known billed cost", () => {
-  const html = renderToStaticMarkup(createElement(ChatUsageDetails, {usage: {input_tokens: null, output_tokens: null, estimated_cost_usd: null, reserved_usd: "0.02"}}));
-  expect(html.match(/Desconocido/g)).toHaveLength(3); expect(html).not.toContain("<dd>0</dd>");
-  expect(html).toContain("0.02 USD");
+  expect(html).not.toMatch(/tokens|USD|revisión \d|Consumo de este turno/i);
 });
 it("shows an accessible text-only composer and preserves planning entry points", () => {
   const c = new AcentaController(new AcentaApi(session, new ChatServer().transport)), html = render(c);

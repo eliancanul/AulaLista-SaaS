@@ -92,16 +92,8 @@ test("una petición sin tocar se cambia sin preguntar; lo escrito por la docente
   expect(await selected(page)).toBe(TOPIC);
 });
 
-test("Anexos y Herramientas piden a Luna en lugar de llenar una plantilla", async ({ page }) => {
+test("Herramientas pide a Luna en lugar de llenar una plantilla", async ({ page }) => {
   await mount(page, "3.º A");
-  await openSection(page, "Documentos");
-  await page.getByRole("tab", { name: "Anexos" }).or(page.getByRole("button", { name: "Anexos", exact: true })).or(page.getByRole("radio", { name: "Anexos" })).first().click();
-  await page.getByRole("button", { name: "Pedir una ficha a Luna" }).click();
-  await expect(composer(page)).toHaveValue(LUNA_REQUESTS[0].message);
-  await expect(composer(page)).toBeFocused();
-  expect(await selected(page)).toBe(TOPIC);
-
-  await composer(page).fill("");
   await openSection(page, "Documentos");
   await page.getByRole("button", { name: "Herramientas", exact: true }).click();
   await page.getByRole("tab", { name: "Juegos y repaso" }).click();

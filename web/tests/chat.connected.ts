@@ -64,11 +64,7 @@ test("private multi-turn chat survives reload and account changes without new ge
   // answer containing "farol"; it must not infer it from the second user text.
   expect(second.turns[0].assistant_text).toContain("Contexto confirmado: farol");
   await expect(page.getByRole("article", {name: "Respuesta 2", exact: true})).toContainText("Contexto confirmado: farol");
-  const usage = page.getByRole("article", {name: "Respuesta 2", exact: true});
-  await usage.getByText("Consumo de este turno", {exact: true}).click();
-  await expect(usage).toContainText("Tokens de entrada observados");
-  await expect(usage).toContainText("Reserva del intento");
-  await expect(usage).toContainText("no es consumo observado ni una factura");
+  await expect(page.getByText(/Consumo de este turno|tokens/i)).toHaveCount(0);
   await page.screenshot({path: info.outputPath("chat-synthetic-desktop.png")});
   await page.setViewportSize({width: 360, height: 800});
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

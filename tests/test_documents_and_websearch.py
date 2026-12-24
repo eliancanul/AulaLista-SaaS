@@ -181,7 +181,9 @@ def test_pdf_docx_png_upload_extraction_and_annex_generation(runtime_database):
         # 5. List documents
         listed = client.get(f"/scopes/{scope_id}/documents")
         assert listed.status_code == 200
-        assert len(listed.json()["items"]) == 3
+        # Los tres subidos y la ficha creada en el paso 2, ahora en Documentos.
+        uploaded = [d for d in listed.json()["items"] if d["ocr_engine"] != "luna"]
+        assert len(uploaded) == 3
 
         # Con más de 60, los primeros siguen en la lista: sin ella no se pueden abrir.
         with Session(runtime_database) as session:
@@ -199,7 +201,7 @@ def test_pdf_docx_png_upload_extraction_and_annex_generation(runtime_database):
             )
             session.commit()
         items = client.get(f"/scopes/{scope_id}/documents").json()["items"]
-        assert len(items) == 64
+        assert len(items) == 66
         assert pdf_doc["id"] in {item["id"] for item in items}
 
         # 6. Cross-scope isolation

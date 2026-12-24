@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pypdf.errors import PyPdfError
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -26,10 +28,12 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from aulalista_api.annexes import Annex, annex_document
 from aulalista_api.database import Base
+from aulalista_api.documents import DocumentBlob, TeacherDocument
 from aulalista_api.mail_sender import MailSender, MailSendError
 from aulalista_api.materials import MaterialError, authorize
 from aulalista_api.pdf_annex import (
     PdfGenerationError,
+    duplicate_pdf_copies,
     render_annex_pdf,
     render_test_page_pdf,
 )
@@ -49,12 +53,23 @@ class PrintJob(Base):
             ["annex.id", "annex.scope_id"],
             name="fk_print_job_annex_scope",
         ),
+        ForeignKeyConstraint(
+            ["document_id", "scope_id"],
+            ["teacher_document.id", "teacher_document.scope_id"],
+            name="fk_print_job_document_scope",
+        ),
         UniqueConstraint(
             "scope_id", "idempotency_key", name="uq_print_job_idempotency"
         ),
         Index("ix_print_job_due", "status", "scheduled_for"),
         Index("ix_print_job_scope_created", "scope_id", "created_at"),
-        CheckConstraint("job_kind IN ('annex', 'test_page')", name="ck_print_job_kind"),
+        CheckConstraint(
+            "job_kind IN ('annex', 'document', 'test_page')", name="ck_print_job_kind"
+        ),
+        CheckConstraint(
+            "(job_kind = 'document') = (document_id IS NOT NULL)",
+            name="ck_print_job_document",
+        ),
         CheckConstraint("copies BETWEEN 1 AND 50", name="ck_print_job_copies"),
         CheckConstraint(
             "status IN ('pending', 'sending', 'sent', 'failed', 'cancelled')",
@@ -71,6 +86,7 @@ class PrintJob(Base):
     scope_id: Mapped[UUID] = mapped_column(ForeignKey("personal_scope.id"))
     actor_id: Mapped[UUID] = mapped_column(ForeignKey("principal.id"))
     annex_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    document_id: Mapped[UUID | None] = mapped_column(nullable=True)
     job_kind: Mapped[str] = mapped_column(String(16))
     annex_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     annex_title: Mapped[str] = mapped_column(String(200))
@@ -89,7 +105,7 @@ class PrintJob(Base):
     )
 
 
-class PrintAnnexRequest(BaseModel):
+class PrintRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["now", "scheduled"] = "now"
     copies: int | None = Field(default=None, ge=1, le=50)
@@ -128,6 +144,7 @@ def print_job_document(row: PrintJob) -> dict:
         "id": str(row.id),
         "scope_id": str(row.scope_id),
         "annex_id": str(row.annex_id) if row.annex_id else None,
+        "document_id": str(row.document_id) if row.document_id else None,
         "job_kind": row.job_kind,
         "annex_revision": row.annex_revision,
         "annex_title": row.annex_title,
@@ -162,7 +179,65 @@ class PrintJobsService:
         actor,
         scope_id: UUID,
         annex_id: UUID,
-        payload: PrintAnnexRequest,
+        payload: PrintRequest,
+    ) -> dict:
+        def target(session: Session) -> dict:
+            annex = session.scalar(
+                select(Annex).where(Annex.id == annex_id, Annex.scope_id == scope_id)
+            )
+            if annex is None:
+                raise MaterialError(404, "not_found")
+            if annex.status != "approved":
+                raise MaterialError(409, "annex_not_approved")
+            return {
+                "job_kind": "annex",
+                "annex_id": annex.id,
+                "annex_revision": annex.revision,
+                "annex_title": annex.title,
+            }
+
+        return self._enqueue(actor, scope_id, payload, f"annex-{annex_id}", target)
+
+    def enqueue_document_print(
+        self,
+        actor,
+        scope_id: UUID,
+        document_id: UUID,
+        payload: PrintRequest,
+    ) -> dict:
+        def target(session: Session) -> dict:
+            # FOR SHARE: eliminar el documento a la vez espera y cancela este envío.
+            document = session.scalar(
+                select(TeacherDocument)
+                .where(
+                    TeacherDocument.id == document_id,
+                    TeacherDocument.scope_id == scope_id,
+                )
+                .with_for_update(read=True)
+            )
+            if document is None:
+                raise MaterialError(404, "not_found")
+            if document.status == "revoked":
+                raise MaterialError(410, "document_revoked")
+            if document.detected_mime != "application/pdf":
+                raise MaterialError(422, "document_not_printable")
+            return {
+                "job_kind": "document",
+                "document_id": document.id,
+                "annex_title": re.sub(r"(?i)\.pdf$", "", document.filename),
+            }
+
+        return self._enqueue(
+            actor, scope_id, payload, f"document-{document_id}", target
+        )
+
+    def _enqueue(
+        self,
+        actor,
+        scope_id: UUID,
+        payload: PrintRequest,
+        key_prefix: str,
+        target: Callable[[Session], dict],
     ) -> dict:
         # billing imports PrintJob for its meter, so this import cannot be at the top.
         from aulalista_api.billing import lock_print_quota, require_print_quota
@@ -179,7 +254,7 @@ class PrintJobsService:
         else:
             scheduled_for = instant
 
-        idempotency_key = payload.idempotency_key or f"annex-{annex_id}-{uuid4()}"
+        idempotency_key = payload.idempotency_key or f"{key_prefix}-{uuid4()}"
 
         job_id: UUID
         created = False
@@ -196,14 +271,7 @@ class PrintJobsService:
             if existing is not None:
                 return print_job_document(existing)
 
-            annex = session.scalar(
-                select(Annex).where(Annex.id == annex_id, Annex.scope_id == scope_id)
-            )
-            if annex is None:
-                raise MaterialError(404, "not_found")
-            if annex.status != "approved":
-                raise MaterialError(409, "annex_not_approved")
-
+            printed = target(session)
             settings = session.get(TeacherPrintSettings, scope_id)
             printer_email = payload.printer_email or (
                 settings.printer_email if settings else None
@@ -222,10 +290,7 @@ class PrintJobsService:
                 id=uuid4(),
                 scope_id=scope_id,
                 actor_id=actor_id,
-                annex_id=annex.id,
-                job_kind="annex",
-                annex_revision=annex.revision,
-                annex_title=annex.title,
+                **printed,
                 printer_email=printer_email,
                 copies=copies,
                 scheduled_for=scheduled_for,
@@ -475,7 +540,7 @@ class PrintJobsService:
                         )
                         if annex is not None:
                             annex_payload = annex_document(annex)
-                else:
+                elif job.job_kind == "test_page":
                     settings = session.get(TeacherPrintSettings, job.scope_id)
                     if settings is not None:
                         settings_snapshot = (
@@ -486,6 +551,8 @@ class PrintJobsService:
                 claimed_payloads.append(
                     {
                         "job_id": job.id,
+                        "scope_id": job.scope_id,
+                        "document_id": job.document_id,
                         "job_kind": job.job_kind,
                         "annex_title": job.annex_title,
                         "printer_email": job.printer_email,
@@ -496,6 +563,22 @@ class PrintJobsService:
                 )
             session.commit()
         return claimed_payloads
+
+    def _document_copies(self, item: dict) -> bytes:
+        """El PDF guardado, repetido; se lee al enviar, no al reclamar toda la tanda."""
+        with Session(self.engine) as session:
+            content = session.scalar(
+                select(DocumentBlob.content).where(
+                    DocumentBlob.document_id == item["document_id"],
+                    DocumentBlob.scope_id == item["scope_id"],
+                )
+            )
+        if content is None:
+            raise PdfGenerationError("document_not_found", status=404)
+        try:
+            return duplicate_pdf_copies(content, item["copies"])
+        except PyPdfError:
+            raise PdfGenerationError("document_unreadable", status=422) from None
 
     def _execute_claimed_job(self, item: dict) -> dict:
         job_id: UUID = item["job_id"]
@@ -511,9 +594,12 @@ class PrintJobsService:
                 filename = "hoja_de_prueba.pdf"
                 subject = "Hoja de prueba"
             else:
-                if item["annex"] is None:
+                if item["job_kind"] == "document":
+                    pdf_bytes = self._document_copies(item)
+                elif item["annex"] is None:
                     raise PdfGenerationError("annex_not_found", status=404)
-                pdf_bytes = render_annex_pdf(item["annex"], copies=item["copies"])
+                else:
+                    pdf_bytes = render_annex_pdf(item["annex"], copies=item["copies"])
                 filename = _slugify_filename(item["annex_title"], item["copies"])
                 subject = f"{item['annex_title']} ({item['copies']}x)"
 

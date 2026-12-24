@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { UiIcon } from "./ui";
 import { Capsule, useNarrow } from "./documents-ui";
+import { PrintDocument } from "./PrintDocument";
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -116,6 +117,8 @@ export function DocumentsView({
   const [filterText, setFilterText] = useState("");
   const [kind, setKind] = useState<DocKind>("todos");
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
+  const [printNotice, setPrintNotice] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -151,6 +154,8 @@ export function DocumentsView({
       const b64 = await fileToBase64(file);
       const uploaded = await client.uploadDocument(file.name, b64);
       setDocs((prev) => [uploaded, ...prev]);
+      setPrinting(false);
+      setPrintNotice("");
       setSelected(uploaded);
       setNotice(
         uploaded.status === "ready"
@@ -191,6 +196,8 @@ export function DocumentsView({
   };
 
   const handleSelect = async (doc: TeacherDocumentItem) => {
+    setPrinting(false);
+    setPrintNotice("");
     setConfirmRevokeId(null);
     if (doc.status === "revoked") {
       setSelected(doc);
@@ -446,14 +453,27 @@ export function DocumentsView({
                   </div>
                   <div className="dc-actions">
                     {fileBadge(selected.detected_mime, selected.filename) === "PDF" && (
-                      <a
-                        className="dc-btn is-primary"
-                        href={documentFileUrl(controller.api, selected.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Abrir PDF
-                      </a>
+                      <>
+                        <a
+                          className="dc-btn is-primary"
+                          href={documentFileUrl(controller.api, selected.id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Abrir PDF
+                        </a>
+                        <button
+                          type="button"
+                          className="dc-btn"
+                          aria-expanded={printing}
+                          onClick={() => {
+                            setPrintNotice("");
+                            setPrinting(!printing);
+                          }}
+                        >
+                          Imprimir
+                        </button>
+                      </>
                     )}
                     <a
                       className="dc-btn"
@@ -485,6 +505,23 @@ export function DocumentsView({
                     </button>
                   </div>
                 </div>
+
+                {printing && (
+                  <PrintDocument
+                    key={selected.id}
+                    controller={controller}
+                    document={selected}
+                    onDone={(message) => {
+                      setPrinting(false);
+                      setPrintNotice(message);
+                    }}
+                  />
+                )}
+                {printNotice && (
+                  <p role="status" className="dc-alert is-ok">
+                    {printNotice}
+                  </p>
+                )}
 
                 {confirmRevokeId === selected.id && (
                   <div className="dc-alert is-error dc-confirm" role="alert">

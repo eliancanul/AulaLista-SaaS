@@ -25,9 +25,11 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
     delete,
     func,
     select,
+    update,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -66,6 +68,7 @@ class TeacherDocument(Base):
             "status IN ('pending', 'ready', 'failed', 'revoked')",
             name="ck_teacher_document_status",
         ),
+        UniqueConstraint("id", "scope_id", name="uq_teacher_document_id_scope"),
         Index("ix_teacher_document_scope_created", "scope_id", "created_at"),
     )
 
@@ -521,6 +524,18 @@ class DocumentService:
             row.extracted_text = None
             row.revoked_at = now
             row.updated_at = now
+            # Import tardío: print_jobs importa este módulo.
+            from aulalista_api.print_jobs import PrintJob
+
+            session.execute(
+                update(PrintJob)
+                .where(
+                    PrintJob.scope_id == scope_id,
+                    PrintJob.document_id == doc_id,
+                    PrintJob.status == "pending",
+                )
+                .values(status="cancelled")
+            )
             existing_tomb = session.get(DocumentRevocationTombstone, doc_id)
             if existing_tomb is None:
                 session.add(
