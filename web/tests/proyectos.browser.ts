@@ -160,3 +160,17 @@ test("salir de la app y volver no deja «Elegir» sin respuesta", async ({ page 
   await expect(composer(page)).toHaveValue(projectMessage(first(3)));
   await expect(composer(page)).toBeFocused();
 });
+
+test("dejar Enter pulsado sobre «Elegir» no envía el mensaje", async ({ page }) => {
+  await mount(page, "3.º A");
+  await entry(page).click();
+  const pick = page.getByRole("button", { name: `Elegir ${first(3).titulo}` });
+  await pick.focus();
+  await page.keyboard.down("Enter");
+  await expect(composer(page)).toBeFocused();
+  for (let n = 0; n < 5; n += 1) await page.keyboard.down("Enter"); // sin soltar: `repeat`
+  await page.keyboard.up("Enter");
+  await expect(composer(page)).toHaveValue(projectMessage(first(3)));
+  await page.keyboard.press("Enter");
+  await expect(composer(page)).toHaveValue("");
+});
