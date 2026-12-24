@@ -197,12 +197,27 @@ const DID_HOW_MANY = `\\w+ron (?:como |casi |solo |mas de |menos de |cerca de |a
 const LISTED = "(?:el|la|#|numero|anexo) ?|\\d|(?:^|[.;:]\\s*|\\bhoy\\s+)(?:(?:el |la |#)?\\[?a?\\d+\\]?\\s*(?:,|y|e|ni)\\s*(?:y\\s+)?)+";
 const THEN_DID = "(?:(?:no|si|me|lo|la) )*\\w+ron";
 const HOW_MANY = `${DID_HOW_MANY}|${WORD_COUNT} ${THEN_DID}|(?<!${LISTED})\\d+ ${THEN_DID}|${WORD_COUNT} (?:tampoco|tambien)|${COUNT} mas|(?<!(?:lleva|tiene) )${COUNT} faltas`;
-/** «Su hermano tampoco», «con su prima», «el niño nuevo», «y compañía», «etc.»: alguien más, sin nombre. */
+/**
+ * «Su hermano tampoco», «y el niño nuevo», «y compañía», «A, B, etc.»: alguien más, sin nombre.
+ * Sólo donde puede haber otro alumno: «avisó con su hermana» o «los del DIF llamaron» son comentarios.
+ */
 const KIN = "(?:herman|prim|gemel|cuat|amig|vecin|companer)\\w+";
-const UNNAMED =
-  `sus? ${KIN} (?:tampoco|tambien|igual)|(?:tambien|tampoco) (?:falto |vino |llego |a )?sus? ${KIN}|(?<!\\b(?:fue|va|esta|vive|quedo|viene|salio|viajo) )con sus? ${KIN}|` +
-  `compania|etc(?:etera)?|(?:nin|alumn|chic|companer)[oa] nuev[oa](?! \\[)|los del|las del? (?:equipo|fila|mesa)|` +
-  `(?<!\\bdel )equipo \\w+ (?:(?:no|si|tambien|tampoco) )*(?:falt|vin|lleg|traj|entreg|deb)\\w+|mas de ${COUNT}(?! (?:min|hora|falta|vece|dia|ano))`;
+const ATTENDED = "(?:falt|vin|lleg|asist)\\w+";
+const NEW_KID = "(?:nin|alumn|chic|companer)[oa] nuev[oa]";
+const UNNAMED = [
+  `sus? (?:${KIN}|equipo) (?:tampoco|tambien|igual)`,
+  `(?:tambien|tampoco) (?:(?:falto|vino|llego|a) )?sus? ${KIN}`,
+  `${ATTENDED} (?:hoy )?(?:a )?${PERSON} con sus? ${KIN}`,
+  `(?<=(?:\\]|\\d) )con sus? ${KIN} (?:(?:no|si|tampoco|tambien) )*${ATTENDED}`,
+  "y compania",
+  "(?<=(?:\\]|\\d)\\s*,?\\s*(?:y\\s+)?)etc(?:etera)?",
+  `(?:y|e|ni|con) (?:(?:el|la|un|una) )?${NEW_KID}(?! \\[)`,
+  `${NEW_KID} (?:y|e|ni|tampoco|tambien)`,
+  `(?:${ATTENDED}|y|ni) l[oa]s del|l[oa]s del equipo`,
+  `${ATTENDED} (?:tod[oa] )?el equipo`,
+  `(?<!\\bdel )equipo \\w+ (?:tampoco|tambien|(?:(?:no|si) )?${ATTENDED})`,
+  `mas de ${COUNT} (?:deben|faltan)`,
+].join("|");
 /** El grupo entero, una parte de él o alguien sin nombre: al guardar, los demás quedarían como presentes. */
 const GROUP = new RegExp(
   "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|vari[oa]s|algun[oa]s|otr[oa]s?(?! vez)|poc[oa]s|poquit[oa]s|unic[oa]s?|ni(?! avis)|mitad|tercio|mayoria|parte del|" +
@@ -229,8 +244,9 @@ function spellOutSame(said: string): string {
   let text = said
     .replace(new RegExp(`\\bni\\s+(${PERSON})\\s+ni\\s+(${PERSON})\\s+(?=falt|lleg|vin|asist|traj|entreg|hic|olvid)`, "g"), "$1 y $2 no ")
     // «Faltaron los hermanos Regina y Bruno», «llegaron Bruno y Regina tarde».
-    .replace(new RegExp(`\\bl[oa]s\\s+(?:numeros?|herman[oa]s|gemel[oa]s|prim[oa]s)\\s+(?=${PERSON})`, "g"), "")
-    .replace(/\b(?:el|la)\s+(?:nin|alumn|chic|companer)[oa]\s+(?:nuev[oa]\s+)?(?=\[a\d+\])/g, "")
+    // Sólo tras el verbo o al inicio: en «Faltó A, los hermanos B y C llegaron tarde» ahí empieza otra persona.
+    .replace(new RegExp(`(?<=^\\s*|\\b${ATTENDED}\\s+)l[oa]s\\s+(?:numeros?|herman[oa]s|gemel[oa]s|prim[oa]s)\\s+(?=${PERSON})`, "g"), "")
+    .replace(/(?<=^\s*|\b(?:falto|vino|llego|asistio)\s+)(?:el|la)\s+(?:nin|alumn|chic|companer)[oa]\s+(?:nuev[oa]\s+)?(?=\[a\d+\])/g, "")
     .replace(new RegExp(`\\b(llego|llegaron)\\s+(${PEOPLE})\\s+tarde\\b`, "g"), "$2 $1 tarde")
     .replace(new RegExp(`(${PERSON})\\s+tampoco\\s+(?=(?:falt|lleg|vin|asist|traj|entreg|hizo|hic|olvid|cumpl|termin))`, "g"), "$1 no ");
   for (let turn = 0; turn < 5; turn += 1) {

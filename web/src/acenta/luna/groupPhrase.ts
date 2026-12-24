@@ -24,7 +24,7 @@ const DELAY = "(?:(?:muy|bien|algo|un poco|un poquito|poquito|hoy|ayer|ya|como|m
 
 /** En orden: gana la primera que coincide. */
 const WORDS: [Mark, string, Verb?][] = [
-  ["skip", "(?:pero |y )?nadie (?:me )?(?:aviso|dijo nada)"],
+  ["skip", "pero nadie (?:me )?(?:aviso|dijo nada)|(?:y )?nadie (?:me )?(?:aviso|dijo nada)(?=[\\s.!]*$)"],
   ["sep", "[,;.:!¡\\n]+|pero|aunque(?= (?:llego )?(?:un poco )?tarde)|mientras que|en cambio"],
   ["person", "\\[(a\\d+)\\]|#\\s*(\\d{1,2})|(?:el|la|al|numero)\\s+(?:numero\\s+)?(\\d{1,2})(?!\\s+de\\b|:)"],
   ["skip", "(?:en|por) la (?:tarde|manana)|buen[oa]s (?:dias|tardes)|(?:al|por lo|cuando) menos|(?:(?:los ejercicios|las (?:copias|preguntas|actividades|hojas)|la (?:actividad|hoja)) )?(?:el|del|en el|con el|al)?\\s*anexo\\s*(?:numero\\s+)?#?\\d+"],
@@ -74,7 +74,7 @@ const inOrder = (said: string) =>
     .replace(new RegExp(`\\b(\\w+ron) (\\w+)\\s*[,:]\\s*(?=(${SOME}))`, "g"), (all, verb: string, count: string, who: string) =>
       (COUNTS.indexOf(count) + 1 || Number(count)) === (who.match(/\d+/g) ?? []).length ? `${verb} ` : all)
     // «Regina y Bruno, los dos faltaron»: igual, sólo si son dos.
-    .replace(new RegExp(`(${SOME})\\s*,?\\s+(?:l[oa]s (dos|tres|cuatro|cinco)|amb[oa]s)\\s+(?=\\w)`, "g"), (all, who: string, count = "dos") =>
+    .replace(new RegExp(`^(\\s*(?:hoy\\s+)?${SOME})\\s*,?\\s+(?:l[oa]s (dos|tres|cuatro|cinco)|amb[oa]s)\\s+(?=\\w)`, "g"), (all, who: string, count = "dos") =>
       COUNTS.indexOf(count) + 1 === (who.match(/\d+/g) ?? []).length ? `${who} ` : all)
     // «Retardo: Bruno» es de Bruno, no de quien se nombró antes.
     .replace(/\b(retardos?|tarde|falto|faltaron|faltas?|faltan|ausentes?|presentes?|vino|vinieron|entrego|entregaron|debe|deben)\s*:\s*(?=a\s|el\s|la\s|\[|#)/g, (_, verb: string) => `${verb.replace(/^tarde$/, "con retardo").replace("faltas", "faltaron")} `)
