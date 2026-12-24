@@ -18,6 +18,15 @@ from typing import Any, Literal, Protocol
 
 import requests
 
+from aulalista_api.game import Game
+from aulalista_api.game_rules import (
+    GameError,
+    build_game,
+    early_grade,
+    game_instructions,
+    game_schema,
+    wants_game,
+)
 from aulalista_api.instrument import Instrument
 from aulalista_api.instrument_rules import (
     InstrumentError,
@@ -121,6 +130,8 @@ class AgentChatReply:
     sheets_title: str = ""
     # Ya validado; el PDF se compone al guardar, con la lista del grupo.
     instrument: Instrument | None = None
+    # Ya validado; el PDF se compone al guardar, con el número de estudiantes.
+    game: Game | None = None
     retried: bool = False
 
 
@@ -206,10 +217,13 @@ REPLY_SCHEMA: dict[str, Any] = {
 
 
 def _reply_schema(
-    grade: int | None, sheets: int | None = None, instrument: bool = False
+    grade: int | None,
+    sheets: int | None = None,
+    instrument: bool = False,
+    game: bool = False,
 ) -> dict[str, Any]:
-    """Al planear, el documento lleva los PDA; con hojas o instrumento, sus datos."""
-    if grade is None and sheets is None and not instrument:
+    """Al planear, el documento lleva los PDA; con hojas, instrumento o juego, sus datos."""
+    if grade is None and sheets is None and not instrument and not game:
         return REPLY_SCHEMA
     schema = deepcopy(REPLY_SCHEMA)
     document = schema["properties"]["documento"]["anyOf"][0]
@@ -225,6 +239,9 @@ def _reply_schema(
         fields["hojas"], schema["$defs"] = sheets_schema(sheets)
     if instrument:
         fields["instrumento"], defs = instrument_schema()
+        schema["$defs"] = {**schema.get("$defs", {}), **defs}
+    if game:
+        fields["juego"], defs = game_schema()
         schema["$defs"] = {**schema.get("$defs", {}), **defs}
     fields["contenido"] = {"type": "string"}
     document["properties"] = fields
@@ -694,11 +711,12 @@ def _parse_reply(
     grade: int | None = None,
     sheets: bool = False,
     instrument: bool = False,
+    game: bool = False,
 ) -> tuple[str, ProductDocument | None]:
     """Separa el mensaje del material; sin mensaje ni material válidos es un error.
 
     `grade` es el del catálogo de PDA que se le ofreció al modelo, si se le ofreció.
-    Con `sheets` o `instrument`, el contenido puede ir vacío si el documento los trae.
+    Con `sheets`, `instrument` o `game`, el contenido puede ir vacío si el documento los trae.
     """
     pdas: list[str] = []
     try:
@@ -715,6 +733,9 @@ def _parse_reply(
             elif instrument and isinstance(produced.get("instrumento"), dict):
                 if not message or len(message) > 1200:
                     message = _delivered_message(title or "Instrumento de evaluación")
+            elif game and isinstance(produced.get("juego"), dict):
+                if not message or len(message) > 1200:
+                    message = _delivered_message(title or "Juego")
             elif not (sheets and _is_list_of_sheets(produced.get("hojas"))):
                 raise ValueError("documento vacío")
             elif not message or len(message) > 1200:
@@ -756,6 +777,10 @@ class _Attempt:
     # Motivo y nombre («rúbrica») del instrumento que venía y no se pudo armar.
     instrument_failure: str = ""
     instrument_kind: str = ""
+    game: Game | None = None
+    game_failure: str = ""
+    # «el memorama», «la lotería»…
+    game_name: str = ""
 
     @property
     def asked(self) -> int:
@@ -763,12 +788,24 @@ class _Attempt:
 
 
 _KINDS = {"rubrica": "rúbrica", "cotejo": "lista de cotejo"}
+_GAMES = {
+    "memorama": "el memorama",
+    "loteria": "la lotería",
+    "sopa": "la sopa de letras",
+}
 
 
 def _read_attempt(
-    raw: str, grade: int | None, sheet_grade: int | None, instrument: bool = False
+    raw: str,
+    grade: int | None,
+    sheet_grade: int | None,
+    instrument: bool = False,
+    game: bool | None = None,
 ) -> _Attempt:
-    text, document = _parse_reply(raw, grade, sheet_grade is not None, instrument)
+    """`game` es None si no se ofreció; si se ofreció, si la sopa va chica."""
+    text, document = _parse_reply(
+        raw, grade, sheet_grade is not None, instrument, game is not None
+    )
     value = json.loads(raw)["documento"] or {}
     written = value.get("hojas") if sheet_grade is not None else None
     built: list[ProductSheet] = []
@@ -796,6 +833,17 @@ def _read_attempt(
                 if isinstance(error, InstrumentError)
                 else "No se pudo dibujar."
             )
+    played, game_failure, game_name = None, "", ""
+    wanted = value.get("juego") if game is not None else None
+    if wanted is not None:
+        tipo = wanted.get("tipo") if isinstance(wanted, dict) else None
+        game_name = _GAMES.get(str(tipo), "el juego")
+        try:
+            played = build_game(wanted, early=game)
+        except Exception as error:
+            game_failure = (
+                str(error) if isinstance(error, GameError) else "No se pudo dibujar."
+            )
     title = document.title if document else ""
     if not title:
         title = _collapse_whitespace(_clean(str(value.get("titulo") or "")))[:120]
@@ -803,6 +851,8 @@ def _read_attempt(
         title = built[0].title
     if not title and made:
         title = made.titulo
+    if not title and played:
+        title = played.titulo
     return _Attempt(
         text,
         document,
@@ -812,16 +862,21 @@ def _read_attempt(
         made,
         failure,
         kind,
+        played,
+        game_failure,
+        game_name,
     )
 
 
 def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
-    """El reintento sólo suma: nunca borra lo que ya salió (material, hojas, instrumento)."""
+    """El reintento sólo suma: nunca borra lo que ya salió (material, hojas, instrumento, juego)."""
     if not first.failures:
-        # Sólo faltaba el instrumento: lo demás ya estaba bien y se queda como salió.
-        if second.instrument is None:
-            return first
-        return replace(first, instrument=second.instrument, instrument_failure="")
+        # Sólo faltaba el instrumento o el juego: lo demás se queda como salió.
+        if first.instrument_failure and second.instrument is not None:
+            first = replace(first, instrument=second.instrument, instrument_failure="")
+        if first.game_failure and second.game is not None:
+            first = replace(first, game=second.game, game_failure="")
+        return first
     titles = {sheet.title for sheet in second.sheets}
     data = [sheet.worksheet for sheet in second.sheets]
     kept = [
@@ -843,19 +898,26 @@ def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
         # Sin material, o con un «Igual que antes.»: vale el completo.
         base = replace(first, sheets=sheets, failures=failures)
         made = first.instrument or second.instrument
+        played = first.game or second.game
     else:
         title = second.title if new or second.sheets else first.title
         base = replace(second, title=title, sheets=sheets, failures=failures)
         made = second.instrument or first.instrument
+        played = second.game or first.game
     return replace(
         base,
         instrument=made,
         instrument_kind=first.instrument_kind or second.instrument_kind,
+        game=played,
+        game_name=first.game_name or second.game_name,
     )
 
 
-def _retry_request(failures: tuple[str, ...], instrument_failure: str = "") -> str:
+def _retry_request(
+    failures: tuple[str, ...], instrument_failure: str = "", game_failure: str = ""
+) -> str:
     parts = []
+    wanted = ["el material", "todas las hojas"]
     if failures:
         parts.append(
             "El sistema no pudo armar estas hojas:\n"
@@ -865,38 +927,71 @@ def _retry_request(failures: tuple[str, ...], instrument_failure: str = "") -> s
         parts.append(
             f"El sistema no pudo armar el instrumento:\n- {instrument_failure}"
         )
-    both = "el material, todas las hojas y el instrumento"
+        wanted.append("el instrumento")
+    if game_failure:
+        parts.append(f"El sistema no pudo armar el juego:\n- {game_failure}")
+        wanted.append("el juego")
     return (
         "\n".join(parts)
         + "\nCorrige y devuelve la respuesta completa otra vez, con "
-        + (both if instrument_failure else "el material y todas las hojas")
+        + f"{', '.join(wanted[:-1])} y {wanted[-1]}"
         + ". No menciones este aviso."
     )
 
 
-def _final_text(attempt: _Attempt, lost: int, lost_instrument: bool = False) -> str:
+def _final_text(
+    attempt: _Attempt,
+    lost: int,
+    lost_instrument: bool = False,
+    lost_game: bool = False,
+) -> str:
     """Si algo no salió lo dice el código: nunca se afirma que está listo."""
     text = attempt.text
-    if lost or lost_instrument:
+    if lost or lost_instrument or lost_game:
         sheets = "La hoja con dibujos" if not attempt.sheets else "Una de las hojas"
-        instrument = f"La {attempt.instrument_kind}"
-        delivered = attempt.document or attempt.sheets or attempt.instrument
+        instrument = f"la {attempt.instrument_kind}"
+        delivered = (
+            attempt.document or attempt.sheets or attempt.instrument or attempt.game
+        )
         if not delivered:
-            if not lost_instrument:
+            if not (lost_instrument or lost_game):
                 return (
                     "No me salió la hoja. Pídemela de nuevo y dime el tema y qué "
                     "quieres que hagan."
                 )
-            what = (
-                f"la hoja ni la {attempt.instrument_kind}"
-                if lost
-                else (f"la {attempt.instrument_kind}")
+            names = [
+                name
+                for name, missing in (
+                    ("la hoja", lost),
+                    (instrument, lost_instrument),
+                    (attempt.game_name, lost_game),
+                )
+                if missing
+            ]
+            evaluate = " y qué quieres evaluar" if lost_instrument else ""
+            return (
+                f"No me salió {' ni '.join(names)}. Pídemelo de nuevo y dime el tema"
+                f"{evaluate}."
             )
-            return f"No me salió {what}. Pídemelo de nuevo y dime el tema y qué quieres evaluar."
-        if lost and lost_instrument:
-            missing = f"{sheets} y {instrument.lower()} no salieron; pídemelas"
+        names = [
+            name
+            for name, missing in (
+                (sheets, lost),
+                (instrument, lost_instrument),
+                (attempt.game_name, lost_game),
+            )
+            if missing
+        ]
+        names[0] = names[0][0].upper() + names[0][1:]
+        # «el memorama» es el único masculino.
+        masculine = any(name.lower().startswith("el ") for name in names)
+        if len(names) > 1:
+            missing = (
+                f"{', '.join(names[:-1])} y {names[-1]} no salieron; "
+                f"pídeme{'los' if masculine else 'las'}"
+            )
         else:
-            missing = f"{sheets if lost else instrument} no salió; pídemela"
+            missing = f"{names[0]} no salió; pídeme{'lo' if masculine else 'la'}"
         text = (
             f"Preparé «{attempt.title}». {missing} de nuevo. "
             "Revisa lo demás antes de usarlo."
@@ -984,6 +1079,11 @@ class OpenAIAgentChatProvider:
             instructions += "\n\n" + instrument_instructions(
                 primary_grade(context.grade, context.school_name)
             )
+        game = wants_game(messages)
+        if game:
+            instructions += "\n\n" + game_instructions(
+                early_grade(context.grade, context.school_name)
+            )
         payload: dict[str, Any] = {
             "model": self._model,
             "instructions": instructions,
@@ -997,6 +1097,7 @@ class OpenAIAgentChatProvider:
                         catalog_grade(context.grade, context.school_name, messages),
                         sheet_grade,
                         instrument,
+                        game,
                     ),
                 }
             },
@@ -1042,9 +1143,14 @@ class OpenAIAgentChatProvider:
         grade = catalog_grade(context.grade, context.school_name, messages)
         sheet_grade = worksheet_grade(context.grade, context.school_name, messages)
         instrument = offers_instrument(context.grade, context.school_name, messages)
+        game = (
+            early_grade(context.grade, context.school_name)
+            if wants_game(messages)
+            else None
+        )
         try:
             raw = _extract_response_text(body)
-            first = _read_attempt(raw, grade, sheet_grade, instrument)
+            first = _read_attempt(raw, grade, sheet_grade, instrument, game)
         except AgentChatProviderError as error:
             error.reply = reply
             raise
@@ -1053,7 +1159,7 @@ class OpenAIAgentChatProvider:
         seconds = int(REQUEST_TIMEOUT[1] - (time.monotonic() - started))
         remaining = context.remaining_budget_usd
         if (
-            (first.failures or first.instrument_failure)
+            (first.failures or first.instrument_failure or first.game_failure)
             and seconds >= MIN_RETRY_SECONDS
             and (remaining is None or (reply.estimated_cost_usd or 0) < remaining)
         ):
@@ -1066,7 +1172,9 @@ class OpenAIAgentChatProvider:
                     {
                         "role": "user",
                         "content": _retry_request(
-                            first.failures, first.instrument_failure
+                            first.failures,
+                            first.instrument_failure,
+                            first.game_failure,
                         ),
                     },
                 ],
@@ -1077,7 +1185,11 @@ class OpenAIAgentChatProvider:
                     again, (REQUEST_TIMEOUT[0], seconds)
                 )
                 second = _read_attempt(
-                    _extract_response_text(body), grade, sheet_grade, instrument
+                    _extract_response_text(body),
+                    grade,
+                    sheet_grade,
+                    instrument,
+                    game,
                 )
                 chosen = _merge_attempts(first, second)
             except AgentChatProviderError as error:
@@ -1087,6 +1199,7 @@ class OpenAIAgentChatProvider:
 
         lost = max(len(chosen.failures), first.asked - len(chosen.sheets))
         lost_instrument = bool(first.instrument_failure) and chosen.instrument is None
+        lost_game = bool(first.game_failure) and chosen.game is None
         sheets = chosen.sheets
         if chosen.document is None and not asks_several_sheets(messages):
             # Con material, las sesiones citan cada hoja por su título: no se unen.
@@ -1096,11 +1209,12 @@ class OpenAIAgentChatProvider:
                 chosen = replace(chosen, text=_delivered_message(chosen.title))
         return replace(
             reply,
-            text=_final_text(chosen, lost, lost_instrument),
+            text=_final_text(chosen, lost, lost_instrument, lost_game),
             document=chosen.document,
             sheets=sheets,
             sheets_title=chosen.title,
             instrument=chosen.instrument,
+            game=chosen.game,
             retried=retried,
         )
 

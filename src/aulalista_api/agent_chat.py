@@ -34,6 +34,10 @@ from aulalista_api.documents import (
     add_generated_pdf,
     check_generated_pdf,
 )
+from aulalista_api.game import Loteria
+from aulalista_api.game_rules import HISTORY_MARK as GAME_HISTORY_MARK
+from aulalista_api.game_rules import SOURCE_MARK as GAME_SOURCE_MARK
+from aulalista_api.game_rules import early_grade, game_label, game_source
 from aulalista_api.group_records import Student
 from aulalista_api.instrument import kind_label
 from aulalista_api.instrument_rules import HISTORY_MARK as INSTRUMENT_HISTORY_MARK
@@ -53,6 +57,7 @@ from aulalista_api.openai_agent_chat import (
     detect_delegated_subject,
     load_agent_chat_provider_from_env,
 )
+from aulalista_api.pdf_game import render_game_pdf
 from aulalista_api.pdf_instrument import render_instrument_pdf
 from aulalista_api.pdf_markdown import render_markdown_pdf
 from aulalista_api.school_groups import (
@@ -270,8 +275,8 @@ def _channel_summary(channel: AgentChatChannel) -> dict:
     }
 
 
-# Un turno entrega hasta cuatro PDF, en este orden.
-_DOCUMENT_KINDS = ("documento", "instrumento", "hojas", "respuestas")
+# Un turno entrega hasta cinco PDF, en este orden.
+_DOCUMENT_KINDS = ("documento", "instrumento", "juego", "hojas", "respuestas")
 
 
 def _document_ids(turn: AgentChatTurn) -> tuple[UUID, ...]:
@@ -334,6 +339,9 @@ def _delivered_source(documents: Sequence[TeacherDocument]) -> str:
         elif text_.startswith(INSTRUMENT_SOURCE_MARK):
             data = text_.removeprefix(INSTRUMENT_SOURCE_MARK)
             parts.append(f"{INSTRUMENT_HISTORY_MARK}\n{data}")
+        elif text_.startswith(GAME_SOURCE_MARK):
+            data = text_.removeprefix(GAME_SOURCE_MARK)
+            parts.append(f"{GAME_HISTORY_MARK}\n{data}")
         else:
             parts.append(f"[Documento entregado]\n{text_}")
     return "\n\n".join(parts)
@@ -987,7 +995,8 @@ class AgentChatService:
         finished = datetime.now(UTC)
         # Los nombres se leen ya con la respuesta en mano: nunca pasan por la IA.
         students: list[tuple[int, str]] = []
-        if reply.instrument is not None:
+        # La lotería sólo usa cuántos son, para los tableros.
+        if reply.instrument is not None or isinstance(reply.game, Loteria):
             try:
                 students = self._group_list(actor, scope_id, group_id)
             except MaterialError as error:
@@ -1035,6 +1044,22 @@ class AgentChatService:
                         pdf,
                         check_generated_pdf(
                             f"{label} - {reply.instrument.titulo}", pdf
+                        ),
+                    )
+                )
+            if reply.game is not None:
+                pdf = render_game_pdf(
+                    reply.game,
+                    early=early_grade(prompt_context.grade, prompt_context.school_name),
+                    students=len(students),
+                )
+                files.append(
+                    (
+                        "juego",
+                        game_source(reply.game),
+                        pdf,
+                        check_generated_pdf(
+                            f"{game_label(reply.game)} - {reply.game.titulo}", pdf
                         ),
                     )
                 )

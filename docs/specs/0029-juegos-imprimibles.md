@@ -43,3 +43,12 @@ Otro PDF del turno: «Memorama - …», «Lotería - …», «Sopa de letras - �
 ## Después
 
 En otro corte, «Herramientas» dejará de abrir el formulario de plantillas y pondrá la petición en el cuadro de Luna, como los proyectos. Quiz para proyectar y adivinanzas quedan fuera de éste.
+
+## Precisiones de la implementación
+
+- Preguntar cómo se juega no lo ofrece; un juego recién entregado sigue abierto a correcciones. «Las fichas de la lotería» no pide además una hoja de trabajo.
+- Preescolar usa la sopa chica. Secundaria, multigrado y grado no reconocido, la grande.
+- Una pista con dibujo vale en cualquier grado y su respuesta es el nombre del dibujo. La instrucción de la sopa la escribe el código.
+- La sopa se lee a la derecha, hacia abajo y, desde 3.º, en diagonal (al menos una). «Una sola vez» y las groserías se revisan en las ocho direcciones.
+- Dos operaciones de una misma pareja pueden dar igual («3 + 3» y «2 × 3»); entre parejas o cartas, no. Un texto tampoco puede nombrar el dibujo de otra tarjeta.
+- El juego va después del instrumento y antes de las hojas; un turno puede dejar hasta cinco PDF.
