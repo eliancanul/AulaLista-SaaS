@@ -1,6 +1,6 @@
 # 0030 · El menú «+» le pide los materiales a Luna
 
-Propuesta, pendiente de aprobación: [mockups/0030](mockups/0030). Sigue a [0029](0029-juegos-imprimibles.md).
+Aprobada por el usuario el 23 de diciembre de 2026: [mockups/0030](mockups/0030). Sigue a [0029](0029-juegos-imprimibles.md).
 
 ## Problema
 
@@ -15,6 +15,13 @@ Propuesta, pendiente de aprobación: [mockups/0030](mockups/0030). Sigue a [0029
 4. En Anexos se retira el formulario de crear con plantillas. Los anexos guardados se siguen abriendo, editando e imprimiendo.
 5. Lo que sale del menú se puede seguir haciendo: calificar y consultar faltas, desde Escuela o con una frase.
 
-## Por comprobar antes de construir
+## Comprobado al construir
 
-Que cada opción que se quita tenga hoy otra entrada; si alguna no la tiene, se queda.
+- Rúbrica, lista de cotejo y escala se califican en Escuela › Evaluar; las faltas del ciclo se consultan en Bitácora o con «¿Quién lleva más faltas?»; Anexos se abre desde Escuela.
+- «Planear clase» abría el panel Herramientas, que sigue en Documentos. Ahí y en Anexos, elegir algo también escribe la petición para Luna en lugar de abrir la plantilla.
+- «Importar planeación» sólo existe en la versión de demostración; se llega con la frase y el botón de su tarjeta.
+- Una petición del menú que no se ha tocado se cambia por otra sin preguntar.
+
+## Después
+
+«Convertir en material editable», en Documentos, todavía usa el generador de plantillas. El modo de proyectar un quiz queda sólo para los anexos guardados.

@@ -1,3 +1,4 @@
+import { TOPIC } from "./luna-requests";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { AcentaController, PanelView } from "./controller";
 import { knownSourceSample } from "./contracts";
@@ -149,31 +150,32 @@ export function ResourceLibrary({controller, onEditor}: {controller: AcentaContr
             </button>
           </section>);
 }
-const TOOL_LABEL_TO_ID: Record<string, string> = {
-  "Proyecto de aula": "proyecto-aula",
-  "Hoja de actividades": "hoja-de-trabajo",
-  "Preguntas sobre un texto": "comprension-lectora",
-  "Adaptar material": "adaptar-material",
-  "Tarjetas de repaso": "tarjetas-repaso",
-  "Diagnóstico breve": "diagnostico-breve",
-  "Rúbrica y lista de cotejo": "rubrica-cotejo",
-  "Bingo temático": "bingo-tematico",
-  Memorama: "memorama",
-  "Sopa de letras": "sopa-de-letras",
-  "Adivina con pistas": "adivina-pistas",
-  "Quiz para proyectar": "quiz-proyectar",
+const TOOL_REQUESTS: Record<string, string> = {
+  "Proyecto de aula": `Haz un proyecto de aula sobre ${TOPIC} para mi grupo`,
+  "Hoja de actividades": `Hazme una hoja de ejercicios de ${TOPIC}`,
+  "Preguntas sobre un texto": `Hazme una lectura corta con preguntas sobre ${TOPIC}`,
+  "Adaptar material": `Hazme una versión más sencilla de una hoja de ejercicios de ${TOPIC}`,
+  "Tarjetas de repaso": `Hazme una hoja con preguntas y respuestas para repasar ${TOPIC}`,
+  "Diagnóstico breve": `Hazme un diagnóstico breve de ${TOPIC}`,
+  "Rúbrica y lista de cotejo": `Hazme una rúbrica o lista de cotejo para evaluar ${TOPIC}`,
+  "Bingo temático": `Hazme una lotería de ${TOPIC}`,
+  Memorama: `Hazme un memorama de ${TOPIC}`,
+  "Sopa de letras": `Hazme una sopa de letras de ${TOPIC}`,
+  "Adivina con pistas": `Hazme una hoja de adivinanzas con pistas sobre ${TOPIC}`,
+  "Quiz para proyectar": `Hazme un cuestionario de opción múltiple sobre ${TOPIC}`,
 };
 
 export function ToolsCatalog({
   category,
   onCategory,
   onPlanning,
-  onSelectTool,
+  onAskLuna,
 }: {
   category: string;
   onCategory: (category: string) => void;
   onPlanning: () => void;
-  onSelectTool?: (toolId: string) => void;
+  /** Escribe la petición en el cuadro de Luna; la docente completa el tema y envía. */
+  onAskLuna: (message: string) => void;
 }) {
   const categories = Object.keys(toolCatalog);
   return <>
@@ -187,14 +189,14 @@ export function ToolsCatalog({
           event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
         }}>{name}</button>)}
     </div>
-    <p className="field-hint">Todas las herramientas están activas y listas para editar, imprimir o proyectar.</p>
+    <p className="field-hint">Elige una, escribe el tema y Luna la prepara en PDF.</p>
     <div className="catalog-items" role="tabpanel" id="tool-category-panel" aria-labelledby={`tool-category-${categories.indexOf(category)}`}>
       {toolCatalog[category].map(name => name === "Planeación de clase"
         ? <button key={name} type="button" onClick={onPlanning}>{name}</button>
         : <button
             key={name}
             type="button"
-            onClick={() => onSelectTool?.(TOOL_LABEL_TO_ID[name] ?? "hoja-de-trabajo")}
+            onClick={() => onAskLuna(TOOL_REQUESTS[name])}
           >
             {name}
           </button>)}

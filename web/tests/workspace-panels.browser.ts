@@ -34,7 +34,7 @@ test("explicit panels and the support dialog preserve the same composer, drafts 
   await expect(panel(page, "Mis recursos")).toContainText("No hay recursos todavía");
   await page.getByRole("button", {name: "Herramientas", exact: true}).click();
   await panel(page, "Herramientas").getByRole("tab", {name: "Materiales", exact: true}).click();
-  await expect(panel(page, "Herramientas")).toContainText("Todas las herramientas están activas");
+  await expect(panel(page, "Herramientas")).toContainText("Elige una, escribe el tema");
   await expect(panel(page, "Herramientas").locator(".catalog-items > button")).toHaveText(["Hoja de actividades", "Preguntas sobre un texto", "Adaptar material", "Tarjetas de repaso"]);
   await expect(panel(page, "Herramientas").locator(".tool-unavailable")).toHaveCount(0);
   // Support is a modal dialog over the open panel; it never becomes a history entry.

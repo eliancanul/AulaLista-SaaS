@@ -83,6 +83,7 @@ it("defaults to live Carta preview with minimal print dock and zero legacy workf
   const html = renderToStaticMarkup(
     createElement(AnnexesView, {
       controller,
+      onAskLuna: () => {},
       initialAnnexes: [sampleAnnex()],
       initialSettings: sampleSettings(),
     }),
@@ -118,6 +119,7 @@ it("shows concise setup button in print dock when printer email is unconfigured"
   const html = renderToStaticMarkup(
     createElement(AnnexesView, {
       controller,
+      onAskLuna: () => {},
       initialAnnexes: [sampleAnnex()],
       initialSettings: sampleSettings({ printer_email: null }),
     }),
@@ -127,7 +129,7 @@ it("shows concise setup button in print dock when printer email is unconfigured"
   expect(html).not.toContain('aria-label="Menos copias"');
 });
 
-it("syncs header kicker and generator prompt with active school and subject", () => {
+it("syncs header kicker with active school and asks Luna instead of filling a template form", () => {
   const controller = makeController();
   controller.schools.switchSchool("hidalgo");
   controller.schools.selectSubject("hidalgo", "hidalgo-con");
@@ -135,14 +137,16 @@ it("syncs header kicker and generator prompt with active school and subject", ()
   const html = renderToStaticMarkup(
     createElement(AnnexesView, {
       controller,
+      onAskLuna: () => {},
       initialAnnexes: [],
       initialSettings: sampleSettings(),
     }),
   );
 
   expect(html).toContain("Miguel Hidalgo · 3.º B · Conocimiento del Medio");
-  expect(html).toContain("Nueva ficha para Conocimiento del Medio");
-  expect(html).toContain("Tema para 3.º B…");
+  expect(html).toContain("Pedir una ficha a Luna");
+  expect(html).not.toContain("<form");
+  expect(html).not.toContain("<select");
 });
 
 it("edits directly on the US Letter Carta sheet when editing mode is active", () => {
@@ -150,6 +154,7 @@ it("edits directly on the US Letter Carta sheet when editing mode is active", ()
   const html = renderToStaticMarkup(
     createElement(AnnexesView, {
       controller,
+      onAskLuna: () => {},
       initialAnnexes: [sampleAnnex()],
       initialSettings: sampleSettings(),
       initialEditing: true,
@@ -168,13 +173,13 @@ it("edits directly on the US Letter Carta sheet when editing mode is active", ()
 
 it("renders accessible loading states before initial annexes resolve", () => {
   const controller = makeController();
-  const html = renderToStaticMarkup(createElement(AnnexesView, { controller }));
+  const html = renderToStaticMarkup(createElement(AnnexesView, { controller, onAskLuna: () => {} }));
 
   expect(html).toContain("Cargando fichas…");
   expect(html).toContain("Cargando estudio de anexos…");
   expect(html).toContain('role="status"');
   expect(html).not.toContain("Aún no tienes fichas");
-  expect(html).not.toContain("Elige o genera una ficha");
+  expect(html).not.toContain("Elige una ficha");
 });
 
 

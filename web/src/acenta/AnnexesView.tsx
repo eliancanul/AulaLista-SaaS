@@ -1,3 +1,4 @@
+import { LUNA_REQUESTS } from "./luna-requests";
 import {
   useEffect,
   useMemo,
@@ -14,33 +15,17 @@ import {
   needsDrawingBox,
   stripLeadingNumber,
   type AdaptationMode,
-  type AnnexCapability,
   type AnnexDocument,
   type AnnexItem,
   type AnnexItemKind,
   type AnnexRevisionSummary,
   type AnnexSection,
   type AnnexTable,
-  type DidacticToolId,
   type PrintSettings,
 } from "./annex-api";
 import { QuizProjector, type QuizSlide } from "./QuizProjector";
 import { UiIcon } from "./ui";
 import "./annexes.css";
-
-const DIDACTIC_TOOL_IDS = new Set<DidacticToolId>([
-  "comprension-lectora",
-  "adaptar-material",
-  "tarjetas-repaso",
-  "bingo-tematico",
-  "proyecto-aula",
-  "diagnostico-breve",
-  "rubrica-cotejo",
-  "memorama",
-  "sopa-de-letras",
-  "adivina-pistas",
-  "quiz-proyectar",
-]);
 
 const DEFAULT_HEADER_FIELDS = ["Nombre", "Fecha", "Grupo"];
 
@@ -775,11 +760,13 @@ export function LetterSheetPreview({
 
 export function AnnexesView({
   controller,
+  onAskLuna,
   initialAnnexes,
   initialSettings,
   initialEditing = false,
 }: {
   controller: AcentaController;
+  onAskLuna: (message: string) => void;
   initialAnnexes?: AnnexDocument[];
   initialSettings?: PrintSettings | null;
   initialEditing?: boolean;
@@ -792,7 +779,6 @@ export function AnnexesView({
   const activeSchool = controller.schools.getActiveSchool();
   const activeSubject = controller.schools.getActiveSubject();
 
-  const [capability, setCapability] = useState<AnnexCapability | null>(null);
   const [settings, setSettings] = useState<PrintSettings | null>(
     initialSettings ?? null,
   );
@@ -822,25 +808,6 @@ export function AnnexesView({
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Contextual generator form synced with active school/subject
-  const [subject, setSubject] = useState(activeSubject.name);
-  const [grade, setGrade] = useState(activeSchool.gradeLong);
-  const [topic, setTopic] = useState("");
-  const [annexType, setAnnexType] = useState(() => {
-    try {
-      const picked = window.sessionStorage.getItem("acenta:selected-tool");
-      if (picked) {
-        window.sessionStorage.removeItem("acenta:selected-tool");
-        return picked;
-      }
-    } catch {
-      // ignore storage restrictions
-    }
-    return "hoja-de-trabajo";
-  });
-  const [extraInstructions, setExtraInstructions] = useState("");
-  const [showAdvanced, setShowAdvanced] = useState(false);
-
   // Minimal print dock controls
   const [copies, setCopies] = useState(initialSettings?.default_copies ?? 25);
   const [printMode, setPrintMode] = useState<"now" | "scheduled">("now");
@@ -856,19 +823,12 @@ export function AnnexesView({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    setSubject(activeSubject.name);
-    setGrade(activeSchool.gradeLong);
-  }, [activeSchool.id, activeSchool.gradeLong, activeSubject.id, activeSubject.name]);
-
   const loadAll = async (selectId?: string | null) => {
     try {
-      const [cap, list, printSettings] = await Promise.all([
-        client.capability(),
+      const [list, printSettings] = await Promise.all([
         client.listAnnexes(),
         client.getPrintSettings(),
       ]);
-      setCapability(cap);
       setAnnexes(list);
       setSettings(printSettings);
       setCopies(printSettings.default_copies);
@@ -953,53 +913,6 @@ export function AnnexesView({
     setStudioMode("preview");
     setError("");
     setNotice("");
-  };
-
-  const isDidacticTool = DIDACTIC_TOOL_IDS.has(annexType as DidacticToolId);
-
-  const handleGenerate = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!topic.trim()) {
-      setError("Escribe el tema de la ficha antes de generar.");
-      return;
-    }
-    setBusy("generating");
-    setError("");
-    setNotice("");
-    try {
-      const created = isDidacticTool
-        ? await client.generateDidacticTool({
-            tool_id: annexType as DidacticToolId,
-            subject,
-            grade,
-            topic: topic.trim(),
-            source_text: extraInstructions.trim(),
-            terms: extraInstructions
-              .split(",")
-              .map((t) => t.trim())
-              .filter((t) => t.length >= 2)
-              .slice(0, 16),
-            school_id: activeSchool.id,
-            subject_id: activeSubject.id,
-          })
-        : await client.generateAnnex({
-            subject,
-            grade,
-            topic: topic.trim(),
-            annex_type: annexType,
-            language: "es",
-            extra_instructions: extraInstructions.trim(),
-          });
-      setAnnexes((prev) => [created, ...prev]);
-      selectAnnex(created);
-      setTopic("");
-      setExtraInstructions("");
-      setNotice("Recurso generado y listo en tamaño Carta.");
-    } catch (err) {
-      setError(annexErrorMessage(err));
-    } finally {
-      setBusy(null);
-    }
   };
 
   const handleAdapt = async () => {
@@ -1387,114 +1300,11 @@ export function AnnexesView({
       </header>
 
       <div className="anexos-body">
-        <aside className="anexos-drawer" aria-label="Generar y elegir fichas">
-          <form
-            className="anexos-mini-form"
-            onSubmit={(e) => void handleGenerate(e)}
-          >
-            <label htmlFor="annex-topic" className="drawer-section-label">
-              Nueva ficha para {activeSubject.name}
-            </label>
-            <div className="mini-composer">
-              <input
-                id="annex-topic"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder={`Tema para ${activeSchool.grade}…`}
-                required
-              />
-              <button
-                className="mini-send"
-                type="submit"
-                aria-label={busy === "generating" ? "Generando…" : "Generar ficha"}
-                title="Generar ficha"
-                disabled={
-                  busy !== null || (!isDidacticTool && capability?.available === false)
-                }
-              >
-                <UiIcon name="arrow-up" size={15} />
-              </button>
-            </div>
-
-            <div className="minimal-gen-row">
-              <select
-                id="annex-type"
-                aria-label="Tipo de anexo"
-                value={annexType}
-                onChange={(e) => setAnnexType(e.target.value)}
-              >
-                <optgroup label="Herramientas didácticas">
-                  <option value="comprension-lectora">Preguntas sobre un texto</option>
-                  <option value="rubrica-cotejo">Rúbrica y lista de cotejo</option>
-                  <option value="diagnostico-breve">Diagnóstico breve</option>
-                  <option value="proyecto-aula">Proyecto de aula (NEM)</option>
-                  <option value="tarjetas-repaso">Tarjetas de repaso</option>
-                  <option value="memorama">Memorama recortable</option>
-                  <option value="sopa-de-letras">Sopa de letras</option>
-                  <option value="bingo-tematico">Bingo temático</option>
-                  <option value="adivina-pistas">Adivina con pistas</option>
-                  <option value="quiz-proyectar">Quiz para proyectar</option>
-                  <option value="adaptar-material">Adaptar material</option>
-                </optgroup>
-                <optgroup label="Generador abierto con IA">
-                  <option value="hoja-de-trabajo">Hoja de trabajo</option>
-                  <option value="lectura-con-preguntas">Lectura con preguntas</option>
-                  <option value="ejercicios-de-practica">Ejercicios de práctica</option>
-                  <option value="evaluacion-corta">Evaluación breve</option>
-                  <option value="lista-de-cotejo">Lista de cotejo</option>
-                </optgroup>
-              </select>
-              <button
-                type="button"
-                className="minimal-ghost-btn minimal-adjust-toggle"
-                aria-expanded={showAdvanced}
-                onClick={() => setShowAdvanced((prev) => !prev)}
-              >
-                {showAdvanced ? "Ocultar" : "Ajustar"}
-              </button>
-            </div>
-
-            {showAdvanced && (
-              <div className="minimal-advanced-fields">
-                <div className="annex-pair">
-                  <div className="annex-field">
-                    <label htmlFor="annex-subject">Asignatura</label>
-                    <input
-                      id="annex-subject"
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="annex-field">
-                    <label htmlFor="annex-grade">Grado</label>
-                    <input
-                      id="annex-grade"
-                      value={grade}
-                      onChange={(e) => setGrade(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="annex-field">
-                  <label htmlFor="annex-extra">Indicaciones adicionales</label>
-                  <textarea
-                    id="annex-extra"
-                    rows={2}
-                    value={extraInstructions}
-                    onChange={(e) => setExtraInstructions(e.target.value)}
-                    placeholder="Ej. 5 ejercicios breves y espacio para dibujar"
-                  />
-                </div>
-              </div>
-            )}
-
-            {capability && !capability.available && (
-              <p className="field-hint">
-                IA inactiva: define <code>OPENAI_API_KEY</code> en el servidor.
-              </p>
-            )}
-          </form>
+        <aside className="anexos-drawer" aria-label="Elegir fichas">
+          <button type="button" className="anexos-ask glass-btn-sm" onClick={() => onAskLuna(LUNA_REQUESTS[0].message)}>
+            <UiIcon name="worksheet" size={16} />
+            <span>Pedir una ficha a Luna</span>
+          </button>
 
           <section className="minimal-library-section" aria-label="Fichas guardadas">
             <div className="minimal-library-head">
@@ -1519,7 +1329,7 @@ export function AnnexesView({
               </p>
             ) : annexes.length === 0 ? (
               <p className="minimal-empty-hint">
-                Aún no tienes fichas. Escribe un tema arriba para crear la primera.
+                Aún no tienes fichas.
               </p>
             ) : filteredAnnexes.length === 0 ? (
               <p className="minimal-empty-hint">Sin coincidencias.</p>
@@ -1587,7 +1397,7 @@ export function AnnexesView({
             ) : !draft ? (
               <section className="glass-card empty-state-card minimal-empty-canvas">
                 <UiIcon name="worksheet" size={28} />
-                <h2>Elige o genera una ficha</h2>
+                <h2>Elige una ficha</h2>
                 <p className="field-hint">
                   Se mostrará lista en formato Carta para revisar, editar o imprimir directo en tu Epson.
                 </p>

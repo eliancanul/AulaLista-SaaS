@@ -812,6 +812,8 @@
   bottom: calc(100% + 10px);
   min-width: 260px;
   max-width: calc(100vw - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border-radius: 20px;
   background: var(--mat-pop);
@@ -824,13 +826,9 @@
   z-index: 40;
 }
 
-.chat-popover-title {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-4);
-  padding: 6px 10px 4px;
+.chat-plus-popover.is-below {
+  top: calc(100% + 10px);
+  bottom: auto;
 }
 
 .chat-popover-item {

@@ -142,11 +142,10 @@ test("Bloque 3 (#151–#154 + Importar): tarjetas 6 estados, desambiguación sin
   // 10. Grouped «+» menu opens a card without typing (chat/12)
   await page.getByRole("button", { name: "Más opciones" }).click();
   const menu = page.getByRole("menu", { name: "Acciones rápidas" });
-  await expect(menu.getByText("Registrar hoy")).toBeVisible();
-  await expect(menu.getByText("Evaluar")).toBeVisible();
-  await expect(menu.getByText("Documentos")).toBeVisible();
-  await menu.getByRole("menuitem", { name: /Lista de cotejo/ }).click();
-  await expect(page.locator(".luna-card").last().getByRole("heading", { name: /Lista de cotejo/ })).toBeVisible();
+  await expect(menu.getByText("Pídeselo a Luna")).toBeVisible();
+  await expect(menu.getByText("Mi grupo", { exact: true })).toBeVisible();
+  await menu.getByRole("menuitem", { name: /Pasar lista/ }).click();
+  await expect(page.getByText(/^Aquí tienes la asistencia de hoy/).last()).toBeVisible();
 
   // 11. Offline queue in memory (zero localStorage/sessionStorage writes) + auto-retry online
   await context.setOffline(true);
