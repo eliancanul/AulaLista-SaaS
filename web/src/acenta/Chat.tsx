@@ -1617,7 +1617,8 @@ export function Chat({
               }
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                if (canSubmit) submitMessage();
+                // Una tecla sostenida no envía: con Enter en «Elegir», el foco llega aquí con ella aún pulsada.
+                if (canSubmit && !event.repeat) submitMessage();
               }
             }}
           />
