@@ -1607,27 +1607,28 @@ function Workspace({
         />
       )}
       {blockedSwitch && (
-        <Dialog title={UNSAVED_NOTICES[blockedSwitch.reason].title} onClose={() => setBlockedSwitch(null)}>
-          <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
-          <p>
-            Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda.{" "}
-            {UNSAVED_NOTICES[blockedSwitch.reason].next}
-          </p>
-          <footer>
-            <button type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
-              {blockedSwitch.leaving ? "Quedarme" : "Quedarme en este grupo"}
-            </button>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                blockedSwitch.proceed();
-                setBlockedSwitch(null);
-              }}
-            >
-              {blockedSwitch.leaving ? "Salir sin guardar" : "Cambiar sin guardar"}
-            </button>
-          </footer>
+        <Dialog title={UNSAVED_NOTICES[blockedSwitch.reason].title} className="analytic-exit-dialog" onClose={() => setBlockedSwitch(null)}>
+          <section className="exit-guard">
+            <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
+            <p>
+              Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda.{" "}
+              {UNSAVED_NOTICES[blockedSwitch.reason].next}
+            </p>
+            <div className="actions">
+              <button autoFocus type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
+                {blockedSwitch.leaving ? "Quedarme" : "Quedarme en este grupo"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  blockedSwitch.proceed();
+                  setBlockedSwitch(null);
+                }}
+              >
+                {blockedSwitch.leaving ? "Salir sin guardar" : "Cambiar sin guardar"}
+              </button>
+            </div>
+          </section>
         </Dialog>
       )}
       {supportOpen && (
