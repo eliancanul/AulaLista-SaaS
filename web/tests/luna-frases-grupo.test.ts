@@ -3,11 +3,16 @@
  * con todas las decisiones posibles: sólo la correcta se guarda; con otra, se pregunta.
  */
 import { describe, expect, it } from "vitest";
+import { attendanceStatusOf } from "../src/acenta/grupo";
 import { MemoryGroupRepository, TODAY, buildGroupState } from "../src/acenta/grupo/demo";
-import { DEFAULT_PRINTER_PREFS, maskStudents, runDecision, type GroupDecision } from "../src/acenta/luna";
+import { DEFAULT_PRINTER_PREFS, maskStudents, runDecision, runLocalCommand, type GroupDecision } from "../src/acenta/luna";
 
 const PHRASES = {
   "faltó": [
+    "Están todos menos Regina",
+    "Tengo a todos menos a Regina",
+    "De todo el grupo la única que faltó fue Regina",
+    "Vinieron todos, Regina no",
     "Todos vinieron menos Regina",
     "Hoy vinieron todos, menos Regina que está enferma",
     "Vinieron todos menos Regina porque anda mala",
@@ -29,14 +34,38 @@ const PHRASES = {
     "Casi todos vinieron, menos Regina",
     "Hoy no faltó nadie más que Regina",
     "Nadie faltó, sólo Regina",
+    "Regina faltó, los demás no",
+    "Regina no vino, los demás no faltaron",
+    "No todos vinieron, faltó Regina",
+    "No faltó más que Regina",
   ],
   "llegó tarde": [
+    "A Regina se le hizo tarde, los demás todos a tiempo",
+    "Nadie llegó tarde, sólo Regina",
     "Todos llegaron temprano, Regina llegó tarde",
     "Todos a tiempo menos Regina que llegó tarde",
     "Llegó tarde Regina, todos los demás a tiempo",
     "Todos puntuales, Regina con retardo",
+    "Regina llegó tarde, los demás no",
   ],
   "vino o entregó": [
+    "Vinieron todos, Regina también",
+    "Vinieron todos, hasta Regina",
+    "Nadie llegó tarde, ni siquiera Regina",
+    "Nadie llegó tarde, Regina puntual",
+    "Hoy nadie llegó tarde, felicité a Regina",
+    "Nadie llegó tarde y Regina participó mucho",
+    "Nadie faltó, ni siquiera Regina",
+    "Nadie faltó y Regina participó mucho",
+    "Están todos malos de la gripa menos Regina",
+    "Hoy vinieron todos, incluida Regina",
+    "Todos entregaron el anexo 1, también Regina",
+    "Regina no faltó, vinieron todos",
+    "Todos faltaron, Regina no",
+    "Regina no faltó, los demás sí",
+    "No vino más que Regina",
+    "Hoy faltaron muchos, sólo vino Regina",
+    "Regina no llegó tarde, los demás sí",
     "Todos llegaron tarde menos Regina",
     "Faltaron todos menos Regina",
     "No vino nadie, sólo Regina",
@@ -64,6 +93,8 @@ const PHRASES = {
     "Todos entregaron el anexo 1 pero a Regina se le olvidó",
     "El anexo 1 no lo trajo Regina, todos los demás sí",
     "Del anexo 1 me falta Regina, todos los demás ya",
+    "Regina debe el anexo 1, los demás no",
+    "A Regina se le olvidó el anexo 1, a los demás no",
   ],
 };
 type Truth = keyof typeof PHRASES;
@@ -100,6 +131,48 @@ describe.each(Object.entries(PHRASES) as [Truth, string[]][])("Regina %s", (trut
   });
 });
 
+describe.each(Object.entries(PHRASES) as [Truth, string[]][])("sin IA, Regina %s", (truth, phrases) => {
+  it.each(phrases)("«%s» se guarda bien o se pregunta", (text) => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = structuredClone(repo.snapshot());
+    const { payload } = runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn;
+    if (payload.kind === "limits") return expect(repo.snapshot()).toEqual(before);
+    if (payload.kind === "annex") return expect(truth).toBe("no entregó");
+    const regina = before.students.find((s) => s.name.includes("Regina"))!.id;
+    const status = attendanceStatusOf(repo.snapshot().attendance, regina, TODAY);
+    expect(status).toBe({ "faltó": "absent", "llegó tarde": "late", "vino o entregó": "present", "no entregó": "" }[truth]);
+  });
+});
+
+it.each([
+  "Regina no vino, los demás tampoco",
+  "Faltó Regina y todos los demás",
+  "Nadie vino, ni Regina",
+  "Faltaron todos, también Regina",
+  "Regina no trajo el anexo 1, los demás tampoco",
+  "Todos llegaron tarde y Regina no vino",
+  "Todos vinieron menos Regina, Bruno llegó tarde",
+])("«%s»: el resto no queda como presente", (text) => {
+  const negative = /anexo/.test(text) ? [annex("no_entregaron")] : [attendance("falta"), attendance("retardo")];
+  const runs = negative.map((decision) => (repo: MemoryGroupRepository) =>
+    runDecision(decision, text, maskStudents(text, repo.snapshot().students), repo, DEFAULT_PRINTER_PREFS)!);
+  if (text.includes("Bruno")) runs.length = 0; // Con IA sí es correcto anotar a Regina y avisar de Bruno.
+  runs.push((repo) => runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS));
+  for (const run of runs) {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = structuredClone(repo.snapshot());
+    expect(run(repo).turn.payload.kind).toBe("limits");
+    expect(repo.snapshot()).toEqual(before);
+  }
+});
+
+it("sin IA, «Todos hicieron el anexo 1 y faltó Regina» no es una inasistencia", () => {
+  const repo = new MemoryGroupRepository(buildGroupState());
+  const before = structuredClone(repo.snapshot());
+  runLocalCommand("Todos hicieron el anexo 1 y faltó Regina", repo, DEFAULT_PRINTER_PREFS);
+  expect(repo.snapshot()).toEqual(before);
+});
+
 it("«Anexo 1: todos menos Regina» no dice qué hicieron: pregunta siempre", () => {
   const text = "Anexo 1: todos menos Regina";
   for (const [, decision] of ANNEX) {
@@ -109,4 +182,71 @@ it("«Anexo 1: todos menos Regina» no dice qué hicieron: pregunta siempre", ()
     expect(turn.assistantText).toContain("no guardé nada");
     expect(repo.snapshot()).toEqual(before);
   }
+});
+
+/** Dos alumnos: cada decisión vale sólo si es cierta para todos los que lleva. A1 es quien se nombra primero. */
+type Pair = { text: string; ok: GroupDecision[]; wrong: GroupDecision[] };
+const of = (decision: GroupDecision, ...alumnos: string[]) => ({ ...decision, alumnos }) as GroupDecision;
+const [out, late, here] = [attendance("falta"), attendance("retardo"), attendance("presente")];
+const PAIRS: Pair[] = [
+  ...["No vino Regina ni Bruno, los demás sí", "Regina no vino, Bruno tampoco, los demás sí", "Regina no vino y Bruno tampoco, los demás sí",
+    "No vino Regina, Bruno tampoco, todos los demás sí"].map((text) => ({
+    text, ok: [of(out, "A1", "A2")], wrong: [of(here, "A1", "A2"), of(here, "A2"), of(late, "A1", "A2")],
+  })),
+  { text: "Regina llegó tarde, Bruno también, los demás a tiempo", ok: [of(late, "A1", "A2")], wrong: [of(here, "A1", "A2"), of(out, "A2")] },
+  {
+    text: "Regina no trajo el anexo 1, Bruno tampoco, los demás sí",
+    ok: [of(annex("no_entregaron"), "A1", "A2")], wrong: [of(annex("entregaron"), "A1", "A2"), of(annex("entregaron"), "A2")],
+  },
+  ...["Nadie vino, Regina y Bruno tampoco", "Nadie vino, ni Regina ni Bruno"].map((text) => ({
+    text, ok: [], wrong: [of(here, "A1", "A2"), of(here, "A2"), of(out, "A1", "A2"), of(late, "A1")],
+  })),
+  { text: "Nadie trajo el anexo 1, Regina y Bruno tampoco", ok: [], wrong: [of(annex("entregaron"), "A1", "A2"), of(annex("no_entregaron"), "A1", "A2")] },
+  { text: "Vinieron todos, Regina y Bruno también", ok: [of(here, "A1", "A2")], wrong: [of(out, "A1", "A2"), of(out, "A1"), of(late, "A2")] },
+  { text: "Todos entregaron el anexo 1, Regina y Bruno también", ok: [of(annex("entregaron"), "A1", "A2")], wrong: [of(annex("no_entregaron"), "A1", "A2")] },
+  ...["Regina no vino, tampoco Bruno, los demás sí", "Regina no vino, Bruno tampoco vino, los demás sí", "Faltó Regina y también Bruno, los demás vinieron"].map((text) => ({
+    text, ok: [of(out, "A1", "A2")], wrong: [of(here, "A2"), of(here, "A1", "A2"), of(late, "A2")],
+  })),
+  ...["A Regina se le olvidó el anexo 1, a Bruno también, los demás sí", "Regina no trajo el anexo 1 ni Bruno, los demás sí"].map((text) => ({
+    text, ok: [of(annex("no_entregaron"), "A1", "A2")], wrong: [of(annex("entregaron"), "A2"), of(annex("entregaron"), "A1", "A2")],
+  })),
+  { text: "Vinieron todos menos Regina, Bruno también vino", ok: [of(out, "A1")], wrong: [of(here, "A1"), of(out, "A2")] },
+  { text: "Regina no vino, Bruno y Mateo tampoco, los demás sí", ok: [of(out, "A1", "A2", "A3")], wrong: [of(here, "A2", "A3"), of(here, "A3")] },
+  { text: "Todos vinieron, también Regina, menos Bruno", ok: [of(out, "A2")], wrong: [of(here, "A2"), of(out, "A1"), of(out, "A1", "A2")] },
+  { text: "Todos vinieron, incluidos Regina y Bruno", ok: [of(here, "A1", "A2")], wrong: [of(out, "A1", "A2"), of(late, "A2")] },
+  { text: "Regina no vino, llegó tarde Bruno, los demás sí vinieron", ok: [of(out, "A1"), of(late, "A2")], wrong: [of(here, "A2"), of(out, "A2"), of(late, "A1", "A2")] },
+  { text: "Regina faltó, Bruno llegó tarde", ok: [of(out, "A1"), of(late, "A2")], wrong: [of(late, "A1"), of(out, "A2"), of(here, "A1", "A2")] },
+  { text: "Nadie vino, Regina llegó tarde", ok: [], wrong: [of(late, "A1"), of(out, "A1")] },
+  ...["El anexo 1 no lo hicieron ni Regina ni Bruno, los demás sí", "Todos trajeron el anexo 1 menos Regina, Bruno tampoco"].map((text) => ({
+    text, ok: [], wrong: [of(annex("entregaron"), "A1"), of(annex("entregaron"), "A2"), of(annex("entregaron"), "A1", "A2")],
+  })),
+  { text: "Regina tampoco me trajo el anexo 1, los demás sí", ok: [of(annex("no_entregaron"), "A1")], wrong: [of(annex("entregaron"), "A1")] },
+  { text: "Regina también faltó, los demás todos presentes", ok: [of(out, "A1")], wrong: [of(here, "A1"), of(late, "A1")] },
+];
+
+describe("con más de un alumno", () => {
+  it.each(PAIRS)("«$text»", ({ text, ok, wrong }) => {
+    for (const [decision, stored] of [...ok.map((d) => [d, true] as const), ...wrong.map((d) => [d, false] as const)]) {
+      const repo = new MemoryGroupRepository(buildGroupState());
+      const before = structuredClone(repo.snapshot());
+      const { turn } = runDecision(decision, text, maskStudents(text, before.students), repo, DEFAULT_PRINTER_PREFS)!;
+      expect(turn.payload.kind !== "limits", JSON.stringify(decision)).toBe(stored);
+      if (!stored) expect(repo.snapshot()).toEqual(before);
+    }
+  });
+
+  it.each(["Faltó Bruno, Regina no", "Regina no faltó, faltó Bruno", "Regina no olvidó el anexo 1", "No faltó Regina, faltó Bruno", "Faltó Bruno, no Regina",
+    "Faltó Bruno, Regina sí vino", "Ni Regina ni Bruno faltaron, vinieron todos", "Nadie faltó, sólo Regina se fue temprano",
+    "Todos entregaron el anexo 1, Regina y Bruno también",
+    "#5 no faltó, vinieron todos", "Faltaron todos menos #5", "#5 no llegó tarde, los demás sí", "Todos trajeron el anexo 1, #5 también",
+    "Regina faltó, los demás sí vinieron", "Regina llegó tarde, los demás sí vinieron", "Regina sí vino, nadie más vino",
+    "Todos faltaron menos el 5", "Faltó el 8, el 5 no", "El 5 no faltó, vinieron todos", "Regina sí entregó el anexo 1, Bruno no"])(
+    "sin IA, «%s» no se guarda al revés",
+    (text) => {
+      const repo = new MemoryGroupRepository(buildGroupState());
+      const before = structuredClone(repo.snapshot());
+      expect(runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS).turn.payload.kind).toBe("limits");
+      expect(repo.snapshot()).toEqual(before);
+    },
+  );
 });

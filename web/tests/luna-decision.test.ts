@@ -346,8 +346,8 @@ describe("ejecutar la decisión", () => {
     ["Todos vinieron menos el 5", attendance({ alumnos: ["#5"] }), "absent"],
     ["No faltó nadie, pero Regina llegó tarde", late, "late"],
     ["Todos faltaron, sólo vino Regina", came, "present"],
-    ["Regina sí vino, al menos para el examen de todos", came, "present"],
-    ["Todos preguntan, por lo menos Regina ya llegó", came, "present"],
+    ["Vinieron todos, al menos Regina sí vino", came, "present"],
+    ["Los demás faltaron, por lo menos Regina ya llegó", came, "present"],
   ])("«%s» bien decidida sí se guarda", (text, decision, expected) => {
     const { repo, id, status, run } = setup();
     repo.setAttendanceStatus(id("Regina"), TODAY, expected === "present" ? "absent" : "present");
@@ -405,7 +405,7 @@ describe("ejecutar la decisión", () => {
       expect(repo.snapshot()).toEqual(before);
     });
 
-    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde"])(
+    it.each(["le faltó la conclusión", "le falta el título", "que entregó tarde", "porque faltó a entregar la lectura", "que faltó de terminar", "que faltó por hacer la tarea", "que llegó tarde con el trabajo"])(
       "«…menos Regina, %s» habla del trabajo y no toca la asistencia",
       (why) => {
         const { repo, decide, local } = lists("Experimento del agua");
@@ -422,10 +422,47 @@ describe("ejecutar la decisión", () => {
         const { repo, decide, local } = lists("Experimento del agua");
         const before = structuredClone(repo.snapshot());
         decide(text, { kind: "calificar", tipo: "rubrica", producto: "" });
+        decide(text, cotejo(""));
         local(text);
         expect(repo.snapshot()).toEqual(before);
       },
     );
+
+    it.each(["Rúbrica: todo en sí", "Todo en sí en la escala", "Escala: todo en sí", "Rúbrica del experimento: todo en sí"])(
+      "«%s» avisa si el grupo sólo tiene listas de cotejo",
+      (text) => {
+        const { repo, decide, local } = lists("Experimento del agua");
+        repo.snapshot().instruments.splice(0, Infinity, ...repo.snapshot().instruments.filter((i) => i.kind === "checklist"));
+        expect(repo.snapshot().instruments).toHaveLength(1);
+        const before = structuredClone(repo.snapshot());
+        for (const tipo of ["rubrica", "cotejo", "escala"] as const) {
+          expect(decide(text, { kind: "calificar", tipo, producto: "" }).turn.assistantText).toContain("Todavía no tienes una");
+        }
+        local(text);
+        expect(repo.snapshot()).toEqual(before);
+      },
+    );
+
+    it.each([
+      ["que faltó por estar enferma", "falta", "absent"],
+      ["que faltó por ir al dentista", "falta", "absent"],
+      ["que faltó por hacer su examen médico", "falta", "absent"],
+      ["que faltó por hacer un viaje", "falta", "absent"],
+      ["que llegó tarde el jueves", "retardo", "late"],
+      ["que llegó tarde con su mamá", "retardo", "late"],
+    ] as const)("«…menos Regina %s» sí es asistencia", (why, estado, expected) => {
+      const text = `Todo en sí menos Regina ${why}`;
+      // Sin IA sólo se anota hoy: «el jueves» se pregunta.
+      for (const withAi of /jueves/.test(why) ? [true] : [true, false]) {
+        const { repo, decide, local } = lists("Experimento del agua");
+        const { grades } = structuredClone(repo.snapshot());
+        const regina = repo.snapshot().students.find((s) => s.name.includes("Regina"))!.id;
+        if (withAi) decide(text, { ...attendance(), estado } as GroupDecision);
+        else local(text);
+        expect(attendanceStatusOf(repo.snapshot().attendance, regina, TODAY)).toBe(expected);
+        expect(repo.snapshot().grades).toEqual(grades);
+      }
+    });
 
     it("sin IA, la falta dicha junto a «todo en sí» también se guarda", () => {
       const { repo, local } = lists(...two);

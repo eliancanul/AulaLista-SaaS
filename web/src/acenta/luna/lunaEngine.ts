@@ -508,7 +508,14 @@ export function runLunaCommand(
   rawText: string,
   repo: GroupRepository,
   printer: PrinterPrefs,
-  options?: { offline?: boolean; order?: LunaOrder },
+  options?: {
+    offline?: boolean;
+    order?: LunaOrder;
+    /** Alumnos ya reconocidos en el mensaje; sin esto se buscan palabra por palabra. */
+    given?: readonly GivenMention[];
+    /** Qué contestar si las reglas de texto fueran a dar el anexo por entregado a todos sin que la frase lo diga. */
+    insteadOfAnnexForAll?: () => LunaExecutionResult;
+  },
 ): LunaExecutionResult {
   const text = rawText.trim();
   const norm = normalizeText(text);
@@ -517,7 +524,7 @@ export function runLunaCommand(
   const date =
     order && "date" in order ? order.date : (captureDayAtOrBefore(before.today, before.schoolYear) ?? before.today);
   const ofDay = date === before.today ? "de hoy" : `del ${formatLong(date).toLowerCase()}`;
-  const given = order && "students" in order ? order.students : undefined;
+  const given = order && "students" in order ? order.students : options?.given;
   const annexNumberAsked = order && "annexNumber" in order ? order.annexNumber : undefined;
   /** Con una orden ya entendida manda la orden; sin ella, las reglas de texto (respaldo). */
   const asks = (rule: RegExp, ...kinds: LunaOrder["kind"][]) => (order ? kinds.includes(order.kind) : rule.test(norm));
@@ -881,6 +888,7 @@ export function runLunaCommand(
       annexId: targetAnnex?.id,
       given,
     });
+    if (!order && !resolved.length && options?.insteadOfAnnexForAll) return options.insteadOfAnnexForAll();
     let annexId = targetAnnex?.id ?? "";
     const undoOperationId = !offline
       ? runCardBatch(() => {
