@@ -1,4 +1,4 @@
-import { TOPIC } from "./luna-requests";
+import { TOOL_REQUESTS } from "./luna-requests";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { AcentaController, PanelView } from "./controller";
 import { knownSourceSample } from "./contracts";
@@ -150,21 +150,6 @@ export function ResourceLibrary({controller, onEditor}: {controller: AcentaContr
             </button>
           </section>);
 }
-const TOOL_REQUESTS: Record<string, string> = {
-  "Proyecto de aula": `Haz un proyecto de aula sobre ${TOPIC} para mi grupo`,
-  "Hoja de actividades": `Hazme una hoja de ejercicios de ${TOPIC}`,
-  "Preguntas sobre un texto": `Hazme una lectura corta con preguntas sobre ${TOPIC}`,
-  "Adaptar material": `Hazme una versión más sencilla de una hoja de ejercicios de ${TOPIC}`,
-  "Tarjetas de repaso": `Hazme una hoja con preguntas y respuestas para repasar ${TOPIC}`,
-  "Diagnóstico breve": `Hazme un diagnóstico breve de ${TOPIC}`,
-  "Rúbrica y lista de cotejo": `Hazme una rúbrica o lista de cotejo para evaluar ${TOPIC}`,
-  "Bingo temático": `Hazme una lotería de ${TOPIC}`,
-  Memorama: `Hazme un memorama de ${TOPIC}`,
-  "Sopa de letras": `Hazme una sopa de letras de ${TOPIC}`,
-  "Adivina con pistas": `Hazme una hoja de adivinanzas con pistas sobre ${TOPIC}`,
-  "Quiz para proyectar": `Hazme un cuestionario de opción múltiple sobre ${TOPIC}`,
-};
-
 export function ToolsCatalog({
   category,
   onCategory,

@@ -348,7 +348,8 @@ export function Chat({
       const shell = plusRef.current?.getBoundingClientRect();
       const menu = plusMenuRef.current;
       if (!shell || !menu) return;
-      const above = shell.top - 18, under = window.innerHeight - shell.bottom - 18;
+      const bar = document.querySelector(".barro-topbar")?.getBoundingClientRect().bottom ?? 0;
+      const above = shell.top - bar - 18, under = window.innerHeight - shell.bottom - 18;
       const below = menu.scrollHeight > above && under > above;
       setPlusSpace({ below, height: Math.max(below ? under : above, 120) });
     };
@@ -462,12 +463,33 @@ export function Chat({
     setTopicMissing(false);
     setPickedCount((n) => n + 1);
   };
+  // Mientras Luna responde el cuadro no admite texto: la petición espera a que termine.
+  const composerBusy = useAgentChat
+    ? agentThread.status === "sending"
+    : !archive && (thread.status === "sending" || Boolean(thread.pending));
+  const [queued, setQueued] = useState<string | null>(null);
   const requestFromMenu = (message: string) => {
     setPlusOpen(false);
+    if (composerBusy) return setQueued(message);
     if (activeDraft.trim() && activeDraft !== message && !isUntouchedRequest(activeDraft)) setReplacement(message);
     else writeRequest(message);
   };
 
+  // Nada de esto pasa a otro grupo, ni queda un diálogo abierto sobre otra sección.
+  useEffect(() => {
+    setQueued(null);
+    setTopicMissing(false);
+    setReplacement(null);
+  }, [activeTarget.channelKey]);
+  useEffect(() => {
+    if (!visible) setReplacement(null);
+  }, [visible]);
+  useEffect(() => {
+    if (queued === null || composerBusy || !visible) return;
+    setQueued(null);
+    requestFromMenu(queued);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, composerBusy, visible]);
   useEffect(() => {
     if (!request || !visible) return;
     onRequestTaken?.();
@@ -1640,8 +1662,14 @@ export function Chat({
         </form>
       </div>
       {topicMissing && <p role="status" className="chat-whisper-status">Escribe el tema donde dice «{TOPIC}» y envía de nuevo.</p>}
+      {queued !== null && <p role="status" className="chat-whisper-status">En cuanto Luna termine, escribo aquí tu petición.</p>}
       {replacement !== null && (
-        <ReplaceDraftDialog onKeep={() => setReplacement(null)} onReplace={() => writeRequest(replacement)} />
+        <ReplaceDraftDialog
+          onKeep={() => {
+            setReplacement(null);
+            requestAnimationFrame(focusComposer);
+          }}
+          onReplace={() => writeRequest(replacement)} />
       )}
       {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>

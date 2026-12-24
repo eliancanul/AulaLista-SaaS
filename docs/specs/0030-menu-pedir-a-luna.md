@@ -20,7 +20,9 @@ Aprobada por el usuario el 23 de diciembre de 2026: [mockups/0030](mockups/0030)
 - Rúbrica, lista de cotejo y escala se califican en Escuela › Evaluar; las faltas del ciclo se consultan en Bitácora o con «¿Quién lleva más faltas?»; Anexos se abre desde Escuela.
 - «Planear clase» abría el panel Herramientas, que sigue en Documentos. Ahí y en Anexos, elegir algo también escribe la petición para Luna en lugar de abrir la plantilla.
 - «Importar planeación» sólo existe en la versión de demostración; se llega con la frase y el botón de su tarjeta.
-- Una petición del menú que no se ha tocado se cambia por otra sin preguntar.
+- Una petición que no se ha tocado se cambia por otra sin preguntar.
+- Si Luna está respondiendo, la petición elegida se escribe cuando termina, y se avisa.
+- «Hazme una rúbrica para evaluar…» pide un material nuevo: ya no se toma como la orden de calificar uno guardado.
 
 ## Después
 

@@ -189,27 +189,6 @@
   color: var(--ac-action);
 }
 
-.annex-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.annex-field label {
-  font-weight: 600;
-  font-size: var(--ac-text-sm);
-  color: var(--ac-ink);
-}
-
-.annex-field input,
-.annex-field select,
-.annex-field textarea {
-  width: 100%;
-  padding: 10px 12px;
-  font-size: 15px;
-  border-radius: var(--ac-radius-sm);
-}
-
 /* --------------------------------------------------------------------------
    Quick-Start Topic Chips
    -------------------------------------------------------------------------- */

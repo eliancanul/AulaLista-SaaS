@@ -237,3 +237,17 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844], [360, 540],
     await page.screenshot({path: info.outputPath(`workspace-context-expanded-${width}.png`), fullPage: true});
   });
 }
+test("una petición elegida mientras Luna responde se escribe al terminar", async ({page}) => {
+  const {chat} = await mount(page), input = page.getByLabel("Mensaje para Luna", {exact: true});
+  const turn = deferredResponse(); let confirmedTurn: Response;
+  chat.intercept = call => { if (call.method === "POST" && call.path.endsWith("/turns")) {confirmedTurn = chat.handle(call); return turn.promise;} };
+  await input.fill("Turno lento"); await page.getByRole("button", {name: "Enviar mensaje", exact: true}).click();
+  await page.getByRole("button", {name: "Más opciones"}).click();
+  await page.getByRole("menuitem", {name: "Planeación", exact: true}).click();
+  await expect(page.getByText("En cuanto Luna termine, escribo aquí tu petición.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  turn.resolve(confirmedTurn!);
+  await expect(input).toHaveValue("Haz una planeación de [tema] para mi grupo");
+  await expect(input).toBeFocused();
+  await expect(page.getByText("En cuanto Luna termine")).toHaveCount(0);
+});

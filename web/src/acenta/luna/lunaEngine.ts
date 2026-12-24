@@ -351,6 +351,11 @@ export function resolveStudentsInText(
 }
 
 /** Determina si una frase corresponde a una regla local de Luna (Mi grupo / Impresora / Importar / Ficha / Informe). */
+/** «Hazme una rúbrica para…» pide un material nuevo; no es calificar uno que ya existe. */
+const asksForNewInstrument = (n: string) =>
+  /\b(haz|hazme|crea|creame|prepara|preparame|arma|armame|genera|generame|disena|dame|quiero|necesito)\s+(una|otra)( nueva)? (rubrica|lista de cotejo|escala valorativa)\b/.test(n) &&
+  !/\b(todo en si|califica|calificar)\b/.test(n);
+
 export function matchesLunaRule(rawText: string): boolean {
   const n = normalizeText(rawText);
   if (!n) return false;
@@ -360,9 +365,10 @@ export function matchesLunaRule(rawText: string): boolean {
     /\b(si vino|si vinieron|si asistio|si asistieron)\b/.test(n) ||
     /\banexo\s*\d+\b/.test(n) ||
     /\b(si lo entrego|si entrego|si lo hizo|no lo hicieron|no lo hizo)\b/.test(n) ||
-    /\b(califica|calificar|rubrica)\b/.test(n) ||
-    /\b(lista de cotejo|todo en si)\b/.test(n) ||
-    /\b(escala valorativa|trabajo en equipo de la rampa)\b/.test(n) ||
+    (!asksForNewInstrument(n) &&
+      (/\b(califica|calificar|rubrica)\b/.test(n) ||
+        /\b(lista de cotejo|todo en si)\b/.test(n) ||
+        /\b(escala valorativa|trabajo en equipo de la rampa)\b/.test(n))) ||
     /\b(quien lleva mas faltas|mas faltas|faltas del grupo|asistencia del grupo|asistencia en el ciclo)\b/.test(n) ||
     /\b\d+\s*copias?\b/.test(n) ||
     /\ba las\s*\d{1,2}(?::\d{2})?\b/.test(n) ||
@@ -976,7 +982,7 @@ export function runLunaCommand(
       ? ordered?.kind === kind
         ? ordered
         : null
-      : rule.test(norm)
+      : rule.test(norm) && !asksForNewInstrument(norm)
         ? findInstrument(before.instruments, text, kind)
         : null;
 
