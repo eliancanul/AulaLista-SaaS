@@ -132,6 +132,11 @@ describe("Barro design tokens (spec 0017)", () => {
     ["dark", dark],
     ["light", light],
   ] as const) {
+    it(`los textos más tenues se leen en ${modeName}`, () => {
+      for (const ground of ["--surface", "--sunken", "--canvas"])
+        expect(contrastRatio(parseColor(tokens["--ink-4"]!), parseColor(tokens[ground]!)), ground).toBeGreaterThanOrEqual(4.5);
+    });
+
     it(`meets WCAG AA contrast (4.5:1 text, 3:1 controls) in ${modeName} mode`, () => {
       const canvas = parseColor(tokens["--canvas"]);
       const surface = parseColor(tokens["--surface"]);

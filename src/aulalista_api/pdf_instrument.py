@@ -5,6 +5,7 @@ Los nombres sólo llegan hasta aquí: se escapan, se dibujan y no se registran e
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Sequence
 from datetime import datetime
@@ -143,9 +144,17 @@ def _criteria(instrument: Instrument, size: float, above: float = 4) -> Table:
         return _grid(data, [first] + [(_WIDTH - first) / 4] * 4, above=above)
     data = [[_para("En el registro", head), _para("Qué se observa", head)]]
     data += [
-        [_para(i.corto, head), _para(i.indicador, cell)] for i in instrument.indicadores
+        [_para(_label(i.corto), head), _para(i.indicador, cell)]
+        for i in instrument.indicadores
     ]
     return _grid(data, [88, _WIDTH - 88], above=above)
+
+
+def _label(corto: str) -> str:
+    """«SumaResta» se lee «Suma resta»: el modelo a veces junta dos palabras en una."""
+    return re.sub(
+        r"(?<=[a-záéíóúñ]{2})[A-ZÁÉÍÓÚÑ]", lambda m: " " + m[0].lower(), corto
+    )
 
 
 def _registry(
@@ -155,7 +164,8 @@ def _registry(
     cell = _style("rcell", 9)
     rubric = isinstance(instrument, Rubrica)
     shorts = [
-        c.corto for c in (instrument.criterios if rubric else instrument.indicadores)
+        _label(c.corto)
+        for c in (instrument.criterios if rubric else instrument.indicadores)
     ]
     extras = [("Total", 30), ("Siguiente paso", 84)] if rubric else []
     fixed = _NUMBER + sum(width for _, width in extras)

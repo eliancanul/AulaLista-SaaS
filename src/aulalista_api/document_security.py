@@ -21,7 +21,7 @@ ALLOWED_MIMES = frozenset(
     }
 )
 
-_FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._\-\sáéíóúÁÉÍÓÚñÑüÜ]")
+_FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._\-\sáéíóúÁÉÍÓÚñÑüÜ,ºª]")
 
 
 class DocumentValidationError(Exception):

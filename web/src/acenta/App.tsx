@@ -1607,9 +1607,9 @@ function Workspace({
         />
       )}
       {blockedSwitch && (
-        <Dialog title={UNSAVED_NOTICES[blockedSwitch.reason].title} className="analytic-exit-dialog" onClose={() => setBlockedSwitch(null)}>
+        <Dialog title={blockedSwitch.leaving ? "Hay algo sin guardar" : UNSAVED_NOTICES[blockedSwitch.reason].title} className="analytic-exit-dialog" onClose={() => setBlockedSwitch(null)}>
           <section className="exit-guard">
-            <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
+            <h2>{blockedSwitch.leaving ? "Hay algo sin guardar" : UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
             <p>
               {blockedSwitch.leaving
                 ? "Lo último que marcaste en tu grupo aún no se guarda. Si sales ahora, se pierde."
