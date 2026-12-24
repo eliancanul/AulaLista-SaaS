@@ -147,3 +147,10 @@ def test_the_date_is_the_one_in_central_mexico():
     )
     text = PdfReader(BytesIO(raw)).pages[0].extract_text()
     assert "21/12/2026" in text and "22/12/2026" not in text
+
+
+def test_two_words_joined_by_the_model_are_read_apart():
+    raw = deepcopy(COTEJO)
+    raw["indicadores"][0]["corto"] = "SumaResta"
+    listed = " ".join(_pages(raw, _group(2)))
+    assert "Suma resta" in listed and "SumaResta" not in listed

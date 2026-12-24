@@ -298,7 +298,7 @@ def document_payload(
 
 def check_generated_pdf(title: str, pdf: bytes) -> tuple[ValidatedDocumentBytes, int]:
     """Valida un PDF hecho por Luna y cuenta sus páginas, antes de abrir la transacción."""
-    plain_title = re.sub(r"[^A-Za-z0-9áéíóúÁÉÍÓÚñÑüÜ-]+", " ", title).strip()[:100]
+    plain_title = re.sub(r"[^A-Za-z0-9áéíóúÁÉÍÓÚñÑüÜ.,ºª-]+", " ", title).strip()[:100]
     validated = sniff_and_validate_document(
         filename=f"{plain_title or 'Material de Luna'}.pdf", raw=pdf
     )
