@@ -7,7 +7,7 @@ import { GroupWorkspaceView, formatGroupLabel, monthlyDelivery } from "../src/ac
 import { DeliveryDocument } from "../src/acenta/grupo/DeliveryDocument";
 import { applyPeriodEdit } from "../src/acenta/grupo/SchoolYearView";
 import { MemoryGroupRepository, buildGroupState } from "../src/acenta/grupo/demo";
-import { LunaCard } from "../src/acenta/luna";
+import { LunaCard, type LunaTurn } from "../src/acenta/luna";
 import { json, session } from "./acenta-fixtures";
 
 describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () => {
@@ -247,7 +247,9 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
     expect(deliveryDocHtml).toContain("Primaria Reforma · 4.º A");
     expect(deliveryDocHtml).not.toContain("·  ·");
 
-    const lunaCardHtml = renderToStaticMarkup(
+    const attendance = { kind: "attendance" as const, date: base.today, affectedIds: [], disambiguations: [] };
+    const gone = { studentId: "ya-no-esta" };
+    const cardWith = (payload: LunaTurn["payload"], empty = false) => renderToStaticMarkup(
       createElement(LunaCard, {
         turn: {
           id: "t1",
@@ -256,10 +258,10 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
           assistantText: "Listo.",
           mentions: [],
           status: "saved",
-          payload: { kind: "attendance", date: base.today, affectedIds: [], disambiguations: [] },
+          payload,
           hasDirectControls: true,
         },
-        state: repo.snapshot(),
+        state: empty ? { ...repo.snapshot(), students: [] } : repo.snapshot(),
         repo,
         activeSplitTurnId: null,
         handlers: {
@@ -277,6 +279,12 @@ describe("Incorporación, alta con ciclo y confirmaciones exactas (#189)", () =>
         },
       }),
     );
+    const lunaCardHtml = cardWith(attendance);
+    // Una corrección de quien ya no está no enseña el nombre de otro alumno ni falla con el grupo vacío.
+    for (const empty of [false, true]) {
+      expect(cardWith({ ...attendance, correctionDiff: { ...gone, from: "absent", to: "present" } }, empty)).toContain("Alumno eliminado");
+      expect(cardWith({ ...attendance, kind: "annex", annexId: base.annexes[0]!.id, annexNumber: 1, correctionDiff: { ...gone, from: "No cumplió", to: "Cumplió" } }, empty)).toContain("Alumno eliminado");
+    }
     expect(lunaCardHtml).toContain("4.º A · Primaria Reforma");
     expect(lunaCardHtml).not.toContain("> · Primaria Reforma<");
   });

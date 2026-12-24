@@ -55,6 +55,14 @@ describe("Escuela", () => {
     expect(attendance([], [])).toMatchObject({ status: "empty", badge: "Sin registros" });
   });
 
+  it("la conducta sin anotaciones sólo está lista si se pasó lista algún día", () => {
+    const state = { ...buildGroupState(), behavior: [] };
+    const behavior = (attendanceTaken: string[], attendance = state.attendance) =>
+      deliveryParts(monthlyDelivery({ ...state, attendance, attendanceTaken }, "2026-11")).find((p) => p.id === "behavior")!;
+    expect(behavior(state.attendanceTaken)).toMatchObject({ detail: "Sin incidentes", badge: "Lista" });
+    expect(behavior([], [])).toMatchObject({ detail: "Aún no se pasa lista", badge: "Sin registros" });
+  });
+
   it("reúne los grupos por escuela aunque no lleguen seguidos", () => {
     const groups = groupsBySchool([space("a", "s1", "Uno"), space("b", "s2", "Dos"), space("c", "s1", "Uno")]);
     expect(groups.map((s) => [s.name, s.groups.map((g) => g.id)])).toEqual([

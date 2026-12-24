@@ -188,6 +188,8 @@ function AttendanceCardBody({
   handlers: LunaCardHandlers;
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Quien se borró de la lista ya no tiene nombre que enseñar; nunca el de otro alumno.
+  const corrected = state.students.find((s) => s.id === payload.correctionDiff?.studentId);
   const active = useMemo(
     () => state.students.filter((s) => enrolledOn(s, payload.date)).sort(byList),
     [state.students, payload.date],
@@ -231,9 +233,7 @@ function AttendanceCardBody({
       {payload.correctionDiff && (
         <div className="luna-diff-row">
           <span className="luna-diff-name">
-            {displayShortStudent(
-              state.students.find((s) => s.id === payload.correctionDiff!.studentId) ?? active[0]!,
-            )}
+            {corrected ? displayShortStudent(corrected) : "Alumno eliminado"}
           </span>
           <span className="luna-old">{ATT_LABEL[payload.correctionDiff.from]}</span>
           <span className="luna-arrow" aria-hidden="true">→</span>
@@ -362,6 +362,8 @@ function AnnexCardBody({
   handlers: LunaCardHandlers;
 }) {
   const annex = state.annexes.find((a) => a.id === payload.annexId);
+  // Quien se borró de la lista ya no tiene nombre que enseñar; nunca el de otro alumno.
+  const corrected = state.students.find((s) => s.id === payload.correctionDiff?.studentId);
   const active = useMemo(
     () => state.students.filter((s) => enrolledOn(s, payload.date)).sort(byList),
     [state.students, payload.date],
@@ -410,9 +412,7 @@ function AnnexCardBody({
       {payload.correctionDiff && (
         <div className="luna-diff-row">
           <span className="luna-diff-name">
-            {displayShortStudent(
-              state.students.find((s) => s.id === payload.correctionDiff!.studentId) ?? active[0]!,
-            )}
+            {corrected ? displayShortStudent(corrected) : "Alumno eliminado"}
           </span>
           <span className="luna-old">{payload.correctionDiff.from}</span>
           <span className="luna-arrow" aria-hidden="true">→</span>

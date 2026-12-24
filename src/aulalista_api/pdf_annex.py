@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from io import BytesIO
 from typing import Any
 from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 from pypdf import PdfReader, PdfWriter
@@ -983,8 +984,8 @@ def render_test_page_pdf(
     """Render a 1-page US Letter verification sheet for Epson Email Print."""
     stamp = (
         (generated_at or datetime.now(UTC))
-        .astimezone(UTC)
-        .strftime("%Y-%m-%d %H:%M UTC")
+        .astimezone(ZoneInfo("America/Mexico_City"))
+        .strftime("%d/%m/%Y %H:%M")
     )
     doc_payload = {
         "title": "Hoja de prueba · Impresión",
@@ -995,7 +996,7 @@ def render_test_page_pdf(
             "correctamente conectada y lista para imprimir anexos automáticamente."
         ),
         "content": {
-            "subtitle": f"Generada el {stamp}",
+            "subtitle": f"Generada el {stamp} (hora del centro de México)",
             "student_header_fields": ["Docente", "Fecha"],
             "sections": [
                 {

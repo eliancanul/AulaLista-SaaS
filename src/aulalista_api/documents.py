@@ -55,6 +55,10 @@ from aulalista_api.worksheet_rules import SOURCE_MARK, sheets_outline
 LUNA_DOCUMENT_ENGINE = "luna"
 
 
+# Más de un ciclo escolar: lo que no sale en la lista, la docente ya no lo puede abrir.
+MAX_LISTED_DOCUMENTS = 1000
+
+
 class TeacherDocument(Base):
     __tablename__ = "teacher_document"
     __table_args__ = (
@@ -446,7 +450,7 @@ class DocumentService:
                 select(TeacherDocument)
                 .where(TeacherDocument.scope_id == scope_id)
                 .order_by(TeacherDocument.created_at.desc())
-                .limit(60)
+                .limit(MAX_LISTED_DOCUMENTS)
             ).all()
             return {"items": [document_payload(r, include_text=False) for r in rows]}
 
