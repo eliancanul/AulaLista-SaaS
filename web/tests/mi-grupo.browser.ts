@@ -171,6 +171,7 @@ test("Alumnos: la lista pegada se revisa antes de agregar y no se pierde al solt
   await dialog.getByRole("button", { name: "Pegar la lista" }).click();
   const box = dialog.getByRole("textbox", { name: /Un nombre por renglón/ });
   await box.fill("Pech\tUc\tLucía\nTun\tMay\tJoel\nTun\tMay\tJoel");
+  await dialog.getByRole("checkbox", { name: /columnas separadas/ }).check();
   await expect(dialog.getByRole("list", { name: "Nombres que se van a agregar" }).getByRole("listitem")).toHaveText(["Pech Uc Lucía", "Tun May Joel", "Tun May Joel"]);
   await expect(dialog.getByRole("status")).toContainText("Repetidos: Tun May Joel");
 

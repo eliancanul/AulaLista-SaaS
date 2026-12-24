@@ -488,6 +488,7 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
   const empty = state.students.length === 0;
   const [mode, setMode] = useState<"one" | "list">(empty ? "list" : "one");
   const [roster, setRoster] = useState("");
+  const [joinColumns, setJoinColumns] = useState(false);
   const [surnames, setSurnames] = useState("");
   const [given, setGiven] = useState("");
   const [sex, setSex] = useState<StudentSex | "">("");
@@ -496,7 +497,7 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
   );
   const [error, setError] = useState("");
   const ids = { surnames: useId(), given: useId(), sex: useId(), date: useId(), roster: useId() };
-  const parsed = parseStudentRosterText(roster, { maxStudents: Math.max(0, MAX_ROSTER_STUDENTS - active) });
+  const parsed = parseStudentRosterText(roster, { maxStudents: Math.max(0, MAX_ROSTER_STUDENTS - active), joinColumns });
   const count = parsed.names.length;
   // Un nombre repetido puede ser cierto: se avisa, no se quita.
   const known = new Set(state.students.map((s) => sameName(s.name)));
@@ -570,6 +571,12 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
               {parsed.truncated > 0 && ` Sobran ${parsed.truncated}: un grupo tiene hasta ${MAX_ROSTER_STUDENTS}.`}
               {repeated.length > 0 && ` Repetidos: ${repeated.join(", ")}.`}
             </p>
+            {parsed.splitName && (
+              <label className="gp-checkbox">
+                <input type="checkbox" checked={joinColumns} onChange={(e) => setJoinColumns(e.target.checked)} />
+                <span>Mi lista trae apellidos y nombre en columnas separadas</span>
+              </label>
+            )}
             {count > 0 && (
               <ol className="gp-roster-preview" tabIndex={0} aria-label="Nombres que se van a agregar">
                 {parsed.names.map((name, i) => <li key={i}>{name}</li>)}

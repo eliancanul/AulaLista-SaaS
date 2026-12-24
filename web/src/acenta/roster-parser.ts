@@ -15,6 +15,8 @@ export interface ParsedRosterResult {
   truncated: number;
   skippedHeaders: number;
   droppedExtraColumns: boolean;
+  /** Hay otras columnas que podrían ser parte del nombre: se le pregunta a la docente. */
+  splitName?: boolean;
 }
 
 const CURP_RE = /^[A-Z]{4}\d{6}(?:[HMX][A-Z]{5}[A-Z0-9]\d|[A-Z0-9]{8})$/i;
@@ -33,7 +35,7 @@ const STANDALONE_HEADER_RE =
   /^(?:no\.?|n[úu]m\.?|#|n[úu]mero|lista|nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]s?|estudiantes?|apellidos?(?:\s+y\s+nombres?)?|lista\s+de\s+alumn[oa]s?|grupo|curp|tel[ée]fono|correo|email|e-mail|sexo|g[ée]nero|edad|observaciones)$/i;
 
 const NAME_HEADER_RE =
-  /^(?:nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]|estudiante|apellidos?\s+y\s+nombre(?:\(s\))?|nombre\s+y\s+apellidos?)$/i;
+  /^(?:nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]s?|estudiantes?|apellidos?\s+y\s+nombre(?:\(s\))?|nombre\s+y\s+apellidos?)$/i;
 const FIRST_NAME_HEADER_RE = /^(?:nombre(?:\(s\))?|nombres?)$/i;
 const SURNAME_HEADER_RE = /^(?:apellidos?|apellido\s+paterno|primer\s+apellido|paterno)$/i;
 const SECOND_SURNAME_HEADER_RE = /^(?:apellido\s+materno|segundo\s+apellido|materno)$/i;
@@ -158,26 +160,30 @@ interface ColumnPlan {
   headerRow: boolean;
   nameCols: number[];
   droppedExtra: boolean;
+  split?: boolean;
 }
 
-/** «Pech | Uc | Lucía»: si la mejor columna no trae el nombre completo, se une con las de junto que también son nombres. */
-function withNeighbors(best: number, rows: string[][], maxCols: number): number[] {
-  const words = rows.map((r) => (r[best] ?? "").trim().split(/\s+/).filter(Boolean).length).filter((n) => n > 0);
-  const average = words.reduce((sum, n) => sum + n, 0) / Math.max(1, words.length);
-  if (average >= 3) return [best];
+/**
+ * «Pech | Uc | Lucía»: columnas que parecen un solo nombre partido. Podrían ser del alumno y de su tutora,
+ * así que nunca se unen solas: se proponen y decide la docente.
+ */
+function splitNameColumns(best: number, rows: string[][], maxCols: number, header: string[]): number[] | null {
+  const cells = (col: number) => rows.map((r) => (r[col] ?? "").trim()).filter(Boolean);
+  const short = cells(best).filter((cell) => cell.split(/\s+/).length < 3).length;
+  if (short * 2 <= cells(best).length) return null;
   const isName = (col: number) => {
-    const cells = rows.map((r) => (r[col] ?? "").trim()).filter(Boolean);
-    return cells.length * 2 > rows.length && cells.every((cell) => !looksNonNameValue(cell) && !/\d/.test(cell));
+    if (SENSITIVE_OR_META_HEADER_RE.test(header[col] ?? "")) return false;
+    const own = cells(col);
+    return own.length * 2 > rows.length && own.every((cell) => !looksNonNameValue(cell) && !SENSITIVE_OR_META_HEADER_RE.test(cell));
   };
   let from = best;
   let to = best;
   while (from > 0 && isName(from - 1)) from--;
   while (to < maxCols - 1 && isName(to + 1)) to++;
-  // Más de tres columnas ya no es un nombre partido.
-  return to - from < 3 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [best];
+  return to > from ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : null;
 }
 
-function planColumns(rows: string[][]): ColumnPlan {
+function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
   const first = rows[0] ?? [];
   const headerMatches = first.filter(
     (c) =>
@@ -190,7 +196,10 @@ function planColumns(rows: string[][]): ColumnPlan {
 
   const isHeader =
     first.length >= 2 &&
-    headerMatches >= Math.max(1, Math.ceil(first.length / 2));
+    headerMatches >= Math.max(1, Math.ceil(first.length / 2)) &&
+    // «Pech Uc Lucía | USAER» es un alumno, no un encabezado.
+    (headerMatches === first.filter(Boolean).length ||
+      first.some((c) => [NAME_HEADER_RE, FIRST_NAME_HEADER_RE, SURNAME_HEADER_RE].some((rule) => rule.test(c))));
 
   if (isHeader) {
     const surname1 = first.findIndex((c) => SURNAME_HEADER_RE.test(c));
@@ -238,17 +247,19 @@ function planColumns(rows: string[][]): ColumnPlan {
       bestCol = col;
     }
   }
-  const nameCols = withNeighbors(bestCol, dataRows.slice(0, 20), maxCols);
+  const split = splitNameColumns(bestCol, dataRows.slice(0, 20), maxCols, isHeader ? first : []);
+  const nameCols = joinColumns && split ? split : [bestCol];
   return {
     headerRow: isHeader,
     nameCols,
     droppedExtra: maxCols > nameCols.length,
+    split: split !== null,
   };
 }
 
 export function parseStudentRosterText(
   raw: string,
-  options?: { maxStudents?: number },
+  options?: { maxStudents?: number; joinColumns?: boolean },
 ): ParsedRosterResult {
   const maxStudents = options?.maxStudents ?? MAX_ROSTER_STUDENTS;
   const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -271,10 +282,12 @@ export function parseStudentRosterText(
   const detected: string[] = [];
   let skippedHeaders = 0;
   let droppedExtraColumns = false;
+  let splitName = false;
 
   if (delimiter) {
     const rows = rawLines.map((line) => parseDelimitedLine(line, delimiter));
-    const plan = planColumns(rows);
+    const plan = planColumns(rows, options?.joinColumns ?? false);
+    splitName = plan.split ?? false;
     droppedExtraColumns = plan.droppedExtra;
     const startIdx = plan.headerRow ? 1 : 0;
     if (plan.headerRow) skippedHeaders += 1;
@@ -320,5 +333,6 @@ export function parseStudentRosterText(
     truncated: Math.max(0, detected.length - limited.length),
     skippedHeaders,
     droppedExtraColumns,
+    splitName,
   };
 }

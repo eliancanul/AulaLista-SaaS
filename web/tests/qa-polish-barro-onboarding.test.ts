@@ -235,10 +235,21 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
   it.each([
     ["tres columnas", "Pech\tUc\tLucía María\nTun\tMay\tJoel", ["Pech Uc Lucía María", "Tun May Joel"]],
     ["apellidos y nombre", "1\tPech Uc\tLucía\tF\n2\tTun May\tJoel\tM", ["Pech Uc Lucía", "Tun May Joel"]],
-    ["nombre completo y tutora", "Pech Uc Lucía\tCarmen Uc\nTun May Joel\tRosa May", ["Pech Uc Lucía", "Tun May Joel"]],
-    ["sin encabezado y con teléfono", "Pech Uc\tLucía\t9991234567\nTun May\tJoel\t9997654321", ["Pech Uc Lucía", "Tun May Joel"]],
-  ])("columnas de Excel sin encabezado, %s: guarda el nombre completo", (_, text, names) => {
-    expect(parseStudentRosterText(text).names).toEqual(names);
+    ["dos nombres en columnas", "Pech\tUc\tLucía\tMaría\nTun\tMay\tJoel\tIván", ["Pech Uc Lucía María", "Tun May Joel Iván"]],
+  ])("columnas de Excel sin encabezado, %s: se unen sólo si la docente lo pide", (_, text, names) => {
+    const alone = parseStudentRosterText(text);
+    expect(alone.splitName).toBe(true);
+    expect(alone.names).not.toEqual(names);
+    expect(parseStudentRosterText(text, { joinColumns: true }).names).toEqual(names);
+  });
+
+  it.each([
+    ["tutora", "Pech Uc Lucía\tCarmen Uc\nTun May Joel\tRosa May\nKu Inés\tMarta Ku", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["colonia", "Pech Uc Lucía\tCentro\nTun May Joel\tCentro\nKu Inés\tCentro", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["apoyo", "Pech Uc Lucía\tUSAER\nTun May Joel\tNinguno\nKu Inés\tNinguno", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["tutora con encabezado", "No.\tAlumnos\tTutor\n1\tLucía Pech\tCarmen Uc\n2\tJoel Tun\tRosa May", ["Lucía Pech", "Joel Tun"]],
+  ])("la columna de %s nunca entra en el nombre", (_, text, names) => {
+    for (const joinColumns of [false, true]) expect(parseStudentRosterText(text, { joinColumns }).names).toEqual(names);
   });
 
   it("agrega la lista en una sola operación y sin inventar datos del alumno", () => {
