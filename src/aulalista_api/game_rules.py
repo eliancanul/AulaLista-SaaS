@@ -44,8 +44,16 @@ _MAKE_RE = re.compile(
     r"|creame|genera|generame|disena|necesito|quiero|quisiera|ocupo|agrega|agregale"
     r"|ponme|ponle|pasame)\b"
 )
+# Sólo lo que de verdad pregunta: «Que el memorama tenga 10 pares» es una corrección.
 _QUESTION_RE = re.compile(
-    r"^\W*(que|como|para que|cuale?s?|por que|cuando|donde|en que|explica\w*|dime (que|como))\b"
+    r"^\W*(?:(?:oye|luna|hola)\W+)*(?:"
+    r"que (?:es|son|significa|diferencia|necesito para jugar)\b"
+    r"|como (?:se|puedo|podria|hago|funciona\w*|jueg\w*|jugamos)\b"
+    r"|para que (?:es|son|sirven?)\b"
+    r"|cuale?s? (?:es|son)\b"
+    r"|por que (?:es|son|sirven?|ayudan?|se llama)\b"
+    r"|(?:explica\w*|dime|cuentame)\W+(?:que (?:es|son)|como|para que|las reglas|cuales)\b"
+    r"|(?:cuando|donde|en que)\b)"
 )
 
 
@@ -127,14 +135,19 @@ class GameError(Exception):
     """Motivo, en palabras, por el que el juego no se puede entregar."""
 
 
-_OPERATION_RE = re.compile(r"\d+(?:\s*[+\-−–×xX*·÷]\s*\d+)+")
+_OPERATION_RE = re.compile(r"\d+(?:\s*[+\-−–×xX*·∙÷]\s*\d+)+")
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
-_ASKING_RE = re.compile(r"^¿?\s*cu[aá]nto (?:es|son|da)\s+|[=?¿\s]+$", re.IGNORECASE)
+_ASKING_RE = re.compile(
+    r"^[¿=\s]*(?:cu[aá]nto (?:es|son|da)\s+)?|(?:\s(?:es|son|da)(?: igual a)?)?[=?¿_\s]+$",
+    re.IGNORECASE,
+)
 
 
 def _bare(text: str) -> str:
     """«¿Cuánto es 1,000 + 2?» → «1000 + 2»."""
-    text = _ASKING_RE.sub("", _ASKING_RE.sub("", text.strip())).strip()
+    text = _ASKING_RE.sub("", f"{text} ")
+    # «12 / 4» es división; «1/4», una fracción.
+    text = re.sub(r"(?<=\d)\s+/\s+(?=\d)", " ÷ ", text)
     return re.sub(r"(?<=\d)[,\u00a0\u202f ](?=\d{3}(?!\d))", "", text)
 
 
@@ -179,7 +192,9 @@ def _name(text: str) -> str:
     return re.sub(r"^(el|la|los|las|un|una) ", "", _fold(text).strip(" .¡!¿?"))
 
 
-_META_RE = re.compile(r"\b(dibujo|imagen) (no|invalid|sin)|\bsin (dibujo|imagen)")
+_META_RE = re.compile(
+    r"\b(dibujo|imagen) (no (hay|existe|disponible)\b|invalid)|\bsin (dibujo|imagen)\b(?=\W*$)"
+)
 
 
 def _check_faces(groups: Sequence[Sequence[Any]]) -> None:
@@ -218,8 +233,8 @@ _FAMILY_RE = re.compile(
     r"(mi |la |el )?(mama|papa|madre|padre|abuel[oa]|herman[oa]|ti[oa]|hij[oa]|bebe)s?"
 )
 _CHORE_RE = re.compile(
-    r"\b(cocina|sala|comedor|bano|patio|recamara|jardin|garaje|cochera|casa|cocinar?"
-    r"|lava(r|ndo)?|limpia(r|ndo)?|barre(r)?|plancha(r)?|trabaja(r)?|cuida(r)?)\b"
+    r"(?<!\bse )\b(cocina|sala|comedor|bano|patio|recamara|jardin|garaje|cochera|casa|cocinar?"
+    r"|lava(r|ndo)?|limpia(r|ndo)?|barre(r)?|plancha(r)?|trabaja(r)?)\b"
 )
 
 
@@ -275,6 +290,10 @@ def _check_soup(game: Sopa, early: bool) -> None:
             if short in long or short in long[::-1]:
                 raise GameError(f"«{short}» está repetida o dentro de «{long}».")
         words.append(word)
+        if not isinstance(clue.pista, CaraDibujo) and word in re.findall(
+            r"[A-ZÑ]+", grid_word(clue.pista.texto)
+        ):
+            raise GameError(f"La pista de «{clue.respuesta}» dice la respuesta.")
         if isinstance(clue.pista, CaraDibujo):
             name = ICONS[clue.pista.dibujo].nombre
             if word != grid_word(name):
@@ -309,7 +328,10 @@ def build_game(raw: Any, *, early: bool) -> Game:
     elif isinstance(game, Loteria):
         distinct = {c.casilla.model_dump_json(): c.casilla for c in game.cartas}
         _check_faces([[face] for face in distinct.values()])
-        sung = [_fold(card.cantar).strip(" .¡!¿?") for card in game.cartas]
+        sung = [
+            re.sub(r"\s", "", _bare(_fold(card.cantar))).strip(".¡!¿?")
+            for card in game.cartas
+        ]
         if len(set(sung)) < len(sung):
             raise GameError("Hay dos cartas que se cantan igual.")
         _check_sums(

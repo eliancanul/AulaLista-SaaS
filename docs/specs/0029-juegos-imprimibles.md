@@ -46,7 +46,7 @@ En otro corte, «Herramientas» dejará de abrir el formulario de plantillas y p
 
 ## Precisiones de la implementación
 
-- Preguntar cómo se juega no lo ofrece; un juego recién entregado sigue abierto a correcciones. «Las fichas de la lotería» no pide además una hoja de trabajo.
+- Preguntar cómo se juega o qué es no lo ofrece; un juego recién entregado sigue abierto a correcciones. «Las fichas de la lotería» no pide además una hoja de trabajo; «una hoja con una sopa de letras y 5 sumas» puede querer las dos y se ofrecen ambas.
 - Preescolar usa la sopa chica. Secundaria, multigrado y grado no reconocido, la grande.
 - Una pista con dibujo vale en cualquier grado y su respuesta es el nombre del dibujo. La instrucción de la sopa la escribe el código.
 - La sopa se lee a la derecha, hacia abajo y, desde 3.º, en diagonal (al menos una). «Una sola vez» y las groserías se revisan en las ocho direcciones.

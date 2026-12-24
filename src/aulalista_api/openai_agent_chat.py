@@ -874,9 +874,7 @@ def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
         # Sólo faltaba el instrumento o el juego: lo demás se queda como salió.
         if first.instrument_failure and second.instrument is not None:
             first = replace(first, instrument=second.instrument, instrument_failure="")
-        if first.game_failure and second.game is not None:
-            first = replace(first, game=second.game, game_failure="")
-        return first
+        return _with_game(first, first, second, first.game or second.game)
     titles = {sheet.title for sheet in second.sheets}
     data = [sheet.worksheet for sheet in second.sheets]
     kept = [
@@ -904,11 +902,22 @@ def _merge_attempts(first: _Attempt, second: _Attempt) -> _Attempt:
         base = replace(second, title=title, sheets=sheets, failures=failures)
         made = second.instrument or first.instrument
         played = second.game or first.game
-    return replace(
+    base = replace(
         base,
         instrument=made,
         instrument_kind=first.instrument_kind or second.instrument_kind,
+    )
+    return _with_game(base, first, second, played)
+
+
+def _with_game(
+    base: _Attempt, first: _Attempt, second: _Attempt, played: Game | None
+) -> _Attempt:
+    """El juego que quedó o, si falló en cualquiera de los dos intentos, su aviso."""
+    return replace(
+        base,
         game=played,
+        game_failure="" if played else first.game_failure or second.game_failure,
         game_name=first.game_name or second.game_name,
     )
 
@@ -1199,7 +1208,7 @@ class OpenAIAgentChatProvider:
 
         lost = max(len(chosen.failures), first.asked - len(chosen.sheets))
         lost_instrument = bool(first.instrument_failure) and chosen.instrument is None
-        lost_game = bool(first.game_failure) and chosen.game is None
+        lost_game = bool(chosen.game_failure)
         sheets = chosen.sheets
         if chosen.document is None and not asks_several_sheets(messages):
             # Con material, las sesiones citan cada hoja por su título: no se unen.

@@ -96,6 +96,21 @@ def test_all_the_cards_of_a_game_share_one_size():
     assert small < alone == 44
 
 
+def test_the_common_size_is_the_one_printed(monkeypatch):
+    used = []
+    centered = pdf_game._centered
+    monkeypatch.setattr(
+        pdf_game,
+        "_centered",
+        lambda *a: (used.append(a[3]), centered(*a))[1],
+    )
+    raw = deepcopy(MEMORAMA)
+    raw["pares"][0]["b"] = {"texto": "Produce alimento con luz"}
+    _pages(raw)
+    # Dos veces: al validar y al imprimir.
+    assert len(used) == 16 and len(set(used)) == 1
+
+
 def test_the_lottery_pdf_prints_the_boards_and_the_cards_to_sing():
     pages = _pages(LOTERIA, students=28)
     assert len(pages) == 5
@@ -170,7 +185,17 @@ def test_generation_that_cannot_work_stops_with_a_reason(monkeypatch):
         soup(["ABCDEFGH" * 2], True, random.Random(1))
 
 
-def test_the_soup_pdf_has_clues_and_an_answer_page():
+def test_the_soup_pdf_has_clues_and_an_answer_page(monkeypatch):
+    class ovals:
+        count = 0
+
+    rotate = pdf_game.Sheet("x").canvas.__class__.rotate
+
+    def counted(canvas, angle):
+        ovals.count += 1
+        rotate(canvas, angle)
+
+    monkeypatch.setattr("reportlab.pdfgen.canvas.Canvas.rotate", counted)
     first, answers = _pages(SOPA)
     assert "Nombre:" in first and "Fecha:" in first and "diagonal" in first
     for clue in SOPA["pistas"]:
@@ -179,6 +204,7 @@ def test_the_soup_pdf_has_clues_and_an_answer_page():
     assert "vapor" not in first.split() and "nube" not in first.split()
     assert "Respuestas · para la docente" in answers
     assert all(clue["respuesta"] in answers for clue in SOPA["pistas"])
+    assert ovals.count == 2 * len(SOPA["pistas"])  # al validar y al imprimir
     early_first, _ = _pages(DRAWN_SOPA, early=True)
     assert "diagonal" not in early_first and "pato" not in early_first
 

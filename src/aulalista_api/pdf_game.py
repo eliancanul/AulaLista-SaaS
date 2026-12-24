@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import unicodedata
 from collections.abc import Sequence
 
@@ -410,7 +411,7 @@ def _loteria(sheet: Sheet, game: Loteria, students: int, rng: random.Random) -> 
         else:
             text = answer.texto
             # «= 24» sólo cuando lo cantado es una cuenta y la casilla su resultado.
-            if text.isdigit() and any(ch in "+−-×÷" for ch in card.cantar):
+            if text.isdigit() and re.search(r"\d\s*[+−×x÷*-]\s*\d", card.cantar):
                 text = f"= {text}"
             size, lines = _fit(sheet, text, 16, 14, w - 16, 44, BODY)
             _centered(sheet, x + w / 2, y + h - 30, size, lines, BODY)

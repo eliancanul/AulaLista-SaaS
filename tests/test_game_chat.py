@@ -142,6 +142,22 @@ def test_without_a_list_there_are_twelve_boards(auth_factory):
         assert "Tablero 12" in printed and "Tablero 13" not in printed
 
 
+def test_the_saved_soup_is_the_one_of_its_grade(auth_factory, monkeypatch):
+    factory, sender = auth_factory
+    with factory() as client:
+        client.app.state.agent_chat._explicit_provider = OpenAIAgentChatProvider(
+            api_key="x", transport=Model(reply(SOPA), reply(SOPA))
+        )
+        base, _, ask = _teacher_chat(
+            client, sender, "juego-grado@example.test", ["Matemáticas"]
+        )
+        (late,) = ask("Hazme una sopa de letras").json()["turn"]["documents"]
+        monkeypatch.setattr(agent_chat, "early_grade", lambda grade, school: True)
+        (early,) = ask("Hazme otra sopa de letras").json()["turn"]["documents"]
+        assert "diagonal" in _text(client, base, late)
+        assert "diagonal" not in _text(client, base, early)
+
+
 def test_counting_the_list_needs_the_same_authorization(
     auth_factory, migrated_database, monkeypatch
 ):

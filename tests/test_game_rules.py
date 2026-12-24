@@ -84,6 +84,8 @@ def user(*texts):
         "¿Me haces dos sopas de letras?",
         "Haz una planeación y un memorama",
         "¿Cómo se juega? Hazme una lotería",
+        "Para que practiquen las tablas, elabora una lotería",
+        "Para que repasen los animales, un memorama de 8 pares por favor",
     ],
 )
 def test_asking_for_a_game_offers_it(text):
@@ -113,6 +115,14 @@ def test_a_delivered_game_can_be_corrected_but_not_by_asking_about_it():
     ]
     assert wants_game(history)
     assert not wants_game([*history, *user("¿Cómo se juega?")])
+    for text in (
+        "Que el memorama tenga 10 pares",
+        "Que la lotería sea de multiplicar",
+        "¿Por qué el memorama repite pato? Cámbialo",
+        "¿Cómo que 6×4 es 25? Corrige la lotería",
+        "¿Qué te parece si al memorama le cambias los dibujos?",
+    ):
+        assert wants_game([*history, *user(text)]), text
 
 
 @pytest.mark.parametrize(
@@ -129,7 +139,14 @@ def test_a_game_does_not_drag_a_worksheet(text):
 
 
 def test_a_worksheet_next_to_a_game_is_still_offered():
-    assert wants_worksheet(user("Dame ejercicios y un memorama"))
+    for text in (
+        "Dame ejercicios y un memorama",
+        "Hazme una hoja con una sopa de letras y 5 sumas",
+        "Dame una ficha con una sopa de letras del agua y otra de sumas",
+        "Hazme una hoja para la lotería y otra de restas",
+        "Hazme una hoja con sopa de letras, 5 sumas",
+    ):
+        assert wants_worksheet(user(text)), text
 
 
 def _payload(grade, text):
@@ -252,6 +269,13 @@ def test_valid_games_are_accepted(raw):
         _change(LOTERIA, ["cartas", 0, "cantar"], "7 × 8"),
         _change(LOTERIA, ["cartas", 0, "casilla"], {"texto": "25"}),
         _pairs(("2 + 2", "5")),
+        _pairs(("3 × 4", "= 13")),
+        _pairs(("3 × 4 = __", "13")),
+        _pairs(("12 / 4", "5")),
+        _pairs(("3 ∙ 4", "13")),
+        _pairs(("6 × 4 es", "25")),
+        _change(LOTERIA, ["cartas", 0], {"cantar": "7×8", "casilla": {"texto": "56"}}),
+        _change(SOPA, ["pistas", 0, "pista"], {"texto": "El vapor sube"}),
         _pairs(("manzana", "dibujo inválido")),
         _pairs(("Mamá", "Cocina")),
         _pairs(("lavar ropa", "la abuela")),
@@ -316,6 +340,11 @@ def test_two_cards_may_share_a_cell_but_nine_must_differ():
         ("999 + 1", "1,000"),
         ("3 + 3", "2 × 3"),
         ("cocina", "ahí guisamos"),
+        ("papa", "se cocina al horno"),
+        ("bebé", "lo cuida su mamá"),
+        ("radio", "se oye sin imagen fija"),
+        ("1/2", "un medio"),
+        ("12 / 4", "3"),
         ("abuela", "mamá de mi papá"),
     ],
 )
@@ -425,6 +454,22 @@ def test_the_game_retry_never_erases_sheets_or_material():
     assert result.game is not None and result.text == "Va."
     assert result.document.markdown.startswith("# Plan")
     assert [s.title for s in result.sheets] == ["Cuenta hasta 10"]
+
+
+def test_the_retry_without_material_keeps_the_game_and_a_late_failure_is_said():
+    _, result = _generate(
+        reply(MEMORAMA, [BAD], content="# Plan\n\n" + "Texto. " * 60),
+        reply(None, [sheet()]),
+        text="Planea, haz un memorama y dame ejercicios",
+    )
+    assert result.game is not None and len(result.sheets) == 1
+    # El juego llegó hasta el reintento, y mal.
+    _, result = _generate(
+        reply(None, [BAD]),
+        reply(TWICE, [sheet()], message="Listo, aquí está todo."),
+        text="Haz un memorama y dame ejercicios",
+    )
+    assert result.game is None and "El memorama no salió" in result.text
 
 
 @pytest.mark.parametrize("again", [None, TWICE])
