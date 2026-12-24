@@ -296,6 +296,17 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     expect(parseStudentRosterText("Pech\tUc\tLucía\tPEUL800101AB1\nTun\tMay\tJoel\tTUMJ800101AB2", { joinColumns: true }).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
   });
 
+  it.each([
+    "Grupo\t3A\nNombre\tMamá\nPech Uc Lucía\tCarmen Uc May\nTun May Joel\tRosa Ku Tun",
+    "Grupo,3A\nNombre,Tutor\nPech Uc Lucía,Carmen Uc May\nTun May Joel,Rosa Ku Tun",
+    "Turno\tMatutino\nAlumnos\tObservaciones\nPech Uc Lucía\tUsa lentes\nTun May Joel\t",
+    "No.\tLista\tEdad\n1\tPech Uc Lucía\t8\n2\tTun May Joel\t8",
+    "Pech Uc Lucía\tMamá\nTun May Joel\tPapá",
+    "1\tPech Uc Lucía\tMamá\tUSAER\n2\tTun May Joel\tAbuela\t",
+  ])("ni los datos del grupo ni el parentesco esconden a los alumnos: %j", (text) => {
+    expect(parseStudentRosterText(text).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
   it("«Alumno,» como título sobre una tabla numerada conserva a todos", () => {
     expect(parseStudentRosterText("Alumno,\n1,Pech Uc Lucía\n2,Tun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
     // Con otro encabezado no es un título: no se toman los nombres de los tutores.

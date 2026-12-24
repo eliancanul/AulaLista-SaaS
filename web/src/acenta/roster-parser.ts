@@ -46,7 +46,7 @@ const SENSITIVE_OR_META_HEADER_RE =
   /^(?:no\.?|n[úu]m\.?|#|n[úu]mero|lista|curp|rfc|tel[ée]fono|tel\.?|cel\.?|celular|m[óo]vil|whatsapp|correo(?:\s+electr[óo]nico)?|email|e-mail|domicilio|direcci[óo]n|tutor(?:a|es)?|madre|padre|mam[áa]|pap[áa]|sexo|g[ée]nero|edad|fecha(?:\s+de\s+nacimiento)?|grado|grupo|turno|promedio|calificaci[óo]n|observaciones|notas|usaer|bap)$/i;
 
 /** Lo que una escuela anota en la fila de cada alumno: solo, no prueba que la fila sea un encabezado. */
-const SUPPORT_VALUE_RE = /^(?:usaer|bap)$/i;
+const SUPPORT_VALUE_RE = /^(?:usaer|bap|tutor(?:a|es)?|madre|padre|mam[áa]|pap[áa])$/i;
 const HEADER_WORD_RE = /\b(?:nombres?|alumn[oa]s?|estudiantes?|apellidos?|nom|niñ[oa]s)\b/i;
 
 function stripControlChars(value: string): string {
@@ -253,8 +253,8 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
   let bestCol = 0;
   let bestScore = -1;
   for (let col = 0; col < maxCols; col++) {
-    // «Apellidos | Tutor»: el encabezado ya dice que esa columna no es del alumno.
-    if (isHeader && SENSITIVE_OR_META_HEADER_RE.test(first[col] ?? "")) continue;
+    // «Apellidos | Tutor»: el encabezado ya dice que esa columna no es del alumno. «Grupo | 3A» no lo dice.
+    if (isHeader && first.some(isNameHeader) && SENSITIVE_OR_META_HEADER_RE.test(first[col] ?? "")) continue;
     let score = 0;
     for (const row of dataRows.slice(0, 20)) {
       const raw = row[col] ?? "";
