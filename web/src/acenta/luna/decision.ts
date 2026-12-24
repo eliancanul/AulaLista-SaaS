@@ -203,20 +203,24 @@ const HOW_MANY = `${DID_HOW_MANY}|${WORD_COUNT} ${THEN_DID}|(?<!${LISTED})\\d+ $
  */
 const KIN = "(?:herman|prim|gemel|cuat|amig|vecin|companer)\\w+";
 const ATTENDED = "(?:falt|vin|lleg|asist)\\w+";
+const RELATIVE = `(?:${KIN}|mama|papa|abuel\\w+|ti[oa]s?|tutor\\w*)`;
 const MISSED = `(?:falt\\w+|no ${ATTENDED})`;
 const NEW_KID = "(?:nin|alumn|chic|companer)[oa] nuev[oa]";
 const UNNAMED = [
   `sus? (?:${KIN}|equipo) (?:tampoco|tambien|igual)`,
   `(?:tambien|tampoco) (?:(?:falto|vino|llego|a) )?sus? ${KIN}`,
-  `${ATTENDED} (?:hoy )?(?:a )?${PERSON} con sus? ${KIN}`,
+  `${ATTENDED} (?:hoy )?(?:a )?${PEOPLE} (?:hoy )?con sus? ${KIN}`,
+  // «Faltó el hermano de Regina», «la mamá de Regina no vino»: no es Regina.
+  `${ATTENDED} (?:tarde )?(?:hoy )?(?:el|la|l[oa]s) ${RELATIVE} de(?=\\s+${PERSON})`,
+  `(?<=^\\W*(?:hoy )?)(?:el|la|l[oa]s) ${RELATIVE} de ${PERSON} (?:no )?${ATTENDED}`,
   `(?<=(?:\\]|\\d) )con sus? ${KIN} (?:(?:no|si|tampoco|tambien) )*${ATTENDED}`,
   "y compania",
   "(?<=(?:\\]|\\d)\\s*,?\\s*(?:y\\s+)?)etc(?:etera)?",
   `(?:y|e|ni|con) (?:(?:el|la|un|una) )?${NEW_KID}(?! \\[)`,
   `${NEW_KID} (?:y|e|ni|tampoco|tambien)`,
   // «Vino el equipo de USAER» o «y los del DIF ya saben» es una visita o un aviso.
-  `${MISSED} (?:l[oa]s del|(?:tod[oa] )?el equipo(?! de\\b))|l[oa]s del equipo(?! de\\b)`,
-  `l[oa]s del \\w+ (?:tampoco|tambien)|(?:y|ni) l[oa]s del \\w+(?=\\s*(?:[,;.]|$)|\\s+(?:no\\s+)?${ATTENDED})`,
+  `(?:${MISSED}|lleg\\w+ tarde) (?:l[oa]s del|(?:tod[oa] )?el equipo(?! de\\b))|l[oa]s del equipo(?! de\\b)`,
+  `l[oa]s del \\w+ (?:tampoco|tambien|${MISSED})|(?:y|ni) (?:l[oa]s del \\w+|el equipo \\w+)(?=\\s*(?:[,;.]|$))`,
   `(?<!\\bdel )equipo \\w+ (?:tampoco|tambien|(?:(?:no|si) )?${ATTENDED})`,
   `mas de ${COUNT} (?:deben|faltan)`,
 ].join("|");
@@ -335,6 +339,8 @@ function isStated(masked: string, claim: Claim, refs: string[]): boolean {
       !saysOf(said, claim, [ref]) &&
       direct.some((other) => !(claim === "retardo" && other === "si" && lateIsLoose(said, [ref])) && saysOf(said, other, [ref])),
   );
+  // «Quítale el retardo a Bruno» no es ponérselo.
+  if (claim !== "si" && /^\W*(?:(?:hola|oye|luna|por favor)\W+)*(?:quit|borr|elimin|cancel)(?:a|ar|e)(?:me|les?)?\b/.test(said)) return false;
   if (opposed || /\bno es (?:cierto|verdad|que)\b|\b(?:crei|pense) que\b/.test(said)) return false;
   if (claim === "si" && lateIsLoose(said, refs)) return false;
   // «Regina no faltó, Bruno sí»: ese «sí» es que Bruno faltó.
@@ -415,7 +421,7 @@ const TO_SOMEONE = new RegExp(
 /** «Faltó Bruno, el 8 está enfermo»: tras la lista empieza otra cosa, y es del último. «Faltaron Bruno y el 8 por gripa» no. */
 const OTHER_STORY = new RegExp(
   `\\b(?:falto|faltaron|no\\s+${BRIEF}${CAME}|tarde|retardo)\\s+(?:(?:hoy|ayer|a|solo)\\s+)*${PEOPLE}(?:\\s*,\\s*(?:y\\s+)?|\\s+(?:y|e|ni)\\s+)(?:a\\s+)?${PERSON}\\s+` +
-    "(?!(?:falto|faltaron|hoy(?!\\s+(?:se|no|si|ya)\\b)|ayer|otra|por(?!\\s+fin\\b)|porque|pues|ya(?=\\s+avis)|debido|l[oa]s dos|ambos|el dia|de|del|en|con|sin|y|e|ni|pero|aunque|todavia|tambien|tampoco|nuevamente|desde|juntos|solamente|nada|nomas|a la|a las|a clases?|a la escuela)\\b)[a-z]",
+    "(?!(?:falto|faltaron|hoy(?!\\s+(?:se|no|si|ya|cumpl\\w+|esta|anda|fue|tiene|trajo|expuso)\\b)|ayer|otra|por(?!\\s+fin\\b)|porque|pues|ya(?=\\s+avis)|debido|l[oa]s dos|ambos|el dia|de|del|en|con|sin|y|e|ni|pero|aunque|todavia|tambien|tampoco|nuevamente|desde|juntos|solamente|nada|nomas|a la|a las|a clases?|a la escuela)\\b)[a-z]",
 );
 /** «Bruno no trajo el anexo 14 y el 8 se portó mal»: lo del 8 es otra cosa. */
 const AFTER_ANNEX = new RegExp(
@@ -427,8 +433,15 @@ const CLOSED = new RegExp(`${PERSON}\\s+${BRIEF}(?:falto|faltaron|no\\s+${BRIEF}
 /** «El número 5»: de la lista. «La pregunta número 5», «el número 5 de la revista», «su casa es la número 5»: no se sabe. */
 const NUMBERED =
   /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\b(?:me|les?|nos)\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b(?!\s+de)|(?:este|mi)\s+(?:grupo|salon)\b))/g;
+/** «El ejercicio #5», «el 2 bloque», «las preguntas… menos la 5»: el número es del trabajo o del horario. */
+const TASK = "(?:pregunta|ejercicio|actividad|pagina|problema|hoja|leccion)";
+const TASK_NUMBER = new RegExp(
+  `\\b${TASK}(?:e?s)? (?:numero )?#?\\s*\\d|\\b${TASK}(?:e?s)\\b.*\\b${EXCEPT}\\s+(?:el|la|#)\\s*\\d|` +
+    "\\b(?:el|la)\\s+\\d{1,2}\\s+(?:bloque|sesion|clase|hora|modulo|recreo|turno|periodo|trimestre)\\b",
+);
 /** Un número con «al» o «número» del que no consta que sea de alguien. */
 function strayNumber(said: string): boolean {
+  if (TASK_NUMBER.test(said)) return true;
   const mentions = (rule: RegExp) => [...said.matchAll(rule)].length;
   return mentions(/\bal\s+\d{1,2}\b/g) > mentions(TO_SOMEONE) || mentions(/\bnumero\s+\d{1,2}\b/g) > mentions(NUMBERED) + mentions(/\banexo\s+numero\s+\d{1,2}\b/g);
 }
@@ -470,6 +483,13 @@ const claimOf = (said: string): Claim | null =>
           : /\banexo\s*\d/.test(said)
             ? "no_entregaron"
             : null;
+/** «Faltaron [A1] y Kevin», que no está en la lista. En «y Marta avisó» no se le anota nada. */
+const STRANGER = new RegExp(
+  "\\[A\\d+\\]\\s*(?:,|,?\\s(?:y|e|ni))\\s+(?!(?:Hoy|Ayer|No|Luna|Gracias|Saludos|Buen[oa]s|Por|Ok|Ya|Eso|Listo|Es)\\b)\\p{Lu}\\p{Ll}+(?:\\s\\p{Lu}\\p{Ll}+)*(?=\\s*(?:[,;.]|$)|\\s+(?:hoy|no|falt|vin|lleg|tampoco|tambi))|" +
+    "(?<=^\\W*(?:(?:[Hh]oy|[Ff]alt\\p{L}+|[Vv]in\\p{L}+|[Nn]o vin\\p{L}+)\\s+)?)(?!(?:Hoy|Ayer|No|Luna)\\b)\\p{Lu}\\p{Ll}+\\s+(?:y|e|ni)\\s+\\[A\\d+\\]|" +
+    "(?:[Ff]altaron|[Vv]inieron|[Ll]legaron)\\s+\\[A\\d+\\]\\s+(?:y|e)\\s+\\p{Ll}{3,}[\\s.]*$",
+  "u",
+);
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -576,7 +596,7 @@ export function runLocalCommand(
   const given = refs.flatMap((ref) => located(ref) ?? []);
   // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
   // Lo mismo con un número que no se ubica: «Bruno y el 8…» no puede quedar sólo en Bruno.
-  if (claim && ((refs.length && strayNumber(said)) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
+  if (claim && ((refs.length && (strayNumber(said) || STRANGER.test(masked.text))) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
   return runLunaCommand(text, repo, printer, {
     offline,
     given,
