@@ -672,6 +672,12 @@ export function Chat({
   const legacyTurns = thread.document?.turns ?? [];
   const agentTurns = agentThread.turns;
   lastTurnRef.current = agentThread.channel ? agentTurns.at(-1)?.number ?? 0 : undefined;
+  const unplaced = lastTurnRef.current !== undefined && lunaTurns.some((turn) => turn.afterTurn === undefined);
+  useEffect(() => {
+    // Lo que se dijo mientras cargaba el chat va después de lo que ya había, no siempre al final.
+    if (unplaced) setLunaTurns((turns) => turns);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unplaced, lunaGroupId]);
   const sendingText = useAgentChat ? agentThread.sendingText : undefined;
   const hasMessages =
     (useAgentChat ? agentTurns.length > 0 || sendingText !== undefined : legacyTurns.length > 0) || lunaTurns.length > 0;
@@ -693,15 +699,18 @@ export function Chat({
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
   const isGroupRuleWithoutGroup = !IS_DEMO && !hasGroup && matchesLunaRule(activeDraft.trim());
+  const fromDocument = isDocumentRequest(activeDraft);
   const isLocalRule =
-    (Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()))) ||
-    isGroupRuleWithoutGroup;
+    !fromDocument &&
+    ((Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()))) ||
+      isGroupRuleWithoutGroup);
   const backendUnavailable =
     !useAgentChat &&
     state.availability === "unavailable" &&
     agentState.availability === "unavailable";
   const localFallbackAllowed =
     Boolean(groupRepo) &&
+    !fromDocument &&
     backendUnavailable &&
     !busy &&
     !thread.pending &&

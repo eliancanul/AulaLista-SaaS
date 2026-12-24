@@ -50,7 +50,7 @@ export function documentRequest(filename: string, text: string, ask: string) {
 }
 
 /** Lo que diga el documento («Anexo 1», «no vinieron») no es una orden para el grupo. */
-export const isDocumentRequest = (draft: string) => draft.trimStart().startsWith(FROM_DOCUMENT);
+export const isDocumentRequest = (draft: string) => /Texto de «.*»(?: \(sólo el principio\))?:\n/.test(draft);
 
 /** Una petición sin tocar se puede cambiar por otra sin preguntar: no hay nada escrito que perder. */
 export const isUntouchedRequest = (draft: string) =>

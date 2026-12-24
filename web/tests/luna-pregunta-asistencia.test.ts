@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
-import { enrolledOn, type AttendanceStatus } from "../src/acenta/grupo";
-import { TODAY, buildGroupState } from "../src/acenta/grupo/demo";
+import { addDays, enrolledOn, isClassDay, type AttendanceStatus } from "../src/acenta/grupo";
+import { MemoryGroupRepository, TODAY, buildGroupState } from "../src/acenta/grupo/demo";
 import { displayFirstName } from "../src/acenta/luna/lunaEngine";
+import { DEFAULT_PRINTER_PREFS, runLocalCommand } from "../src/acenta/luna";
 import { answerAttendance } from "../src/acenta/luna/attendanceQuestion";
 
 const base = buildGroupState();
@@ -38,6 +39,72 @@ it("contesta quién faltó", () => {
   expect(text).toContain(A);
   expect(text).toContain(B);
   expect(ask("quién faltó", state([]))).toContain("no faltó nadie");
+});
+
+it("contesta de varios a la vez y no calla al que no encontró", () => {
+  const s = state([[a.id, "absent"], [b.id, "late"]]);
+  for (const text of [`¿Faltaron ${A} y ${B}?`, `¿Faltaron ${A} y el ${b.listNumber}?`, `¿Vinieron ${A}, ${B}?`]) {
+    expect(ask(text, s), text).toContain(`${A} faltó el`);
+    expect(ask(text, s), text).toContain(`${B} llegó tarde el`);
+  }
+  for (const text of [`¿Faltó la ${a.listNumber}?`, `¿Faltó el #${a.listNumber}?`, `¿Faltó el número ${a.listNumber}?`])
+    expect(ask(text, s), text).toContain(`${A} faltó el`);
+  expect(ask(`¿Faltaron ${A} y el 99?`, s)).toContain("No encontré");
+});
+
+it("«¿quién llegó tarde?» habla de los retardos, no de las faltas", () => {
+  const text = ask("¿Quién llegó tarde hoy?", state([[a.id, "absent"], [b.id, "late"]]))!;
+  expect(text).toContain(`llegó tarde ${B}.`);
+  expect(text).not.toContain(A);
+  expect(ask("¿Quiénes llegaron tarde?", state([[a.id, "absent"]]))).toContain("nadie llegó tarde");
+  expect(ask("¿Quién llegó tarde?", state([[a.id, "absent"]], false))).toContain("no hay retardos anotados");
+});
+
+it("con dos del mismo nombre dice el número de lista", () => {
+  const s = state([[a.id, "absent"]]);
+  const twin = { ...s.students.find((x) => x.id === a.id)!, id: "otra", listNumber: 77 };
+  s.students.push(twin);
+  expect(ask("¿Quién faltó?", s)).toContain(`${A} (#${a.listNumber})`);
+  expect(ask(`¿Faltó ${A}?`, s)).toContain(`${A} (#77) sí vino`);
+});
+
+it("no cuenta a quien ya se dio de baja", () => {
+  const s = state([[a.id, "absent"]]);
+  Object.assign(s.students.find((x) => x.id === a.id)!, { leftOn: TODAY });
+  expect(ask("¿Quién faltó?", s)).not.toContain(A);
+  expect(ask(`¿Faltó ${A}?`, s)).toContain("No encontré");
+});
+
+it("«ayer» consulta el día anterior", () => {
+  const s = state([]);
+  const yesterday = addDays(TODAY, -1);
+  s.attendance = [{ studentId: a.id, date: yesterday, status: "absent", present: false }];
+  s.attendanceTaken = [yesterday];
+  const said = isClassDay(yesterday, s.schoolYear) ? `${A} faltó el` : "no fue día de clase";
+  expect(ask(`¿Faltó ${A} ayer?`, s)).toContain(said);
+  expect(ask(`¿Faltó ${A} hoy?`, s)).toContain("Todavía no pasas lista");
+});
+
+it("sin ciclo escolar lo dice, en vez de que no hubo clase", () => {
+  const s = state([]);
+  Object.assign(s.schoolYear, { start: "", end: "" });
+  expect(ask("¿Quién faltó hoy?", s)).toContain("no configuras el ciclo escolar");
+});
+
+it.each([`¿Faltó ${A} o ${B}?`, `¿Faltó ${A} por la lluvia?`, `¿${A} sí vino a clases?`, `¿Llegó tarde ${A} otra vez?`, `¿Vino ${A}? `, `Faltó ${A}?`])(
+  "sin IA, «%s» no anota nada",
+  (text) => {
+    const repo = new MemoryGroupRepository(buildGroupState());
+    const before = JSON.stringify(repo.snapshot().attendance);
+    runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
+    expect(JSON.stringify(repo.snapshot().attendance)).toBe(before);
+  },
+);
+
+it("sin IA, pedir que se anote con una pregunta sí se guarda", () => {
+  const repo = new MemoryGroupRepository(buildGroupState());
+  const { turn } = runLocalCommand(`¿Puedes anotar que faltó ${A}?`, repo, DEFAULT_PRINTER_PREFS);
+  expect(turn.payload.kind).toBe("attendance");
 });
 
 it("no toma una orden ni otra pregunta por esta consulta", () => {
