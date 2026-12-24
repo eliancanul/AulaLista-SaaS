@@ -122,7 +122,7 @@ export function AccountView({
             </button>
           )}
           <button type="button" className="support-btn-secondary" onClick={onOpenSupport}>
-            Abrir soporte y debug
+            Soporte
           </button>
         </div>
       </header>

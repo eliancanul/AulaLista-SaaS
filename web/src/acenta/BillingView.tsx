@@ -137,6 +137,13 @@ function MeterCard({
   );
 }
 
+const SUBSCRIPTION_LABEL: Record<string, string> = {
+  active: "Plan activo",
+  trialing: "Periodo de prueba",
+  past_due: "Pago pendiente",
+  canceled: "Plan cancelado",
+};
+
 export function BillingView({
   api,
   onOpenSupport,
@@ -288,7 +295,7 @@ export function BillingView({
                 <span className={`billing-hero-badge${isCourtesy ? " is-ochre" : " is-sage"}`}>
                   {isCourtesy
                     ? "Cuenta Pro de cortesía · Sin cobro"
-                    : `Plan activo · ${summary.subscription.status}`}
+                    : SUBSCRIPTION_LABEL[summary.subscription.status] ?? "Plan"}
                 </span>
                 <h2>{summary.subscription.plan_name}</h2>
                 <p className="support-muted billing-hero-meta">

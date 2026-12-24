@@ -153,6 +153,16 @@ textarea:hover:not(:disabled):not([readonly]),
 select:hover:not(:disabled) {
   border-color: var(--ac-border-strong);
 }
+/* Las casillas no heredan el relleno de los campos de texto. */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--ac-action);
+}
 textarea {
   resize: vertical;
 }
@@ -382,7 +392,7 @@ textarea {
   color: var(--ac-ink);
 }
 .sidebar .sidebar-brand-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--hover);
 }
 .sidebar .sidebar-brand-btn .logo {
   width: auto;
@@ -422,7 +432,7 @@ textarea {
 }
 .sidebar .sidebar-collapse-btn:hover:not(:disabled),
 .sidebar .sidebar-expand-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--hover);
   border-color: var(--ac-glass-stroke);
   color: var(--ac-ink);
 }
@@ -476,7 +486,7 @@ textarea {
   transition: color 140ms var(--ac-ease-out);
 }
 .sidebar button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.56);
+  background: var(--hover);
   border-color: transparent;
   color: var(--ac-ink);
 }
@@ -548,7 +558,7 @@ textarea {
   padding: 0 10px;
   border-radius: 12px;
   border: 1px solid rgba(28, 28, 26, 0.065);
-  background: rgba(255, 255, 255, 0.46);
+  background: var(--hover);
   color: var(--ac-ink);
   font-size: 13.5px;
   font-weight: 550;
@@ -689,7 +699,7 @@ textarea {
   text-align: left;
 }
 .sidebar .subject-row:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.54);
+  background: var(--hover);
   color: var(--ac-ink);
 }
 .sidebar .subject-row.active {
@@ -864,7 +874,7 @@ textarea {
   align-items: center;
 }
 .composer {
-  background: #fff;
+  background: var(--ac-surface);
   border: 1px solid var(--border);
   border-radius: 16px;
   width: 100%;
@@ -1330,7 +1340,7 @@ dialog::backdrop {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px 16px;
-  background: white;
+  background: var(--ac-surface);
 }
 .element-card .line-count {
   width: 80px;
@@ -1552,7 +1562,7 @@ dialog::backdrop {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 24px;
-  background: white;
+  background: var(--ac-surface);
   border-radius: 16px;
   font: inherit;
 }
@@ -1591,7 +1601,7 @@ dialog::backdrop {
 .guided-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .guided-field label { font-weight: 600; font-size: 15px; }
 .guided-field label > span { color: var(--ac-action); }
-.guided-field input, .guided-field select, .guided-field textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--ac-border); background: var(--ac-surface); }
+.guided-field input:not([type="checkbox"]), .guided-field select, .guided-field textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--ac-border); background: var(--ac-surface); }
 .guided-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .guided-duration { max-width: 180px; }
 .guided-example-note { background: var(--ac-canvas); padding: 12px; border-radius: var(--ac-radius-sm); margin-bottom: 20px; font-size: 13px; color: var(--ac-ink-secondary); line-height: 19px; }
@@ -1612,7 +1622,6 @@ dialog::backdrop {
 .analytic-save-status:empty { display: none; }
 .analytic-exit-dialog { width: 620px; max-width: calc(100vw - 32px); padding: 24px; }
 .guided-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.guided-check input { width: 18px; min-height: 18px; accent-color: var(--ac-action); }
 .guided-form-footer { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--ac-border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .guided-form-footer span { font-size: 13px; color: var(--ac-ink-secondary); }
 .guided-form-footer button { min-height: 44px; min-width: 176px; }
@@ -1736,7 +1745,7 @@ dialog::backdrop {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--ink, #1c1917);
+  color: var(--ink);
 }
 
 .support-modal-close {
@@ -1745,7 +1754,7 @@ dialog::backdrop {
   border-radius: 999px;
   border: none;
   background: transparent;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
   font-size: 20px;
   line-height: 1;
   display: inline-flex;
@@ -1755,8 +1764,8 @@ dialog::backdrop {
 }
 
 .support-modal-close:hover {
-  background: rgba(28, 25, 23, 0.06);
-  color: var(--ink, #1c1917);
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .support-simple-shell {
@@ -1777,35 +1786,35 @@ dialog::backdrop {
   gap: 6px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--ink, #1c1917);
+  color: var(--ink);
 }
 
 .support-simple-label textarea {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid rgba(28, 25, 23, 0.14);
+  border: 1px solid var(--stroke-2);
   border-radius: 12px;
   padding: 11px 13px;
   font: inherit;
   font-size: 14px;
   line-height: 1.45;
-  color: var(--ink, #1c1917);
-  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  background: var(--surface);
   resize: vertical;
   min-height: 96px;
 }
 
 .support-simple-label textarea:focus {
   outline: none;
-  border-color: var(--accent, #964e3b);
-  box-shadow: 0 0 0 3px rgba(150, 78, 59, 0.12);
+  border-color: var(--clay-ink);
+  box-shadow: 0 0 0 3px var(--clay-soft);
 }
 
 .support-simple-note {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.4;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
 }
 
 .support-simple-actions {
@@ -1827,7 +1836,7 @@ dialog::backdrop {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #166534;
+  color: var(--sage-ink);
 }
 
 .support-debug-shell {
@@ -1840,7 +1849,7 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--border-subtle, rgba(28, 25, 23, 0.1));
+  border-bottom: 1px solid var(--stroke);
   padding-bottom: 8px;
   flex-wrap: wrap;
 }
@@ -1852,20 +1861,20 @@ dialog::backdrop {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
   cursor: pointer;
 }
 
 .support-tab.is-active {
-  background: rgba(150, 78, 59, 0.12);
-  color: var(--accent, #964e3b);
-  border-color: rgba(150, 78, 59, 0.25);
+  background: var(--clay-soft);
+  color: var(--clay-ink);
+  border-color: var(--clay-line);
 }
 
 .support-close-inline {
   margin-left: auto;
-  border: 1px solid rgba(28, 25, 23, 0.12);
-  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
   border-radius: 999px;
   padding: 5px 11px;
   font-size: 12px;
@@ -1875,10 +1884,10 @@ dialog::backdrop {
 .support-capture-card,
 .account-card,
 .support-ticket-inspector {
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--surface);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(28, 25, 23, 0.1);
+  border: 1px solid var(--stroke-2);
   border-radius: 16px;
   padding: 14px;
   display: flex;
@@ -1897,8 +1906,8 @@ dialog::backdrop {
 .support-screenshot-preview {
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(28, 25, 23, 0.12);
-  background: #f4f1ea;
+  border: 1px solid var(--stroke-2);
+  background: var(--sunken);
   max-height: 200px;
 }
 
@@ -1914,10 +1923,10 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border: 1px solid rgba(28, 25, 23, 0.12);
+  border: 1px solid var(--stroke-2);
   border-radius: 12px;
   padding: 8px;
-  background: #faf8f4;
+  background: var(--sunken);
 }
 
 .support-checkbox {
@@ -1925,7 +1934,7 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: var(--ink-muted, #5c544c);
+  color: var(--ink-3);
 }
 
 .support-form {
@@ -1949,12 +1958,12 @@ dialog::backdrop {
 .support-triage-box select,
 .support-triage-box textarea,
 .account-inline-form input {
-  border: 1px solid rgba(28, 25, 23, 0.16);
+  border: 1px solid var(--stroke-2);
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 13.5px;
-  background: rgba(255, 255, 255, 0.88);
-  color: var(--ink, #1c1917);
+  background: var(--surface);
+  color: var(--ink);
   font-family: inherit;
 }
 
@@ -1968,8 +1977,8 @@ dialog::backdrop {
   border: none;
   border-radius: 999px;
   padding: 9px 16px;
-  background: var(--accent, #964e3b);
-  color: #fff;
+  background: var(--clay);
+  color: var(--on-solid);
   font-weight: 600;
   font-size: 13.5px;
   cursor: pointer;
@@ -1981,11 +1990,11 @@ dialog::backdrop {
 }
 
 .support-btn-secondary {
-  border: 1px solid rgba(28, 25, 23, 0.16);
+  border: 1px solid var(--stroke-2);
   border-radius: 999px;
   padding: 7px 13px;
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--ink, #1c1917);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
@@ -1996,7 +2005,7 @@ dialog::backdrop {
   border: none;
   background: transparent;
   padding: 0;
-  color: var(--accent, #964e3b);
+  color: var(--clay-ink);
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
@@ -2006,23 +2015,23 @@ dialog::backdrop {
 .support-muted {
   margin: 0;
   font-size: 12px;
-  color: var(--ink-muted, #6b635a);
+  color: var(--ink-3);
 }
 
 .support-error {
   margin: 0;
   padding: 8px 11px;
   border-radius: 10px;
-  background: rgba(185, 28, 28, 0.08);
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
   font-size: 13px;
 }
 
 .support-success-banner {
   padding: 12px;
   border-radius: 12px;
-  background: rgba(61, 107, 89, 0.1);
-  border: 1px solid rgba(61, 107, 89, 0.25);
+  background: var(--sage-bg);
+  border: 1px solid var(--sage-line);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2033,8 +2042,8 @@ dialog::backdrop {
   margin: 6px 0 0;
   padding: 10px;
   border-radius: 10px;
-  background: #1c1917;
-  color: #f5f2eb;
+  background: var(--sunken);
+  color: var(--ink-2);
   font-size: 11px;
   line-height: 1.45;
   max-height: 220px;
@@ -2058,8 +2067,8 @@ dialog::backdrop {
 }
 
 .support-pill {
-  border: 1px solid rgba(28, 25, 23, 0.14);
-  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 12px;
@@ -2067,9 +2076,9 @@ dialog::backdrop {
 }
 
 .support-pill.is-active {
-  background: var(--ink, #1c1917);
-  color: #fff;
-  border-color: var(--ink, #1c1917);
+  background: var(--ink);
+  color: var(--canvas);
+  border-color: var(--ink);
 }
 
 .support-backlog-list {
@@ -2084,8 +2093,8 @@ dialog::backdrop {
   align-items: center;
   padding: 10px;
   border-radius: 14px;
-  border: 1px solid rgba(28, 25, 23, 0.1);
-  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
@@ -2100,7 +2109,7 @@ dialog::backdrop {
   height: 54px;
   object-fit: cover;
   border-radius: 8px;
-  border: 1px solid rgba(28, 25, 23, 0.12);
+  border: 1px solid var(--stroke-2);
   flex-shrink: 0;
 }
 
@@ -2130,38 +2139,38 @@ dialog::backdrop {
 
 .support-badge.is-critical,
 .support-badge.is-high {
-  background: rgba(185, 28, 28, 0.12);
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
 }
 
 .support-badge.is-medium {
-  background: rgba(180, 83, 9, 0.12);
-  color: #92400e;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .support-badge.is-low {
-  background: rgba(28, 25, 23, 0.08);
-  color: #44403c;
+  background: var(--hover);
+  color: var(--ink-2);
 }
 
 .support-badge.is-status-open {
-  background: rgba(150, 78, 59, 0.14);
-  color: #964e3b;
+  background: var(--clay-soft);
+  color: var(--clay-ink);
 }
 
 .support-badge.is-status-investigating {
-  background: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .support-badge.is-status-resolved {
-  background: rgba(61, 107, 89, 0.15);
-  color: #2f5a49;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
 }
 
 .support-badge.is-status-wontfix {
-  background: rgba(28, 25, 23, 0.08);
-  color: #57534e;
+  background: var(--hover);
+  color: var(--ink-3);
 }
 
 .support-triage-box {
@@ -2169,14 +2178,14 @@ dialog::backdrop {
   flex-direction: column;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgba(28, 25, 23, 0.1);
+  border-top: 1px solid var(--stroke-2);
 }
 
 .support-debug-section summary {
   cursor: pointer;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ink, #1c1917);
+  color: var(--ink);
 }
 
 .account-studio-view {
@@ -2198,7 +2207,7 @@ dialog::backdrop {
 
 .account-studio-header h1 {
   margin: 0 0 4px;
-  font-family: var(--font-display, Georgia, serif);
+  font-family: var(--serif);
   font-size: 28px;
 }
 
@@ -2235,7 +2244,7 @@ dialog::backdrop {
   gap: 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(28, 25, 23, 0.04);
+  background: var(--hover);
 }
 
 .account-identity-row div {
@@ -2262,7 +2271,7 @@ dialog::backdrop {
   font-size: 13.5px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(150, 78, 59, 0.06);
+  background: var(--clay-soft);
   cursor: pointer;
 }
 
@@ -2273,7 +2282,7 @@ dialog::backdrop {
   margin-top: 10px;
   padding: 12px 14px;
   border-radius: var(--ac-radius-md);
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--surface);
   border: 1px solid var(--ac-border-subtle);
   display: grid;
   gap: 10px;
@@ -2363,14 +2372,14 @@ dialog::backdrop {
   gap: 16px;
   padding: 20px 22px;
   border-radius: 18px;
-  border: 1px solid rgba(31, 111, 84, 0.24);
-  background: linear-gradient(135deg, rgba(237, 245, 239, 0.78) 0%, #ffffff 68%);
+  border: 1px solid var(--sage-line);
+  background: linear-gradient(135deg, var(--sage-bg) 0%, var(--surface) 68%);
   box-shadow: 0 6px 20px rgba(28, 28, 26, 0.04);
 }
 
 .billing-hero-card.is-courtesy {
-  border-color: rgba(217, 184, 120, 0.65);
-  background: linear-gradient(135deg, rgba(251, 244, 230, 0.92) 0%, #ffffff 72%);
+  border-color: var(--ochre-line);
+  background: linear-gradient(135deg, var(--ochre-bg) 0%, var(--surface) 72%);
 }
 
 .billing-hero-main {
@@ -2390,15 +2399,15 @@ dialog::backdrop {
 }
 
 .billing-hero-emblem.is-ochre {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid rgba(217, 184, 120, 0.6);
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
+  border: 1px solid var(--ochre-line);
 }
 
 .billing-hero-emblem.is-sage {
-  background: #e3f2eb;
-  color: #1f6f54;
-  border: 1px solid rgba(31, 111, 84, 0.2);
+  background: var(--sage-bg);
+  color: var(--sage-ink);
+  border: 1px solid var(--sage-line);
 }
 
 .billing-hero-badge {
@@ -2414,19 +2423,19 @@ dialog::backdrop {
 }
 
 .billing-hero-badge.is-ochre {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .billing-hero-badge.is-sage {
-  background: #edf5ef;
-  color: #1f6f54;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
 }
 
 .billing-hero-main h2 {
   margin: 2px 0 3px;
   font-size: 21px;
-  color: var(--ac-ink, #1c1c1a);
+  color: var(--ac-ink);
 }
 
 .billing-hero-meta {
@@ -2456,14 +2465,14 @@ dialog::backdrop {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: #ffffff;
-  color: var(--ac-ink-body, #32322f);
-  border: 1px solid var(--ac-border-subtle, #e5e3dc);
+  background: var(--surface);
+  color: var(--ac-ink-body);
+  border: 1px solid var(--ac-border-subtle);
 }
 
 .billing-perk-chip.is-highlight {
-  background: #edf5ef;
-  color: #175742;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
   border-color: rgba(31, 111, 84, 0.28);
 }
 
@@ -2479,14 +2488,14 @@ dialog::backdrop {
 .billing-section-head h2 {
   margin: 0;
   font-size: 16.5px;
-  color: var(--ac-ink, #1c1c1a);
+  color: var(--ac-ink);
 }
 
 .billing-period-pill {
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--ac-ink-secondary, #68665f);
-  background: var(--ac-canvas-subtle, #f3f1ec);
+  color: var(--ac-ink-secondary);
+  background: var(--ac-canvas-subtle);
   padding: 3px 10px;
   border-radius: 999px;
 }
@@ -2498,10 +2507,10 @@ dialog::backdrop {
 }
 
 .billing-meter-card {
-  border: 1px solid var(--ac-border-subtle, #e5e3dc);
+  border: 1px solid var(--ac-border-subtle);
   border-radius: 14px;
   padding: 15px;
-  background: var(--ac-surface, #ffffff);
+  background: var(--ac-surface);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2509,7 +2518,7 @@ dialog::backdrop {
 
 .billing-meter-card.is-unlimited {
   border-color: rgba(31, 111, 84, 0.28);
-  background: linear-gradient(180deg, rgba(237, 245, 239, 0.42) 0%, #ffffff 100%);
+  background: linear-gradient(180deg, var(--sage-bg) 0%, var(--surface) 100%);
 }
 
 .billing-meter-top {
@@ -2529,23 +2538,23 @@ dialog::backdrop {
 }
 
 .billing-meter-icon.is-clay {
-  background: #f5eae6;
-  color: #964e3b;
+  background: var(--clay-soft);
+  color: var(--clay-ink);
 }
 
 .billing-meter-icon.is-sage {
-  background: #edf5ef;
-  color: #1f6f54;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
 }
 
 .billing-meter-icon.is-ochre {
-  background: #fbf4e6;
-  color: #92400e;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .billing-meter-icon.is-slate {
-  background: #eff0ec;
-  color: #465056;
+  background: var(--hover);
+  color: var(--ink-3);
 }
 
 .billing-meter-headings {
@@ -2557,12 +2566,12 @@ dialog::backdrop {
 
 .billing-meter-headings strong {
   font-size: 13px;
-  color: var(--ac-ink, #1c1c1a);
+  color: var(--ac-ink);
 }
 
 .billing-meter-figure {
   font-size: 12px;
-  color: var(--ac-ink-secondary, #68665f);
+  color: var(--ac-ink-secondary);
 }
 
 .billing-unlimited-pill {
@@ -2572,8 +2581,8 @@ dialog::backdrop {
   align-self: flex-start;
   padding: 5px 11px;
   border-radius: 999px;
-  background: #edf5ef;
-  color: #175742;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
   font-size: 11.5px;
   font-weight: 700;
 }
@@ -2581,7 +2590,7 @@ dialog::backdrop {
 .billing-progress-track {
   height: 8px;
   border-radius: 999px;
-  background: #eceae3;
+  background: var(--stroke-2);
   overflow: hidden;
 }
 
@@ -2592,22 +2601,22 @@ dialog::backdrop {
 }
 
 .billing-progress-fill.is-healthy {
-  background: #1f6f54;
+  background: var(--sage);
 }
 
 .billing-progress-fill.is-warn {
-  background: #c48a1e;
+  background: var(--ochre);
 }
 
 .billing-progress-fill.is-danger {
-  background: #b91c1c;
+  background: var(--danger);
 }
 
 .billing-meter-foot {
   display: flex;
   justify-content: space-between;
   font-size: 11.5px;
-  color: var(--ac-ink-secondary, #68665f);
+  color: var(--ac-ink-secondary);
 }
 
 .billing-plans-grid {
@@ -2617,10 +2626,10 @@ dialog::backdrop {
 }
 
 .billing-plan-card {
-  border: 1px solid var(--ac-border-subtle, #e5e3dc);
+  border: 1px solid var(--ac-border-subtle);
   border-radius: 16px;
   padding: 18px;
-  background: var(--ac-surface, #ffffff);
+  background: var(--ac-surface);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2629,7 +2638,7 @@ dialog::backdrop {
 }
 
 .billing-plan-card.is-current {
-  border: 2px solid #1f6f54;
+  border: 2px solid var(--sage);
   box-shadow: 0 8px 22px rgba(31, 111, 84, 0.08);
 }
 
@@ -2649,32 +2658,32 @@ dialog::backdrop {
 }
 
 .billing-plan-tag.is-current {
-  background: #edf5ef;
-  color: #1f6f54;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
 }
 
 .billing-plan-tag.is-popular {
-  background: #f5eae6;
-  color: #964e3b;
+  background: var(--clay-soft);
+  color: var(--clay-ink);
 }
 
 .billing-plan-name {
   margin: 0 0 4px;
   font-size: 16.5px;
-  color: var(--ac-ink, #1c1c1a);
+  color: var(--ac-ink);
 }
 
 .billing-plan-price {
   margin: 0 0 6px;
   font-size: 24px;
   font-weight: 700;
-  color: var(--ac-ink, #1c1c1a);
+  color: var(--ac-ink);
 }
 
 .billing-plan-price span {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--ac-ink-secondary, #68665f);
+  color: var(--ac-ink-secondary);
 }
 
 .billing-plan-tagline {
@@ -2693,8 +2702,8 @@ dialog::backdrop {
 .billing-stat-cell {
   padding: 7px 9px;
   border-radius: 10px;
-  background: var(--ac-canvas, #f7f6f2);
-  border: 1px solid var(--ac-border-subtle, #e5e3dc);
+  background: var(--ac-canvas);
+  border: 1px solid var(--ac-border-subtle);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -2702,12 +2711,12 @@ dialog::backdrop {
 
 .billing-stat-cell span {
   font-size: 10.5px;
-  color: var(--ac-ink-secondary, #68665f);
+  color: var(--ac-ink-secondary);
 }
 
 .billing-stat-cell strong {
   font-size: 13px;
-  color: var(--ac-ink, #1c1c1a);
+  color: var(--ac-ink);
 }
 
 .billing-features-list {
@@ -2719,7 +2728,7 @@ dialog::backdrop {
   gap: 7px;
   font-size: 12.5px;
   line-height: 1.45;
-  color: var(--ac-ink-body, #32322f);
+  color: var(--ac-ink-body);
 }
 
 .billing-features-list li {
@@ -2729,7 +2738,7 @@ dialog::backdrop {
 }
 
 .billing-check-icon {
-  color: #1f6f54;
+  color: var(--sage-ink);
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -2737,15 +2746,15 @@ dialog::backdrop {
 .billing-empty-ledger {
   padding: 16px;
   border-radius: 14px;
-  border: 1px dashed var(--ac-border, #d2d0c8);
-  background: var(--ac-surface, #ffffff);
+  border: 1px dashed var(--ac-border);
+  background: var(--ac-surface);
 }
 
 .billing-ledger-wrap {
   overflow-x: auto;
-  border: 1px solid var(--ac-border-subtle, #e5e3dc);
+  border: 1px solid var(--ac-border-subtle);
   border-radius: 14px;
-  background: var(--ac-surface, #ffffff);
+  background: var(--ac-surface);
 }
 
 .billing-ledger-table {
@@ -2756,8 +2765,8 @@ dialog::backdrop {
 
 .billing-ledger-table thead tr {
   text-align: left;
-  background: var(--ac-canvas, #f7f6f2);
-  border-bottom: 1px solid var(--ac-border-subtle, #e5e3dc);
+  background: var(--ac-canvas);
+  border-bottom: 1px solid var(--ac-border-subtle);
 }
 
 .billing-ledger-table th,
@@ -2766,7 +2775,7 @@ dialog::backdrop {
 }
 
 .billing-ledger-table tbody tr {
-  border-bottom: 1px solid #f2f0ea;
+  border-bottom: 1px solid var(--stroke);
 }
 
 .billing-ledger-table tbody tr:last-child {
@@ -2775,11 +2784,11 @@ dialog::backdrop {
 
 .billing-ledger-date {
   white-space: nowrap;
-  color: var(--ac-ink-secondary, #68665f);
+  color: var(--ac-ink-secondary);
 }
 
 .billing-ledger-detail {
-  color: var(--ac-ink-body, #32322f);
+  color: var(--ac-ink-body);
 }
 
 .billing-event-pill {
@@ -2792,23 +2801,23 @@ dialog::backdrop {
 }
 
 .billing-event-pill.is-ochre {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--ochre-bg);
+  color: var(--ochre-ink);
 }
 
 .billing-event-pill.is-sage {
-  background: #edf5ef;
-  color: #1f6f54;
+  background: var(--sage-bg);
+  color: var(--sage-ink);
 }
 
 .billing-event-pill.is-clay {
-  background: #f5eae6;
-  color: #964e3b;
+  background: var(--clay-soft);
+  color: var(--clay-ink);
 }
 
 .billing-event-pill.is-slate {
-  background: #eff0ec;
-  color: #465056;
+  background: var(--hover);
+  color: var(--ink-3);
 }
 
 

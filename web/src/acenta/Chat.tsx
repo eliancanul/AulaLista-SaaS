@@ -342,6 +342,7 @@ export function Chat({
   const plusMenuRef = useRef<HTMLDivElement>(null);
   const [plusSpace, setPlusSpace] = useState<{ below: boolean; height?: number }>({ below: false });
   // El menú se abre hacia donde quepa y, si no cabe entero, se desplaza por dentro.
+  // Se recalcula en cada render: si lo de alrededor termina de cargar con el menú abierto, el cuadro se mueve.
   useLayoutEffect(() => {
     if (!plusOpen) return;
     const place = () => {
@@ -351,12 +352,13 @@ export function Chat({
       const bar = document.querySelector(".barro-topbar")?.getBoundingClientRect().bottom ?? 0;
       const above = shell.top - bar - 18, under = window.innerHeight - shell.bottom - 18;
       const below = menu.scrollHeight > above && under > above;
-      setPlusSpace({ below, height: Math.max(below ? under : above, 120) });
+      const height = Math.max(below ? under : above, 120);
+      setPlusSpace((cur) => (cur.below === below && cur.height === height ? cur : { below, height }));
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [plusOpen]);
+  });
   const [isMultiline, setIsMultiline] = useState(false);
 
   // Luna local cards, printer prefs, autocomplete & side-by-side split pane (strictly in memory)
