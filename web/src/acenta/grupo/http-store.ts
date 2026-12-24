@@ -1261,7 +1261,7 @@ export class HttpGroupRepository implements GroupRepository {
         return { ok: false, reason: "Un cambio posterior impide deshacer esta acción." };
       }
       if (err instanceof ApiError && err.code === "limit_reached") {
-        return { ok: false, reason: "El grupo ya está lleno: no hay lugar para regresar a quien se dio de baja." };
+        return { ok: false, reason: "El grupo ya está lleno: no hay lugar para regresar a ese alumno." };
       }
       return { ok: false, reason: "No se pudo deshacer la operación. Intenta de nuevo." };
     }

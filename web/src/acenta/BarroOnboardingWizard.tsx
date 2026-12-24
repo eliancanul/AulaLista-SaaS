@@ -1172,6 +1172,10 @@ export function BarroOnboardingWizard({
                   onChange={(e) => {
                     const value = e.target.value;
                     const idx = activeRosterTab;
+                    // Lo pegado puede ser otra lista, con otras columnas.
+                    if (!value.trim() || (e.nativeEvent as InputEvent).inputType === "insertFromPaste") {
+                      setJoinColumns((prev) => (idx === 0 ? [false, prev[1]] : [prev[0], false]));
+                    }
                     setRosterTexts((prev) => {
                       const next: [string, string] = [prev[0], prev[1]];
                       next[idx] = value;

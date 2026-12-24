@@ -278,6 +278,24 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     expect(parseStudentRosterText("Pech Uc Lucía\n\tTun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
   });
 
+  it.each([
+    ["\tNombre\tMamá\n\tLucía\tCarmen Uc May\n\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+    ["\tNo.\tNombre\tMamá\tFirma\n\t1\tLucía\tCarmen Uc May\n\t2\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+    ["\tNombre y apellidos\tEscuela\n\tPech Uc Lucía\tSol\n\tTun May Joel\tSol", ["Pech Uc Lucía", "Tun May Joel"]],
+    ["Lista 3A\n\tNombre\tMamá\n\tLucía\tCarmen Uc May\n\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+    ["Apellidos\tTutora\nPech Uc\tCarmen Uc May\nTun May\tRosa Ku Tun", ["Pech Uc", "Tun May"]],
+    ["\tNombre\tMamá\n1\tLucía\tCarmen Uc May\n2\tJoel\tRosa Ku Tun", ["Lucía", "Joel"]],
+  ])("con la columna A vacía no guarda a las mamás: %j", (text, names) => {
+    expect(parseStudentRosterText(text).names).toEqual(names);
+  });
+
+  it("un título arriba de los encabezados no cambia la lectura ni deja pasar a la tutora", () => {
+    const table = "No.\tPaterno\tMaterno\tNombre\tTutora\n1\tPech\tUc\tLucía\tCarmen\n2\tTun\tMay\tJoel\tRosa";
+    expect(parseStudentRosterText(`Lista 3A\n${table}`)).toMatchObject({ names: ["Pech Uc Lucía", "Tun May Joel"], splitText: undefined });
+    expect(parseStudentRosterText("Alumno,\nNo.,Nombre\n1,Pech Uc Lucía").names).toEqual(["Pech Uc Lucía"]);
+    expect(parseStudentRosterText("Pech\tUc\tLucía\tPEUL800101AB1\nTun\tMay\tJoel\tTUMJ800101AB2", { joinColumns: true }).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
   it("«Alumno,» como título sobre una tabla numerada conserva a todos", () => {
     expect(parseStudentRosterText("Alumno,\n1,Pech Uc Lucía\n2,Tun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
     // Con otro encabezado no es un título: no se toman los nombres de los tutores.
