@@ -9,7 +9,7 @@ Aprobada por el usuario el 23 de diciembre de 2026: [mockups/0030](mockups/0030)
 
 ## Qué cambia
 
-1. El menú tiene dos grupos. **Pídeselo a Luna:** hoja de ejercicios, juego para repasar, lectura con preguntas, rúbrica o lista de cotejo, planeación. **Mi grupo:** pasar lista, registrar anexos, contexto.
+1. El menú tiene dos grupos. **Pídeselo a Luna:** hoja de ejercicios, juego para repasar, lectura con preguntas, rúbrica o lista de cotejo, planeación. **Mi grupo:** pasar lista, registrar anexos y contexto; con una conversación abierta, Proyectos ocupa el lugar de contexto, que ya está en «Opciones del chat» (#268).
 2. Una opción del primer grupo escribe la petición en el cuadro y deja seleccionado «[tema]» para escribir encima. No envía nada, y si ya había un mensaje pregunta antes de cambiarlo, como en Proyectos. No se puede enviar mientras quede «[tema]».
 3. El menú siempre cabe en la pantalla: se abre hacia donde hay lugar y, si no alcanza, se desplaza por dentro.
 4. En Anexos se retira el formulario de crear con plantillas. Los anexos guardados se siguen abriendo, editando e imprimiendo.
