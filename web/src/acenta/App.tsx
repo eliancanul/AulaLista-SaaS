@@ -56,6 +56,7 @@ import {
   type UnsavedReason,
   GroupWorkspaceView,
 } from "./grupo";
+import { groupOutbox } from "./grupo/outbox";
 
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 import {
@@ -531,6 +532,7 @@ function Workspace({
     groupRepoManager.subscribe,
     groupRepoManager.snapshot,
   );
+  const groupNotices = useSyncExternalStore(groupOutbox.subscribe, groupOutbox.notices);
   // Al cambiar de grupo hay un render con el repositorio anterior: entregarlo guardaría lo de un grupo en otro.
   const groupRepo =
     IS_DEMO || managedRepo?.snapshot().group.id === schoolState.activeSchoolId ? managedRepo : null;
@@ -542,11 +544,11 @@ function Workspace({
   }, [groupRepoManager, controller.api, schoolState.activeSchoolId]);
   useEffect(() => () => groupRepoManager.dispose(), [groupRepoManager]);
   // Sin red, cambiar de grupo perdería lo que falta por enviar: se avisa antes (#221).
-  const [blockedSwitch, setBlockedSwitch] = useState<{ reason: UnsavedReason; proceed: () => void } | null>(null);
+  const [blockedSwitch, setBlockedSwitch] = useState<{ reason: UnsavedReason; proceed: () => void; leaving?: boolean } | null>(null);
   useEffect(() => {
     controller.schools.setSwitchGuard((proceed, isCurrent) =>
       groupRepoManager.settleBeforeSwitch((reason) => {
-        if (reason) setBlockedSwitch({ reason, proceed });
+        if (reason) setBlockedSwitch({ reason, proceed: () => { groupRepoManager.abandonPending(); proceed(); } });
         else proceed();
       }, isCurrent),
     );
@@ -766,6 +768,14 @@ function Workspace({
     }
   };
   const handleLogoutClick = () => {
+    // Al salir se borra lo que falte por enviar del grupo: se avisa antes, como al cambiar de grupo.
+    const settled = groupRepoManager.settleBeforeLeaving((reason) => {
+      if (reason) setBlockedSwitch({ reason, proceed: leaveAccount, leaving: true });
+      else leaveAccount();
+    });
+    if (settled) leaveAccount();
+  };
+  const leaveAccount = () => {
     if (controller.chat.hasUnsavedChanges() || controller.agentChat.hasUnsavedChanges()) setChatExit(true);
     else requestLogout();
   };
@@ -1342,6 +1352,16 @@ function Workspace({
           </p>
         )}
         {s.recoveryWarning && <p className="workspace-error" role="alert">{s.recoveryWarning}</p>}
+        {[...groupNotices].filter(([id, notice]) => notice === "rejected" || id !== schoolState.activeSchoolId).map(([id, notice]) => {
+          const group = schoolState.schools.find((school) => school.id === id);
+          const name = group ? `${group.shortName} ${group.grade}` : "un grupo que ya no está en tu lista";
+          return <p key={id} className="workspace-error" role="alert">
+            {notice === "unsent"
+              ? `Falta guardar lo último que marcaste en ${name}. Abre ese grupo para enviarlo.`
+              : `Algo de lo último que marcaste en ${name} no se pudo guardar.${group ? " Revísalo y vuelve a marcarlo." : ""}`}{" "}
+            {notice === "rejected" && <button type="button" className="quiet" onClick={() => groupOutbox.dismiss(id)}>Entendido</button>}
+          </p>;
+        })}
         {(s.recoveryAvailable || s.recoveryWarning) && <div>
           {s.recoveryAvailable && <button onClick={() => void controller.restoreRecovery()}>Reintentar recuperar edición</button>}
           <button onClick={() => controller.discardRecovery()}>Descartar respaldo de edición</button>
@@ -1587,27 +1607,29 @@ function Workspace({
         />
       )}
       {blockedSwitch && (
-        <Dialog title={UNSAVED_NOTICES[blockedSwitch.reason].title} onClose={() => setBlockedSwitch(null)}>
-          <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
-          <p>
-            Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda.{" "}
-            {UNSAVED_NOTICES[blockedSwitch.reason].next}
-          </p>
-          <footer>
-            <button type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
-              Quedarme en este grupo
-            </button>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                blockedSwitch.proceed();
-                setBlockedSwitch(null);
-              }}
-            >
-              Cambiar sin guardar
-            </button>
-          </footer>
+        <Dialog title={UNSAVED_NOTICES[blockedSwitch.reason].title} className="analytic-exit-dialog" onClose={() => setBlockedSwitch(null)}>
+          <section className="exit-guard">
+            <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
+            <p>
+              {blockedSwitch.leaving
+                ? "Lo último que marcaste en tu grupo aún no se guarda. Si sales ahora, se pierde."
+                : `Lo último que marcaste en ${activeSchool.shortName} ${activeSchool.grade} aún no se guarda. ${UNSAVED_NOTICES[blockedSwitch.reason].next}`}
+            </p>
+            <div className="actions">
+              <button autoFocus type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
+                {blockedSwitch.leaving ? "Quedarme" : "Quedarme en este grupo"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  blockedSwitch.proceed();
+                  setBlockedSwitch(null);
+                }}
+              >
+                {blockedSwitch.leaving ? "Salir sin guardar" : "Cambiar sin guardar"}
+              </button>
+            </div>
+          </section>
         </Dialog>
       )}
       {supportOpen && (

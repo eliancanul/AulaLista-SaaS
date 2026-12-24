@@ -108,6 +108,7 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(page.getByRole("heading", { name: "Bienvenido" })).toBeVisible();
   await expect(page.getByText(/Si había un guardado sin confirmar/i)).toHaveCount(0);
 
+  const firstCodeAt = Date.now();
   const auth = await loginWithEmailOtp(page, TEACHER_EMAIL);
   expect(auth.csrf_token).toBeTruthy();
 
@@ -755,6 +756,47 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(studentsRegion).not.toContainText("Cárdenas Soto, Valentina");
   await expect(studentsRegion).toContainText("Alarcón Méndez, Sofía");
   await expect(studentsRegion).toContainText("Bautista Cruz, Mateo");
+
+  // ------------------------------------------------------------------ (g) La sesión vence con una marca sin enviar (#225)
+  await openSection(page, "Bitácora");
+  const mateoRow = page.getByRole("group", { name: "Asistencia de Bautista Cruz, Mateo" });
+  const wanted = "Faltó";
+  await expect(mateoRow.getByRole("button", { name: wanted, exact: true })).toHaveAttribute("aria-pressed", "false");
+  await page.context().clearCookies();
+  await mateoRow.getByRole("button", { name: wanted, exact: true }).click();
+  await expect(page.getByText(/Entra con la misma cuenta en esta pestaña/)).toBeVisible();
+  // El servidor no manda otro código al mismo correo antes de un minuto.
+  await page.waitForTimeout(Math.max(0, 62_000 - (Date.now() - firstCodeAt)));
+  const resent = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/operations") && r.status() === 201,
+  );
+  await loginWithEmailOtp(page, TEACHER_EMAIL);
+  await resent;
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await openSection(page, "Bitácora");
+  await expect(mateoRow.getByRole("button", { name: wanted, exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // ------------------------------------------------------------------ (h) Volver a la ventana con una marca sin enviar (#225)
+  await page.route("**/operations", (route) => route.abort());
+  await mateoRow.getByRole("button", { name: "Retardo", exact: true }).click();
+  await expect(page.getByText(/[Pp]endiente de enviar/).filter({ visible: true }).first()).toBeVisible();
+  // Cerrar sesión lo borraría: avisa antes.
+  await accountBtn.click();
+  await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+  await expect(page.getByRole("button", { name: "Salir sin guardar" })).toBeVisible();
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/salir.png` : undefined });
+  await page.getByRole("button", { name: "Quedarme", exact: true }).click();
+  const checked = page.waitForResponse((r) => new URL(r.url()).pathname === "/auth/session");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await checked;
+  await page.unroute("**/operations");
+  await expect(accountBtn).toBeVisible();
+  await expect(mateoRow.getByRole("button", { name: "Retardo", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await openSection(page, "Bitácora");
+  await expect(mateoRow.getByRole("button", { name: "Retardo", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Zero private data in URL, localStorage, or sessionStorage.
   const clientSurfaces = await page.evaluate(() => ({

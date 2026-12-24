@@ -1620,7 +1620,9 @@ dialog::backdrop {
 .analytic-more { text-align: left; align-self: flex-start; }
 .analytic-save-status { color: var(--ac-ink-secondary); font-size: 14px; margin-top: 12px; }
 .analytic-save-status:empty { display: none; }
-.analytic-exit-dialog { width: 620px; max-width: calc(100vw - 32px); padding: 24px; }
+.analytic-exit-dialog { width: 520px; max-width: calc(100vw - 32px); padding: 28px; border: 1px solid var(--ac-border-subtle); border-radius: 20px; }
+.analytic-exit-dialog .exit-guard { margin: 0; padding: 0; gap: 16px; }
+.analytic-exit-dialog .exit-guard h2 { font-size: 24px; }
 .guided-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .guided-form-footer { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--ac-border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .guided-form-footer span { font-size: 13px; color: var(--ac-ink-secondary); }

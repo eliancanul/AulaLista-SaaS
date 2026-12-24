@@ -1,3 +1,4 @@
+import { groupOutbox } from "./grupo/outbox";
 import React, { useEffect, useSyncExternalStore } from "react";
 import { AuthController } from "./auth";
 import { AuthAccessView } from "./AuthView";
@@ -31,6 +32,16 @@ export function AuthenticatedApp({ auth }: { auth: AuthController }) {
       clearInterval(timer);
     };
   }, [auth]);
+  useEffect(() => {
+    // Lo que falta enviar de un grupo sólo vive en esta pestaña hasta que vuelva a entrar la misma cuenta.
+    const preserve = (event: BeforeUnloadEvent) => {
+      if (!groupOutbox.isHolding()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preserve);
+    return () => window.removeEventListener("beforeunload", preserve);
+  }, []);
   useEffect(() => {
     if (state.phase !== "suspended") return;
     // The workspace is hidden during uncertainty, but its unsaved buffer still needs protection.

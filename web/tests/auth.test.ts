@@ -1,3 +1,4 @@
+import { groupOutbox, ownerOf } from "../src/acenta/grupo/outbox";
 import { describe, expect, it, vi } from "vitest";
 import { AuthApi, AuthController, parseSession } from "../src/acenta/auth";
 import { ApiError, type Transport } from "../src/acenta/api";
@@ -81,6 +82,42 @@ describe("real session boundary", () => {
       bootstrap,
       controller: null,
     });
+  });
+  it("al vencer la sesión rescata lo pendiente del grupo antes de cerrar y lo dice; con otra cuenta lo descarta", async () => {
+    const s = setup();
+    s.setSession(session);
+    await s.auth.start();
+    let open = true;
+    const step = { operationId: "op-1", steps: [], entityKeys: [], attempts: 1, status: "queued" as const };
+    groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => (open ? [step] : []), hasRejected: () => false });
+    const stop = s.auth.subscribe(() => { if (!s.auth.snapshot().controller) open = false; });
+    s.setSession(null);
+    await s.auth.expire();
+    stop();
+    expect(s.auth.snapshot().error).toContain("Entra con la misma cuenta");
+    expect(groupOutbox.groups(ownerOf(identity))).toEqual(["g"]);
+
+    s.setSession({ ...session, principal_id: "99999999-9999-4999-8999-999999999999" });
+    await s.auth.start();
+    expect(s.auth.snapshot().phase).toBe("ready");
+    expect(s.auth.snapshot().recoveryWarning).toContain("Entraste con otra cuenta");
+    expect(groupOutbox.groups(ownerOf(identity))).toEqual([]);
+  });
+  it("cerrar sesión descarta lo pendiente; renovar la misma sesión en otra pestaña lo conserva", async () => {
+    groupOutbox.discard();
+    const s = setup();
+    s.setSession(session);
+    await s.auth.start();
+    const step = { operationId: "op-1", steps: [], entityKeys: [], attempts: 1, status: "queued" as const };
+    const watch = () => groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => [step], hasRejected: () => false });
+    watch();
+    s.setSession({ ...session, csrf_token: "renovado" });
+    await s.auth.revalidate();
+    expect(s.auth.snapshot().phase).toBe("ready");
+    expect(groupOutbox.groups(ownerOf(identity))).toEqual(["g"]);
+    watch();
+    await s.auth.logout();
+    expect(groupOutbox.capture()).toBe(false);
   });
   it("recovers a valid session on reload without a pre-session", async () => {
     const s = setup();

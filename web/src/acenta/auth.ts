@@ -1,3 +1,4 @@
+import { groupOutbox, ownerOf } from "./grupo/outbox";
 import { EditorRecovery, uncertainPurgeNotice } from "./editor-recovery";
 import { AcentaApi, ApiError, isUuid, type Transport } from "./api";
 import { AcentaController } from "./controller";
@@ -140,6 +141,7 @@ export function authMessage(error: unknown): string {
   }
   return "El acceso no está disponible ahora. Vuelve a intentarlo.";
 }
+const otherAccountNotice = "Entraste con otra cuenta: lo que la anterior no alcanzó a guardar en su grupo se descartó.";
 interface AuthState {
   workspaceVersion: number;
   phase: "loading" | "access" | "ready" | "suspended" | "logout-error";
@@ -191,6 +193,7 @@ export class AuthController {
   }
   private async accept(session: AuthSession, generation: number, restore = false) {
     const uncertain = !!this.state.controller?.snapshot().editor?.pending || !!this.recovery.candidate?.pending || !!this.state.controller?.snapshot().pending || !!this.recovery.generations.candidate;
+    groupOutbox.capture();
     this.clear(!restore);
     this.session = session;
     const transport: Transport = async (input, init) => {
@@ -208,6 +211,8 @@ export class AuthController {
     this.recovery.admit(session, restore);
     this.recovery.generations.admit(session, restore);
     if (uncertain) this.recovery.warning = [this.recovery.warning, uncertainPurgeNotice].filter(Boolean).join(" ");
+    if (groupOutbox.admit(ownerOf({ actorId: session.principal_id, scopeId: session.scope_id })))
+      this.recovery.warning = [this.recovery.warning, otherAccountNotice].filter(Boolean).join(" ");
     const apiSession = {
       actorId: session.principal_id,
       scopeId: session.scope_id,
@@ -270,12 +275,15 @@ export class AuthController {
   }
   async expire() {
     this.checking=false;
+    const unsent = groupOutbox.capture();
     const generation = ++this.generation;
     this.clear();
     this.emit({
       phase: "access",
       busy: true,
-      error: `Tu sesión ha terminado. Vuelve a entrar. ${uncertainPurgeNotice}`,
+      error: unsent
+        ? "Tu sesión ha terminado. Entra con la misma cuenta en esta pestaña y se guarda lo que marcaste en tu grupo."
+        : `Tu sesión ha terminado. Vuelve a entrar. ${uncertainPurgeNotice}`,
     });
     await this.prepare(generation);
   }
@@ -408,6 +416,7 @@ export class AuthController {
     const uncertain = !!this.state.controller?.snapshot().editor?.pending || !!this.recovery.candidate?.pending || !!this.state.controller?.snapshot().pending || !!this.recovery.generations.candidate;
     this.logoutSession = session;
     this.session = null;
+    groupOutbox.discard();
     const generation = ++this.generation;
     this.state.controller?.closeSession();
     this.recovery.purge(uncertain);
