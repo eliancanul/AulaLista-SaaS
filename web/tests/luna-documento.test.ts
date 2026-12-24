@@ -22,6 +22,7 @@ it("sólo esa forma se salta las órdenes del grupo", () => {
   expect(isDocumentRequest(documentRequest("Anexo 1.pdf", "Anexo 1. Regina y Bruno no vinieron.", ask).message)).toBe(true);
   const typedBefore = `Para mañana, por favor.\n${documentRequest("Anexo 1.pdf", "Bruno no vino.".repeat(900), ask).message}`;
   expect(isDocumentRequest(typedBefore)).toBe(true);
+  expect(isDocumentRequest(typedBefore.replace("\nTexto", " Texto"))).toBe(true);
   expect(isDocumentRequest(typedBefore.replace("»:\n", "» "))).toBe(true);
   expect(isDocumentRequest("Hoy faltó Regina")).toBe(false);
   expect(isDocumentRequest("Faltó Regina, el texto de «Lectura» lo hizo Bruno")).toBe(false);

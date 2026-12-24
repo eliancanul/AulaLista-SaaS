@@ -93,17 +93,20 @@ it("sin ciclo escolar lo dice, en vez de que no hubo clase", () => {
 
 it.each([`¿Faltó ${A} o ${B}?`, `¿Faltó ${A} por la lluvia?`, `¿${A} sí vino a clases?`, `¿Llegó tarde ${A} otra vez?`, `¿Vino ${A}? `, `Faltó ${A}?`,
   `¿Me puedes decir si faltó ${A}?`, `¿Podrías revisar si faltó ${A}?`, `¿Ya anotaste que faltó ${A}?`, `¿Quedó registrado que faltó ${A}?`,
-  `¿Faltaron ${A} y Marcos?`, `¿Faltó ${A} Ponce?`, `¿Faltó ${A}? Gracias`, `¿Faltó ${A}? 😊`, `¿Faltó ${A}? ¿Faltó ${B}?`, `¿Puedes anotar si faltó ${A}?`, `Hoy trabajamos bien. ¿Faltó ${A}?`])(
+  `¿Faltaron ${A} y Marcos?`, `¿Faltó ${A} Ponce?`, `¿Faltó ${A}? Gracias`, `¿Faltó ${A}? 😊`, `¿Faltó ${A}? ¿Faltó ${B}?`, `¿Puedes anotar si faltó ${A}?`, `Hoy trabajamos bien. ¿Faltó ${A}?`,
+  `¿Faltó el ${a.listNumber} de la lista?`, `¿El ${a.listNumber} de la lista llegó tarde?`, `¿No trajo el anexo 1 el ${a.listNumber} de la lista?`,
+  `${A}, ¿trajo el anexo 1?`, `${A}, ¿no trajo el anexo 1?`, `${A}, ¿vino o no vino?`, `Oye y ${A}, ¿llegó tarde?`, `${A}, vino?`, `Faltó ${A}, ${B}?`])(
   "sin IA, «%s» no anota nada",
   (text) => {
     const repo = new MemoryGroupRepository(buildGroupState());
-    const before = JSON.stringify(repo.snapshot().attendance);
+    const before = repo.snapshot();
     runLocalCommand(text, repo, DEFAULT_PRINTER_PREFS);
-    expect(JSON.stringify(repo.snapshot().attendance)).toBe(before);
+    expect(repo.snapshot().attendance).toEqual(before.attendance);
+    expect(repo.snapshot().annexMarks).toEqual(before.annexMarks);
   },
 );
 
-it.each([`¿Puedes anotar que faltó ${A}?`, `¿Me anotas que faltó ${A}?`, `¿Le puedes poner retardo a ${A}?`, `Faltó ${A}. ¿Me ayudas con una lectura?`, `Hoy faltó ${A}, ¿ok?`, `Faltó ${A}, ¿lo guardas?`, `Hoy faltaron ${A} y ${B}. ¿Qué hago mañana?`])(
+it.each([`¿Puedes anotar que faltó ${A}?`, `¿Me anotas que faltó ${A}?`, `¿Podrías por favor anotar que faltó ${A}?`, `¿Me ayudas a anotar que faltó ${A}?`, `Hoy faltó ${A}, ok?`, `Faltó ${A}, lo anotas?`, `Hoy faltó ${A}, me ayudas con una lectura?`, `¿Le puedes poner retardo a ${A}?`, `Faltó ${A}. ¿Me ayudas con una lectura?`, `Hoy faltó ${A}, ¿ok?`, `Faltó ${A}, ¿lo guardas?`, `Hoy faltaron ${A} y ${B}. ¿Qué hago mañana?`])(
   "sin IA, «%s» sí se guarda",
   (text) => {
     const repo = new MemoryGroupRepository(buildGroupState());

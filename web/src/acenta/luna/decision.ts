@@ -405,15 +405,22 @@ function strayNumber(said: string): boolean {
 }
 /** «¿Me anotas…?», «¿puedes poner…?». «¿Ya anotaste…?» y «¿me puedes decir si…?» sólo preguntan. */
 const ASKS_TO_RECORD =
-  /^[\s¿]*(?:(?:oye|hola|luna|por favor|porfa)[\s,]+)*(?:(?:me|nos|les?|lo|la)\s+)?(?:(?:(?:pued|podri)\w+\s+)(?:anotar|apuntar|poner|marcar|registrar|guardar)(?:me|les?|nos|lo|la)?|(?:(?:les?|lo|la)\s+)?(?:anotas|apuntas|pones|marcas|registras|guardas))\b(?!\s+si\b)/;
+  /^[\s¿]*(?:(?:oye|hola|luna|por favor|porfa)[\s,]+)*(?:(?:me|nos|les?|lo|la)\s+)?(?:(?:(?:pued|podri)\w+\s+(?:por favor\s+)?(?:me\s+)?|ayudas\s+a\s+)(?:anotar|apuntar|poner|marcar|registrar|guardar)(?:me|les?|nos|lo|la)?|(?:(?:les?|lo|la)\s+)?(?:anotas|apuntas|pones|marcas|registras|guardas))\b(?!\s+si\b)/;
+const MONTH = [...MONTHS].join("|");
 /** Lo que va entre «¿» y «?», o la oración que termina en «?». «Faltó Mateo. ¿Me ayudas?» sí cuenta que faltó. */
 const QUESTIONS = /¿[^?]*|[^.!;¿?]+(?=\?)/g;
-/** Se pregunta por alguien: lo que dice esa pregunta no es un hecho. */
-const asksAboutSomeone = (said: string) =>
-  [...said.matchAll(QUESTIONS)].some(
-    ([question]) =>
-      /\[a\d+\]|(?:#\s*|\b(?:el|la|al|numero)\s+)\d{1,2}\b(?!\s+de\b)/.test(question) && !ASKS_TO_RECORD.test(question),
-  );
+/** Sin «¿»: en «Faltó Mateo, lo anotas?» sólo pregunta lo último. */
+const TAG = /,\s*((?:ok|okey|si|va|sale|lo|la|los|me|puedes|podrias|por favor)\b[^,]*)$/;
+const ABOUT = new RegExp(
+  `\\[a\\d+\\]|(?:#\\s*|\\b(?:el|la|al|numero)\\s+)\\d{1,2}\\b(?!\\s+de\\s+${MONTH}\\b)|` +
+    "\\b(?:falto|faltaron|vino|vinieron|llego|llegaron|asistio|asistieron|trajo|trajeron|entrego|entregaron|hizo|hicieron)\\b",
+);
+/** Se pregunta por alguien o por lo que pasó («Mateo, ¿vino?»): lo que dice esa pregunta no es un hecho. */
+const asksWhatHappened = (said: string) =>
+  [...said.matchAll(QUESTIONS)].some(([part]) => {
+    const question = part.startsWith("¿") ? part : TAG.exec(part)?.[1] ?? part;
+    return ABOUT.test(question) && !ASKS_TO_RECORD.test(question);
+  });
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -515,7 +522,7 @@ export function runLocalCommand(
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
-  if (claim && asksAboutSomeone(said)) return unclear(text, about);
+  if (claim && asksWhatHappened(said)) return unclear(text, about);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
   if (claim && refs.length && (mixed || contrary || unsaid || restOut || !isStated(said, claim, refs))) return unclear(text, about);
@@ -763,7 +770,6 @@ const NUMBER_WORDS = [
   ...UNITS.map((u) => `veinti${u}`), "treinta", ...UNITS.map((u) => `treinta y ${u}`), "cuarenta",
 ];
 
-const MONTH = [...MONTHS].join("|");
 const WEEKDAY = "lunes|martes|miercoles|jueves|viernes|sabado|domingo";
 const NUMBER_MARK = "(?:numero|num\\.?|n\\.?\\s*[º°o]\\.?|no\\.|#)";
 
