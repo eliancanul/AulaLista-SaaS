@@ -300,8 +300,11 @@ for (const viewport of [
       await expect
         .poll(async () => {
           const anchor = (await trigger.boundingBox())!;
-          return Math.abs(
-            (await menu.boundingBox())!.y - anchor.y - anchor.height - 8,
+          const box = (await menu.boundingBox())!;
+          // Al cambiar la ventana, el alto se ajusta un cuadro después que la posición.
+          return Math.max(
+            Math.abs(box.y - anchor.y - anchor.height - 8),
+            box.y + box.height + 16 - page.viewportSize()!.height,
           );
         })
         .toBeLessThan(1);
