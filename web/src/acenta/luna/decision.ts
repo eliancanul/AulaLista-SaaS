@@ -407,20 +407,40 @@ function strayNumber(said: string): boolean {
 const ASKS_TO_RECORD =
   /^[\s¿]*(?:(?:oye|hola|luna|por favor|porfa)[\s,]+)*(?:(?:me|nos|les?|lo|la)\s+)?(?:(?:(?:pued|podri)\w+\s+(?:por favor\s+)?(?:me\s+)?|ayudas\s+a\s+)(?:anotar|apuntar|poner|marcar|registrar|guardar)(?:me|les?|nos|lo|la)?|(?:(?:les?|lo|la)\s+)?(?:anotas|apuntas|pones|marcas|registras|guardas))\b(?!\s+si\b)/;
 const MONTH = [...MONTHS].join("|");
-/** Lo que va entre «¿» y «?», o la oración que termina en «?». «Faltó Mateo. ¿Me ayudas?» sí cuenta que faltó. */
-const QUESTIONS = /¿[^?]*|[^.!;¿?]+(?=\?)/g;
+/** Lo que va entre «¿» y «?», o la oración que termina en «?». */
+const QUESTIONS = /¿[^?]*\??|[^.!;¿?]+\?/g;
 /** Sin «¿»: en «Faltó Mateo, lo anotas?» sólo pregunta lo último. */
-const TAG = /,\s*((?:ok|okey|si|va|sale|lo|la|los|me|puedes|podrias|por favor)\b[^,]*)$/;
-const ABOUT = new RegExp(
-  `\\[a\\d+\\]|(?:#\\s*|\\b(?:el|la|al|numero)\\s+)\\d{1,2}\\b(?!\\s+de\\s+${MONTH}\\b)|` +
-    "\\b(?:falto|faltaron|vino|vinieron|llego|llegaron|asistio|asistieron|trajo|trajeron|entrego|entregaron|hizo|hicieron)\\b",
+const TAG = /,\s*(?:ok|okey|s[ií]|va|sale|verdad|cierto|no|o|lo|la|los|me|puedes|podr[ií]as|por favor)(?![\p{L}])[^,]*$/iu;
+/** Pone en duda lo que se dijo o pregunta por alguien más: «¿Y Regina?», «¿sí o no?», «¿quién más faltó?». */
+const DOUBTS = new RegExp(
+  `\\[a\\d+\\]|(?:#\\s*|\\b(?:el|la|al|numero)\\s+)\\d{1,2}\\b(?!\\s+de\\s+(?:${MONTH})\\b)|` +
+    "\\bfalt\\w+|\\bvin(?:o|ieron)\\b|\\basisti\\w+|\\blleg\\w+ tarde\\b|\\bretardos?\\b|\\bo no\\b|\\b(?:decir\\w*|dices|saber|revisar|verdad|cierto)\\b|^\\W*(?:o|no)\\b",
 );
-/** Se pregunta por alguien o por lo que pasó («Mateo, ¿vino?»): lo que dice esa pregunta no es un hecho. */
-const asksWhatHappened = (said: string) =>
-  [...said.matchAll(QUESTIONS)].some(([part]) => {
-    const question = part.startsWith("¿") ? part : TAG.exec(part)?.[1] ?? part;
-    return ABOUT.test(question) && !ASKS_TO_RECORD.test(question);
+/** Lo que el mensaje afirma, sin sus preguntas; null si alguna pone en duda lo demás. «¿Me anotas…?» se queda: lo pide. */
+function withoutQuestions(text: string, students: readonly Student[]): string | null {
+  let doubtful = false;
+  const stated = text.normalize("NFC").replace(QUESTIONS, (part) => {
+    const asked = part.startsWith("¿") ? part : TAG.exec(part)?.[0] ?? part;
+    const said = normalizeText(maskStudents(asked, students).text).replace(/^[\s,]+/, "");
+    if (ASKS_TO_RECORD.test(said)) return part;
+    doubtful ||= DOUBTS.test(said);
+    return part.slice(0, part.length - asked.length);
   });
+  return doubtful ? null : stated;
+}
+/** Qué asunto leerían las reglas de texto, en el mismo orden que ellas. */
+const claimOf = (said: string): Claim | null =>
+  /\bsi (vin|asist)/.test(said)
+    ? "si"
+    : /\bfalt|\bno vin/.test(said)
+      ? "falta"
+      : /\btarde\b|\bretardo\b/.test(said)
+        ? "retardo"
+        : /\bsi (lo (entrego|hizo)|entrego)\b/.test(said)
+          ? "si"
+          : /\banexo\s*\d/.test(said)
+            ? "no_entregaron"
+            : null;
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -447,22 +467,18 @@ export function runLocalCommand(
     ...[...said.matchAll(new RegExp(`(?<!anexo\\s*)#\\s*(\\d{1,2})\\b|(?<!\\ba\\s+(?=la\\s+\\d+\\s+de\\s+la\\s+(?:tarde|manana|noche)\\b))\\b(?:el|la|al|numero)\\s+(\\d{1,2})\\b(?!\\s+de\\s+(?:${MONTH}|este\\s+(?:mes|ano))\\b|:\\d)`, "g"))].map((m) => `#${m[1] ?? m[2]}`),
   ];
   const claims = (["falta", "retardo"] as const).some((claim) => refs.length > 0 && saysOf(said, claim, refs));
+  // «Mateo, ¿terminó el anexo 1?» no cuenta nada; «Faltó Mateo. ¿Me ayudas?» cuenta que faltó.
+  const asserted = refs.length && claimOf(said) ? withoutQuestions(text, repo.snapshot().students) : text;
+  if (asserted !== text) {
+    if (asserted === null || !claimOf(normalizeText(asserted))) return unclear(text, claimOf(said)!);
+    const result = runLocalCommand(asserted, repo, printer, { offline });
+    return { ...result, turn: { ...result.turn, userText: text } };
+  }
   if (ALL_YES.test(said) && (!claims || ABOUT_WORK.test(said))) {
     const result = runDecision(fullMarks(text), text, masked, repo, printer, offline);
     if (result) return result;
   }
-  // El mismo orden en que las reglas de texto leen la frase.
-  const claim: Claim | null = /\bsi (vin|asist)/.test(said)
-    ? "si"
-    : /\bfalt|\bno vin/.test(said)
-      ? "falta"
-      : /\btarde\b|\bretardo\b/.test(said)
-        ? "retardo"
-        : /\bsi (lo (entrego|hizo)|entrego)\b/.test(said)
-          ? "si"
-          : /\banexo\s*\d/.test(said)
-            ? "no_entregaron"
-            : null;
+  const claim = claimOf(said);
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
   // «A Bruno le faltó completar el anexo 1» tampoco lo es.
   const about: Claim = claim === "falta" && /\banexo\b/.test(said) ? "no_entregaron" : claim ?? "falta";
@@ -522,7 +538,6 @@ export function runLocalCommand(
   const restOut = claim === "si" && GROUP.test(said) && ["falto", "tarde", "debe"].includes(readGroupPhrase(said)?.rest ?? "");
   // Las reglas de texto siempre anotan hoy.
   if (claim && claim !== "no_entregaron" && refs.length && isOtherDay(said, repo.snapshot().today) && !/\banexo\b/.test(said)) return otherDay(text);
-  if (claim && asksWhatHappened(said)) return unclear(text, about);
   // «5 y 8 no trajeron el anexo 1»: las reglas de texto no ven un número sin «#» y lo darían por bueno.
   if (claim && looseNumber(said)) return unclear(text, claim);
   if (claim && refs.length && (mixed || contrary || unsaid || restOut || !isStated(said, claim, refs))) return unclear(text, about);
