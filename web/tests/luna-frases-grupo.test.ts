@@ -273,6 +273,7 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
     "Regina y Bruno, los tres faltaron", "Faltó Regina, nadie avisó, ni Bruno", "Nadie avisó, Regina tampoco", "Nadie dijo nada, Regina tampoco",
     "Todos menos Regina y Bruno, los dos faltaron", "Vinieron todos menos Regina y Bruno, los dos llegaron tarde",
     "Faltó el equipo 2 y Regina", "Regina no trajo el anexo 1, su equipo tampoco", "Faltaron el niño nuevo y Regina", "Regina con su prima no vinieron",
+    "Regina faltó, los del fondo tampoco", "Faltaron Regina y los del fondo", "No vinieron los del fondo ni Regina",
   ])("«%s» se pregunta, con cualquier decisión y sin IA", (text) => expect(results(text)).not.toContain(true));
 
   it.each([
@@ -286,6 +287,8 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
     "Regina faltó, ya hablé con su hermana", "Regina faltó, se fue de viaje con sus primos", "Regina faltó, lleva más de una semana enferma",
     "Regina faltó, tiene más de 39 de fiebre", "Bruno, el niño nuevo, no vino", "Faltó el alumno nuevo, Bruno", "Regina faltó por gripa, etc.",
     "Regina faltó, los del DIF llamaron", "Regina faltó, su mamá le hace compañía a su abuelita", "Regina faltó, el equipo 2 trajo la maqueta",
+    "Regina faltó, vino el equipo de USAER", "Regina faltó porque vino el equipo de USAER", "Regina faltó, vinieron los del DIF",
+    "Regina faltó, vinieron los del seguro a vacunar", "Regina faltó y los del DIF ya saben", "Regina faltó y las del comité avisaron",
   ])("el comentario de «%s» no impide anotar la falta", (text) => {
     const [absent, , , local] = results(text);
     expect([absent, local]).toEqual([true, true]);
@@ -307,12 +310,20 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
     ["Regina no trajo el anexo 1, nadie avisó, Bruno sí", of(annex("entregaron"), "A2")],
     ["Vinieron todos menos Regina y Bruno, los dos llegaron tarde", of(out, "A1")],
     ["Todos menos Regina y Bruno, los dos faltaron", of(here, "A1", "A2")],
+    ["Regina faltó los hermanos Bruno y Mateo llegaron tarde", of(out, "A2")],
+    ["Regina no vino el niño Bruno sí vino", of(out, "A2")],
+    ["Regina vino los hermanos Bruno y Mateo faltaron", of(here, "A2")],
   ])("«%s» no guarda lo contrario", (text, wrong) => {
     const repo = new MemoryGroupRepository(buildGroupState());
     const before = structuredClone(repo.snapshot());
     expect(runDecision(wrong, text, maskStudents(text, before.students), repo, DEFAULT_PRINTER_PREFS)!.turn.payload.kind).toBe("limits");
     expect(repo.snapshot()).toEqual(before);
   });
+
+  it.each(["Regina faltó el niño Bruno llegó tarde", "Hoy Regina faltó el niño Bruno llegó tarde", "Regina faltó la niña Ximena llegó tarde", "El 5 faltó el niño Bruno llegó tarde"])(
+    "dictado sin coma y sin IA, «%s» se pregunta",
+    (text) => expect(results(text).at(-1)).toBe(false),
+  );
 
   it("«Llegaron el 9 y Regina tarde» sólo es un retardo", () => {
     expect(results("Llegaron el 9 y Regina tarde").slice(0, 3)).toEqual([false, true, false]);
