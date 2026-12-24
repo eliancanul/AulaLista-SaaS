@@ -268,6 +268,28 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     },
   );
 
+  it("sin encabezado, «USAER» en la primera fila no borra a esa alumna", () => {
+    expect(parseStudentRosterText("Pech Uc Lucía\tUSAER\nTun May Joel\t\nKu Chan Inés\tBAP").names).toEqual(["Pech Uc Lucía", "Tun May Joel", "Ku Chan Inés"]);
+    expect(parseStudentRosterText("Nombre de la alumna\tUSAER\nPech Uc Lucía\tUSAER\nTun May Inés\t").names).toEqual(["Pech Uc Lucía", "Tun May Inés"]);
+  });
+
+  it("una primera celda vacía no recorre las columnas ni pierde al alumno", () => {
+    expect(parseStudentRosterText("USAER\tPech Uc Lucía\n\tTun May Joel\nBAP\tKu Chan Inés").names).toEqual(["Pech Uc Lucía", "Tun May Joel", "Ku Chan Inés"]);
+    expect(parseStudentRosterText("Pech Uc Lucía\n\tTun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
+  it("«Alumno,» como título sobre una tabla numerada conserva a todos", () => {
+    expect(parseStudentRosterText("Alumno,\n1,Pech Uc Lucía\n2,Tun May Joel").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+    // Con otro encabezado no es un título: no se toman los nombres de los tutores.
+    expect(parseStudentRosterText("Alumno,Tutor\n1,Carmen Uc\n2,Rosa May").names).toEqual([]);
+  });
+
+  it("un archivo con el nombre en columnas conserva los apellidos y deja fuera lo demás", () => {
+    const { splitText } = parseStudentRosterText("1\tPech\tUc\tLucía\t9991234567\n2\tTun\tMay\tJoel\t9997654321");
+    expect(splitText).toBe("Pech\tUc\tLucía\nTun\tMay\tJoel");
+    expect(parseStudentRosterText(splitText!, { joinColumns: true }).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
+  });
+
   it("agrega la lista en una sola operación y sin inventar datos del alumno", () => {
     const calls: string[] = [];
     const repo = {

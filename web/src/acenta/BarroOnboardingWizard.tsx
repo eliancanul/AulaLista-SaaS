@@ -451,8 +451,15 @@ export function BarroOnboardingWizard({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
 
-  const parsed1 = useMemo(() => parseStudentRosterText(rosterTexts[0]), [rosterTexts[0]]);
-  const parsed2 = useMemo(() => parseStudentRosterText(rosterTexts[1]), [rosterTexts[1]]);
+  const [joinColumns, setJoinColumns] = useState<[boolean, boolean]>([false, false]);
+  const parsed1 = useMemo(
+    () => parseStudentRosterText(rosterTexts[0], { joinColumns: joinColumns[0] }),
+    [rosterTexts[0], joinColumns[0]],
+  );
+  const parsed2 = useMemo(
+    () => parseStudentRosterText(rosterTexts[1], { joinColumns: joinColumns[1] }),
+    [rosterTexts[1], joinColumns[1]],
+  );
   const activeParsed = activeRosterTab === 0 ? parsed1 : parsed2;
   const activeRosterText = rosterTexts[activeRosterTab];
   const activeFileName = rosterFiles[activeRosterTab];
@@ -617,9 +624,11 @@ export function BarroOnboardingWizard({
       const idx = activeRosterTab;
       setRosterTexts((prev) => {
         const next: [string, string] = [prev[0], prev[1]];
-        next[idx] = parsed.names.join("\n");
+        next[idx] = parsed.splitText ?? parsed.names.join("\n");
         return next;
       });
+      // Otro archivo puede traer otras columnas, como la de la tutora: se vuelve a preguntar.
+      setJoinColumns((prev) => (idx === 0 ? [false, prev[1]] : [prev[0], false]));
       setRosterFiles((prev) => {
         const next: [string | null, string | null] = [prev[0], prev[1]];
         next[idx] = file.name;
@@ -1173,6 +1182,32 @@ export function BarroOnboardingWizard({
               </div>
             </div>
           </div>
+
+          {activeParsed.splitName && !activeRosterSaved && (
+            <label className="ob-roster-join">
+              <input
+                type="checkbox"
+                checked={joinColumns[activeRosterTab]}
+                disabled={busy}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setJoinColumns((prev) => (activeRosterTab === 0 ? [checked, prev[1]] : [prev[0], checked]));
+                }}
+              />
+              <span>Mi lista trae apellidos y nombre en columnas separadas</span>
+            </label>
+          )}
+
+          {activeParsed.names.length > 0 && !activeRosterSaved && (
+            <div className="ob-roster-check">
+              <p id={`${uid}-roster-check`}>Así se van a guardar. Revisa que estén completos:</p>
+              <ol tabIndex={0} aria-labelledby={`${uid}-roster-check`}>
+                {activeParsed.names.map((name, i) => (
+                  <li key={i}>{name}</li>
+                ))}
+              </ol>
+            </div>
+          )}
 
           {activeRosterSaved && (
             <p className="ob-notice" role="status">

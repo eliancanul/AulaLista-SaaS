@@ -17,6 +17,8 @@ export interface ParsedRosterResult {
   droppedExtraColumns: boolean;
   /** Hay otras columnas que podrían ser parte del nombre: se le pregunta a la docente. */
   splitName?: boolean;
+  /** Sólo esas columnas, separadas por tabulador, para volver a leerlas sin CURP ni teléfonos. */
+  splitText?: string;
 }
 
 const CURP_RE = /^[A-Z]{4}\d{6}(?:[HMX][A-Z]{5}[A-Z0-9]\d|[A-Z0-9]{8})$/i;
@@ -41,6 +43,10 @@ const SURNAME_HEADER_RE = /^(?:apellidos?|apellido\s+paterno|primer\s+apellido|p
 const SECOND_SURNAME_HEADER_RE = /^(?:apellido\s+materno|segundo\s+apellido|materno)$/i;
 const SENSITIVE_OR_META_HEADER_RE =
   /^(?:no\.?|n[úu]m\.?|#|n[úu]mero|lista|curp|rfc|tel[ée]fono|tel\.?|cel\.?|celular|m[óo]vil|whatsapp|correo(?:\s+electr[óo]nico)?|email|e-mail|domicilio|direcci[óo]n|tutor|madre|padre|sexo|g[ée]nero|edad|fecha(?:\s+de\s+nacimiento)?|grado|grupo|turno|promedio|calificaci[óo]n|observaciones|notas|usaer|bap)$/i;
+
+/** Lo que una escuela anota en la fila de cada alumno: solo, no prueba que la fila sea un encabezado. */
+const SUPPORT_VALUE_RE = /^(?:usaer|bap)$/i;
+const HEADER_WORD_RE = /\b(?:nombres?|alumn[oa]s?|estudiantes?|apellidos?)\b/i;
 
 function stripControlChars(value: string): string {
   // Remove NUL, lone surrogates, and ASCII control chars except space.
@@ -160,7 +166,7 @@ interface ColumnPlan {
   headerRow: boolean;
   nameCols: number[];
   droppedExtra: boolean;
-  split?: boolean;
+  split?: number[] | null;
 }
 
 /**
@@ -185,18 +191,23 @@ function splitNameColumns(best: number, rows: string[][], maxCols: number, heade
 
 function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
   const first = rows[0] ?? [];
-  const headerMatches = first.filter(
+  const matches = first.filter(
     (c) =>
       NAME_HEADER_RE.test(c) ||
       FIRST_NAME_HEADER_RE.test(c) ||
       SURNAME_HEADER_RE.test(c) ||
       SECOND_SURNAME_HEADER_RE.test(c) ||
       SENSITIVE_OR_META_HEADER_RE.test(c),
-  ).length;
+  );
+  // «Pech Uc Lucía | USAER» ya es una alumna.
+  const isStudentRow =
+    matches.every((c) => SUPPORT_VALUE_RE.test(c)) &&
+    first.some((c) => /\s/.test(c) && !looksNonNameValue(c) && !HEADER_WORD_RE.test(c));
 
   const isHeader =
     first.length >= 2 &&
-    headerMatches >= Math.max(1, Math.ceil(first.length / 2));
+    !isStudentRow &&
+    matches.length >= Math.max(1, Math.ceil(first.length / 2));
 
   if (isHeader) {
     const surname1 = first.findIndex((c) => SURNAME_HEADER_RE.test(c));
@@ -213,7 +224,11 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
       };
     }
     const fullNameIdx = first.findIndex((c) => NAME_HEADER_RE.test(c));
-    if (fullNameIdx !== -1) {
+    // «Alumno,» sobre «1,Pech Uc Lucía» es el título de la lista, no el nombre de esa columna.
+    const isTitle =
+      first.filter(Boolean).length === 1 &&
+      rows.slice(1).every((r) => looksNonNameValue(r[fullNameIdx] ?? ""));
+    if (fullNameIdx !== -1 && !isTitle) {
       return {
         headerRow: true,
         nameCols: [fullNameIdx],
@@ -250,7 +265,7 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
     headerRow: isHeader,
     nameCols,
     droppedExtra: maxCols > nameCols.length,
-    split: split !== null,
+    split,
   };
 }
 
@@ -260,10 +275,10 @@ export function parseStudentRosterText(
 ): ParsedRosterResult {
   const maxStudents = options?.maxStudents ?? MAX_ROSTER_STUDENTS;
   const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const rawLines = normalized
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const written = normalized.split("\n").filter((line) => line.trim());
+  // En una tabla de Excel, el tabulador inicial es una celda vacía: sin él, las columnas se recorren.
+  const isTable = written.filter((line) => /\S\t/.test(line)).length * 2 >= written.length;
+  const rawLines = written.map((line) => (isTable && /^ *\t/.test(line) ? line.trimEnd() : line.trim()));
 
   if (rawLines.length === 0) {
     return {
@@ -279,12 +294,19 @@ export function parseStudentRosterText(
   const detected: string[] = [];
   let skippedHeaders = 0;
   let droppedExtraColumns = false;
-  let splitName = false;
+  let splitText: string | undefined;
 
   if (delimiter) {
     const rows = rawLines.map((line) => parseDelimitedLine(line, delimiter));
     const plan = planColumns(rows, options?.joinColumns ?? false);
-    splitName = plan.split ?? false;
+    if (plan.split) {
+      const cols = plan.split;
+      splitText = rows
+        .slice(plan.headerRow ? 1 : 0)
+        .map((row) => cols.map((col) => cleanNameToken(row[col] ?? "")).join("\t"))
+        .filter((line) => line.trim())
+        .join("\n");
+    }
     droppedExtraColumns = plan.droppedExtra;
     const startIdx = plan.headerRow ? 1 : 0;
     if (plan.headerRow) skippedHeaders += 1;
@@ -330,6 +352,7 @@ export function parseStudentRosterText(
     truncated: Math.max(0, detected.length - limited.length),
     skippedHeaders,
     droppedExtraColumns,
-    splitName,
+    splitName: splitText !== undefined,
+    splitText,
   };
 }

@@ -523,10 +523,9 @@ def _upsert_sensitive(ctx: _OpContext, student: Student, value: str | None) -> b
     return True
 
 
-def _apply_student_add(ctx: _OpContext, step: StudentAddStep) -> None:
-    _check_not_future(step.joined_on, ctx.tomorrow_mx)
-    # Cuentan los inscritos, igual que en pantalla: una baja deja su lugar.
-    count = ctx.session.scalar(
+def _enrolled_count(ctx: _OpContext) -> int:
+    """Cuentan los inscritos, igual que en pantalla: una baja deja su lugar."""
+    return ctx.session.scalar(
         select(func.count()).where(
             Student.scope_id == ctx.scope_id,
             Student.group_id == ctx.group.id,
@@ -534,7 +533,11 @@ def _apply_student_add(ctx: _OpContext, step: StudentAddStep) -> None:
             or_(Student.left_on.is_(None), Student.left_on > ctx.today_mx),
         )
     )
-    if count >= MAX_STUDENTS_PER_GROUP:
+
+
+def _apply_student_add(ctx: _OpContext, step: StudentAddStep) -> None:
+    _check_not_future(step.joined_on, ctx.tomorrow_mx)
+    if _enrolled_count(ctx) >= MAX_STUDENTS_PER_GROUP:
         raise MaterialError(422, "limit_reached")
     max_list = ctx.session.scalar(
         select(func.coalesce(func.max(Student.list_number), 0)).where(
@@ -1454,7 +1457,11 @@ class GroupOperationsService:
                 changes=[],
             )
             try:
+                enrolled_before = _enrolled_count(ctx)
                 apply_reverse_changes(ctx, target_changes)
+                # Regresar a quien se dio de baja también ocupa un lugar.
+                if max(enrolled_before, MAX_STUDENTS_PER_GROUP) < _enrolled_count(ctx):
+                    raise MaterialError(422, "limit_reached")
                 group.revision += 1
                 undo_op = GroupOperation(
                     id=undo_operation_id,

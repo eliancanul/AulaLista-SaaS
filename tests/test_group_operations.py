@@ -920,13 +920,15 @@ def test_concurrency_races_and_limits(runtime_database, actors, monkeypatch):
     ]
 
     def apply(*steps):
+        operation = uuid4()
         svc.apply_operations(
             actor,
             scope,
             group["id"],
-            uuid4(),
+            operation,
             OperationsRequest.model_validate({"steps": list(steps)}),
         )
+        return operation
 
     def newcomer(name):
         return {
@@ -937,7 +939,7 @@ def test_concurrency_races_and_limits(runtime_database, actors, monkeypatch):
         }
 
     first, second = enrolled[0], enrolled[1]
-    apply(
+    withdrawal = apply(
         {
             "type": "student.withdraw",
             "student_id": first["id"],
@@ -948,7 +950,16 @@ def test_concurrency_races_and_limits(runtime_database, actors, monkeypatch):
     with pytest.raises(MaterialError) as over:
         apply(newcomer("Llega 1"), newcomer("Llega 2"))
     assert over.value.detail == "limit_reached"
-    apply(newcomer("Llega 1"))
+    arrival = apply(newcomer("Llega 1"))
+    # Con el grupo lleno, deshacer la baja lo dejaría en 61.
+    with pytest.raises(MaterialError) as undone:
+        svc.undo_operation(actor, scope, group["id"], withdrawal, uuid4())
+    assert (undone.value.status, undone.value.detail) == (422, "limit_reached")
+    # Con un lugar libre sí regresa.
+    svc.undo_operation(actor, scope, group["id"], arrival, uuid4())
+    svc.undo_operation(actor, scope, group["id"], withdrawal, uuid4())
+    with pytest.raises(MaterialError):
+        apply(newcomer("Llega 1"))
     apply(
         {
             "type": "student.void",
