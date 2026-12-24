@@ -53,9 +53,9 @@ DRAWN_SOPA = {
         for d in ("pato", "gato", "rana", "vaca", "perro", "oso")
     ],
 }
-# Dos tarjetas iguales: se rechaza.
+# La misma palabra en dos pares: se rechaza.
 TWICE = deepcopy(MEMORAMA)
-TWICE["pares"][1] = TWICE["pares"][0]
+TWICE["pares"][1]["b"] = TWICE["pares"][0]["b"]
 
 
 def reply(game=None, sheets=None, instrument=None, content="", message="Va."):
@@ -274,9 +274,10 @@ def test_valid_games_are_accepted(raw):
     "raw",
     [
         # Sin relleno: con menos no hay juego.
-        _change(MEMORAMA, ["pares"], MEMORAMA["pares"][:5]),
-        _change(MEMORAMA, ["pares"], MEMORAMA["pares"][:7]),
+        _change(MEMORAMA, ["pares"], MEMORAMA["pares"][:4]),
+        _change(MEMORAMA, ["pares"], [*MEMORAMA["pares"][:4], *MEMORAMA["pares"][:4]]),
         _change(MEMORAMA, ["pares"], [*MEMORAMA["pares"], *MEMORAMA["pares"][:3]]),
+        _pairs(("mamá", "mamá de mi papá")),
         _change(LOTERIA, ["cartas"], LOTERIA["cartas"][:11]),
         _change(SOPA, ["pistas"], SOPA["pistas"][:5]),
         # Un solo acierto posible.
@@ -296,6 +297,9 @@ def test_valid_games_are_accepted(raw):
         _change(LOTERIA, ["cartas", 0], {"cantar": "7×8", "casilla": {"texto": "56"}}),
         _change(SOPA, ["pistas", 0, "pista"], {"texto": "El vapor sube"}),
         _pairs(("manzana", "dibujo inválido")),
+        _pairs(("nariz", "nariz"), ("nariz", "olfato")),
+        _pairs(("u", "avión")),
+        _change(MEMORAMA, ["pares", 0], {"a": {"texto": "i"}, "b": {"dibujo": "avion"}}),
         _pairs(("Mamá", "Cocina")),
         _pairs(("lavar ropa", "la abuela")),
         _change(SOPA, ["pistas", 0, "respuesta"], "constitucionalista"),
@@ -365,6 +369,12 @@ def test_two_cards_may_share_a_cell_but_nine_must_differ():
         ("1/2", "un medio"),
         ("12 / 4", "3"),
         ("abuela", "mamá de mi papá"),
+        # Dos tarjetas iguales son pareja; también una explicación corta completa.
+        ("nariz", "nariz"),
+        ("mamá", "madre"),
+        ("condensación", "el vapor se enfría y forma nubes"),
+        ("u", "uva"),
+        ("I", "i"),
     ],
 )
 def test_right_operations_are_accepted(pair):
@@ -374,12 +384,17 @@ def test_right_operations_are_accepted(pair):
 @pytest.mark.parametrize(
     "answer,early,ok",
     [
-        ("condensar", True, False),
+        ("condensador", True, False),
         ("condensar", False, True),
         ("constitución", False, True),
         ("manantiales", False, True),
-        ("evaporación", False, False),
-        ("precipitación", False, False),
+        # Se piden de hasta 8 y 12, pero caben dos letras más.
+        ("triángulo", True, True),
+        ("condensada", True, True),
+        ("precipitación", False, True),
+        ("evaporaciones", False, False),
+        ("electrodomésticos", False, False),
+        ("treintaydos", False, False),
         ("ir", False, False),
         ("dos palabras", False, False),
         ("H2O", False, False),
@@ -396,6 +411,41 @@ def test_soup_answers(answer, early, ok):
     else:
         with pytest.raises(GameError):
             build_game(raw, early=early)
+
+
+def test_every_wrong_answer_is_said_at_once():
+    """Sólo hay un reintento: si se dice una por una, no alcanza."""
+    raw = _change(SOPA, ["pistas", 0, "respuesta"], "bajacalifornia norte")
+    raw = _change(
+        raw, ["pistas", 1], {"pista": {"texto": "La luna"}, "respuesta": "luna"}
+    )
+    with pytest.raises(GameError) as error:
+        build_game(raw, early=False)
+    assert "norte" in str(error.value) and "«luna» dice" in str(error.value)
+
+
+def test_a_repeated_pair_is_left_out_when_enough_remain():
+    pairs = MEMORAMA["pares"]
+    game = build_game({**MEMORAMA, "pares": [*pairs[:7], pairs[0]]}, early=True)
+    assert len(game.pares) == 7
+
+
+def test_a_drawing_with_its_name_is_only_offered_to_the_youngest():
+    ask = "Haz un memorama"
+    assert "Sirven dibujo y palabra" in _payload("1.º A", ask)["instructions"]
+    assert "Sirven dibujo y palabra" not in _payload("3.º A", ask)["instructions"]
+
+
+def test_a_bad_clue_is_left_out_when_enough_remain():
+    extra = [
+        {"pista": {"texto": "Astro que alumbra de noche"}, "respuesta": "luna"},
+        {
+            "pista": {"texto": "País que gobernaba la Nueva España"},
+            "respuesta": "España",
+        },
+    ]
+    game = build_game({**SOPA, "pistas": [*SOPA["pistas"][:6], *extra]}, early=False)
+    assert [clue.respuesta for clue in game.pistas][6:] == ["luna"]
 
 
 def test_a_drawn_clue_only_accepts_its_name():
