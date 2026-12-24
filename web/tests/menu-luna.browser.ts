@@ -177,9 +177,9 @@ test("volver atrás a Proyectos con la pregunta abierta no traba la app", async 
 });
 
 /** Chat por grupo con respuestas que llegan cuando la prueba lo dice. */
-async function heldLuna(page: Page) {
+async function heldLuna(page: Page, saved = 0) {
   await mount(page, "3.º A");
-  let number = 0;
+  let number = saved;
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/agent-chat/**", async (route) => {
@@ -193,8 +193,12 @@ async function heldLuna(page: Page) {
       subject_id: null, subject_name: null, version: number, context_revision: 0, through_turn: 0, context_notes: "",
       summary_topic: "", digest: "", created_at: at, updated_at: at,
     };
+    const turn = (n: number, text: string) => ({
+      operation_id: crypto.randomUUID(), number: n, context_revision: 0, user_text: text, assistant_text: `Respuesta lista ${n}`,
+      state: "succeeded", error_code: null, model: "sintético", delegated_subject_id: null, usage: { input_tokens: 1, output_tokens: 1, estimated_cost_usd: null }, created_at: at,
+    });
     if (!path.endsWith("/turns"))
-      return route.fulfill({ json: { channel, turns: [], subject_digests: [], orchestrator_brief: "" } });
+      return route.fulfill({ json: { channel, turns: Array.from({ length: saved }, (_, i) => turn(i + 1, `Mensaje ${i + 1}`)), subject_digests: [], orchestrator_brief: "" } });
     const body = req.postDataJSON();
     await held;
     number += 1;
@@ -202,10 +206,7 @@ async function heldLuna(page: Page) {
       status: 201,
       json: {
         channel: { ...channel, version: number },
-        turn: {
-          operation_id: crypto.randomUUID(), number, context_revision: 0, user_text: body.text, assistant_text: `Respuesta lista ${number}`,
-          state: "succeeded", error_code: null, model: "sintético", delegated_subject_id: null, usage: { input_tokens: 1, output_tokens: 1, estimated_cost_usd: null }, created_at: at,
-        },
+        turn: turn(number, body.text),
       },
     });
   });
@@ -263,4 +264,13 @@ test("la respuesta de Luna queda debajo de la tarjeta de asistencia que se pidi�
   // Cambiar algo en la tarjeta no la mueve.
   await turns.nth(1).getByRole("button", { name: "Retardo" }).first().click();
   await expect(turns.last()).toContainText("Respuesta lista 2");
+});
+
+test("una conversación guardada se abre en su último mensaje, también al volver de Escuela", async ({ page }) => {
+  await heldLuna(page, 25);
+  await expect(page.getByText("Respuesta lista 25")).toBeInViewport();
+  await page.getByRole("button", { name: "Escuela", exact: true }).click();
+  await expect(page.getByText("Respuesta lista 25")).toBeHidden();
+  await page.getByRole("button", { name: "Inicio", exact: true }).click();
+  await expect(page.getByText("Respuesta lista 25")).toBeInViewport();
 });

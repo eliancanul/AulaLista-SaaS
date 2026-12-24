@@ -72,7 +72,6 @@ BAND = colors.HexColor("#8a3f2c")
 SOFT_BG = colors.HexColor("#fbf7f3")
 
 
-@lru_cache(maxsize=1)
 def local_date(moment: datetime | None) -> str:
     """Fecha del centro de México: de noche, la de UTC ya es la del día siguiente."""
     if moment is None:
@@ -80,6 +79,7 @@ def local_date(moment: datetime | None) -> str:
     return moment.astimezone(ZoneInfo("America/Mexico_City")).strftime("%d/%m/%Y")
 
 
+@lru_cache(maxsize=1)
 def _fonts() -> dict[str, set[int]]:
     """Registra las fuentes de la marca y devuelve qué caracteres cubre cada una."""
     files = {

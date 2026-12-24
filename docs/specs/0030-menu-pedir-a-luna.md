@@ -26,4 +26,4 @@ Aprobada por el usuario el 23 de diciembre de 2026: [mockups/0030](mockups/0030)
 
 ## Después
 
-«Convertir en material editable», en Documentos, todavía usa el generador de plantillas. El modo de proyectar un quiz queda sólo para los anexos guardados.
+Documentos pide a Luna el material con el texto del documento, recortado a lo que cabe en un mensaje. El modo de proyectar un quiz queda sólo para los anexos guardados.

@@ -1116,7 +1116,7 @@ export function Chat({
     );
   }, [isHome]);
 
-  // Lo recién enviado y su respuesta quedan a la vista; abrir un historial no mueve la página.
+  // Lo recién enviado y su respuesta quedan a la vista.
   const turnsList = useRef<HTMLOListElement>(null);
   const justSent = useRef(false);
   const turnCount = agentTurns.length + lunaTurns.length;
@@ -1126,6 +1126,14 @@ export function Chat({
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     turnsList.current?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, [sendingText, turnCount]);
+  // La conversación se abre en lo último que se dijo, no en su primer mensaje. Los archivos se leen desde el principio.
+  const openedAtEnd = useRef<string | null>(null);
+  const loadedChannel = visible && !showProjects && !archive && agentTurns.length ? activeTarget.channelKey : null;
+  useLayoutEffect(() => {
+    if (openedAtEnd.current === loadedChannel) return;
+    openedAtEnd.current = loadedChannel;
+    if (loadedChannel) turnsList.current?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [loadedChannel]);
   const activeGroupLabel = hasGroup
     ? activeSchool.grade
     : groupState

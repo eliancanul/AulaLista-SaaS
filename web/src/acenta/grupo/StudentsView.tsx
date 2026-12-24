@@ -566,10 +566,11 @@ function AddStudentDialog({ onClose }: { onClose: () => void }) {
               autoFocus
             />
             <p className="gp-muted" role="status">
-              {count === 0 ? "Se agregan al final, en este orden." : `${count} ${count === 1 ? "alumno" : "alumnos"}. Revisa que los nombres estén completos:`}
-              {parsed.droppedExtraColumns && " Sólo se toman los nombres; lo demás no se guarda."}
+              {count === 0 ? "Se agregan al final, en este orden." : `${count} ${count === 1 ? "alumno" : "alumnos"}.`}
+              {parsed.droppedExtraColumns && " Sólo se guardan los nombres."}
               {parsed.truncated > 0 && ` Sobran ${parsed.truncated}: un grupo tiene hasta ${MAX_ROSTER_STUDENTS}.`}
               {repeated.length > 0 && ` Repetidos: ${repeated.join(", ")}.`}
+              {count > 0 && " Revisa que estén completos:"}
             </p>
             {parsed.splitName && (
               <label className="gp-checkbox">
