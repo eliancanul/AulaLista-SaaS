@@ -43,6 +43,8 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **Ambigüedad.** Se conserva la decisión 9 de la 0016: se aplica la mejor opción, en ocre y con
   «Cambiar alumno». No se pregunta.
 - **Sin red o sin IA.** Las reglas de texto actuales quedan como respaldo; Luna sigue marcando faltas.
+  Un anexo sin nombres sólo se da por entregado a todos si la frase lo dice completa («todos hicieron el
+  anexo 14») o sólo lo abre («anexo 14»); lo demás se pregunta.
 - **Costo.** Cada consulta ronda 0.0001 USD, se registra en `usage_ledger_event` (`ai_decision`) y cuenta en
   el tope del ámbito junto con el chat, también si la respuesta no sirvió. Al agotarse, se usa el respaldo.
 - **Repetir** el envío con la misma clave se rechaza (409): no vuelve a cobrar ni aplica dos veces.
@@ -52,8 +54,12 @@ Participación y conducta aún no tienen tarjeta en el chat; se agregan con ella
 - **«Todos».** Marcar al grupo entero exige reconocer la frase completa («vinieron todos», «no faltó
   nadie»). Con una excepción, un subgrupo o una palabra desconocida, el mensaje sigue como conversación.
   En «todo en sí, menos…» no se califica a nadie si la excepción no es clara.
-  Si el mensaje habla del grupo y de alguien («todos vinieron menos Regina»), lo que se guarda de esa persona tiene que estar
-  dicho de ella, o por contraste con un grupo del que se dijo claramente lo contrario. Lo que no se reconoce se pregunta, con y sin IA.
+- **El grupo y alguien.** «Todos vinieron menos Regina» se lee completo con una gramática cerrada
+  (`luna/groupPhrase.ts`), con y sin IA. De esa persona sólo se guarda lo que la frase dice de ella; si al resto le pasó lo
+  mismo, tampoco se guarda, porque quedaría como presente. Una palabra desconocida, dos días distintos o un sujeto dudoso
+  se preguntan. Sin IA sólo se anota hoy: si la frase dice «ayer» o «el lunes», se avisa y no se guarda. También cuentan como grupo una parte («medio salón», «bastantes», «once») y alguien sin nombre
+  («y otro niño», «y su hermano»). Se reconocen con una lista de palabras: si una expresión no está en ella, la frase se trata como las que
+  sólo hablan de alumnos nombrados, que no pasan por esta lectura completa.
 - El texto de la docente se trata como datos: ninguna frase puede ejecutar algo fuera de la tabla.
 
 ## Aceptación
