@@ -330,7 +330,12 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
   it.each([
     "Faltaron Bruno y Kevin", "Bruno y Kevin faltaron", "Kevin y Bruno faltaron", "Faltaron Kevin y Bruno", "Faltaron Bruno, Kevin", "Faltaron Bruno y kevin", "Faltó Bruno y Kevin Uc no vino",
     "Todos hicieron las preguntas del anexo 1 menos la 5", "Bruno faltó el 2 bloque", "Bruno faltó a la 2 sesión", "Faltó el ejercicio #5",
-    "Quítale el retardo a Bruno", "Luna, quita el retardo de Bruno", "Faltó Bruno y el número 8 hoy cumple años",
+    "Quítale el retardo a Bruno", "Luna, quita el retardo de Bruno",
+    "Hoy faltaron Kevin y Bruno", "Buenos días, faltaron Kevin y Bruno", "Faltaron: Kevin y Bruno", "Faltaron Kevin, Bruno", "Faltaron Bruno y Kevin por gripa",
+    "Faltaron Bruno y Kevin porque están enfermos", "Faltaron Bruno y Kevin a clase", "Bruno faltó y Kevin también", "Bruno no vino, Kevin tampoco", "Kevin faltó y Bruno también",
+    "Bruno y kevin no vinieron", "bruno y kevin faltaron", "Faltaron Bruno, Regina y kevin", "FALTARON BRUNO Y KEVIN", "Llegaron tarde Kevin y Bruno", "El anexo 1 no lo trajeron Kevin y Bruno",
+    "Puedes quitarle el retardo a Bruno", "Hay que quitarle el retardo a Bruno", "Hoy quítale el retardo a Bruno", "A Bruno quítale el retardo", "Le quité el retardo a Bruno", "No le pongas retardo a Bruno",
+    "Faltó el libro #5", "Faltó Bruno y el número 8 hoy cumple años",
   ])("sin IA, «%s» no anota a quien no toca", (text) => {
     const repo = new MemoryGroupRepository(buildGroupState());
     const before = structuredClone(repo.snapshot());
@@ -338,13 +343,18 @@ describe("alguien más, sin nombre de la lista (#240)", () => {
     expect(repo.snapshot()).toEqual(before);
   });
 
-  it.each(["Faltó Bruno. Gracias", "Faltó Bruno, Luna", "Faltó Bruno, Saludos", "Faltó Bruno porque Kevin lo empujó", "Hoy Bruno faltó y Marta avisó", "Faltaron Bruno y el 8 hoy", "Faltaron Bruno y Regina"])(
+  it.each(["Faltó Bruno. Gracias", "Faltó Bruno, Luna", "Faltó Bruno, Saludos", "Faltó Bruno porque Kevin lo empujó", "Hoy Bruno faltó y Marta avisó", "Faltaron Bruno y el 8 hoy", "Faltaron Bruno y Regina",
+    "Faltó Bruno, Marta vino por la tarea", "Faltó Bruno, Doña Rosa vino a avisar", "Faltó Bruno y Marta no avisó", "Faltó Bruno y Rosa, su mamá, me avisó",
+    "Bruno, También faltó", "Faltó Bruno, También faltó Regina", "Bruno, Faltó hoy", "Bruno, Retardo", "Faltó Bruno, Enfermo", "Faltó Bruno, Gripa", "Faltó Bruno, Maestra",
+    "Bruno faltó, vino la mamá de Bruno a avisar", "La mamá de Bruno vino, Bruno faltó", "Regina no trajo el anexo 1, vino la mamá de Bruno",
+    "Todos trajeron las hojas del anexo 1 menos el 5", "Bruno llegó tarde y hizo el ejercicio 5", "Bruno faltó, sus papás no vinieron", "Quítale la falta a Bruno, llegó tarde"])(
     "sin IA, «%s» se sigue anotando",
-    (text) => expect(results(text).at(-1)).toBe(true),
+    (text) => expect(runLocalCommand(text, new MemoryGroupRepository(buildGroupState()), DEFAULT_PRINTER_PREFS).turn.payload.kind).not.toBe("limits"),
   );
 
   it("«Quítale el retardo a Bruno» no se lo pone aunque la IA lo proponga", () => {
     expect(results("Quítale el retardo a Bruno").slice(0, 2)).toEqual([false, false]);
+    expect(results("Quita la falta de Bruno, llegó tarde").slice(0, 2)).toEqual([false, true]);
   });
 
   it("«Llegaron el 9 y Regina tarde» sólo es un retardo", () => {

@@ -205,21 +205,22 @@ const KIN = "(?:herman|prim|gemel|cuat|amig|vecin|companer)\\w+";
 const ATTENDED = "(?:falt|vin|lleg|asist)\\w+";
 const RELATIVE = `(?:${KIN}|mama|papa|abuel\\w+|ti[oa]s?|tutor\\w*)`;
 const MISSED = `(?:falt\\w+|no ${ATTENDED})`;
+const OUT = `(?:${MISSED}|lleg\\w+ tarde)`;
 const NEW_KID = "(?:nin|alumn|chic|companer)[oa] nuev[oa]";
 const UNNAMED = [
   `sus? (?:${KIN}|equipo) (?:tampoco|tambien|igual)`,
   `(?:tambien|tampoco) (?:(?:falto|vino|llego|a) )?sus? ${KIN}`,
   `${ATTENDED} (?:hoy )?(?:a )?${PEOPLE} (?:hoy )?con sus? ${KIN}`,
   // «Faltó el hermano de Regina», «la mamá de Regina no vino»: no es Regina.
-  `${ATTENDED} (?:tarde )?(?:hoy )?(?:el|la|l[oa]s) ${RELATIVE} de(?=\\s+${PERSON})`,
-  `(?<=^\\W*(?:hoy )?)(?:el|la|l[oa]s) ${RELATIVE} de ${PERSON} (?:no )?${ATTENDED}`,
+  `${OUT} (?:hoy )?(?:el|la|l[oa]s) ${RELATIVE} de(?=\\s+${PERSON})`,
+  `(?<=^\\W*(?:hoy )?)(?:el|la|l[oa]s) ${RELATIVE} de ${PERSON} ${OUT}`,
   `(?<=(?:\\]|\\d) )con sus? ${KIN} (?:(?:no|si|tampoco|tambien) )*${ATTENDED}`,
   "y compania",
   "(?<=(?:\\]|\\d)\\s*,?\\s*(?:y\\s+)?)etc(?:etera)?",
   `(?:y|e|ni|con) (?:(?:el|la|un|una) )?${NEW_KID}(?! \\[)`,
   `${NEW_KID} (?:y|e|ni|tampoco|tambien)`,
   // «Vino el equipo de USAER» o «y los del DIF ya saben» es una visita o un aviso.
-  `(?:${MISSED}|lleg\\w+ tarde) (?:l[oa]s del|(?:tod[oa] )?el equipo(?! de\\b))|l[oa]s del equipo(?! de\\b)`,
+  `${OUT} (?:l[oa]s del|(?:tod[oa] )?el equipo(?! de\\b))|l[oa]s del equipo(?! de\\b)`,
   `l[oa]s del \\w+ (?:tampoco|tambien|${MISSED})|(?:y|ni) (?:l[oa]s del \\w+|el equipo \\w+)(?=\\s*(?:[,;.]|$))`,
   `(?<!\\bdel )equipo \\w+ (?:tampoco|tambien|(?:(?:no|si) )?${ATTENDED})`,
   `mas de ${COUNT} (?:deben|faltan)`,
@@ -315,12 +316,19 @@ function saysOf(said: string, claim: Claim, refs: string[]): boolean {
   return refs.every((ref) => named.has(idOf(ref)));
 }
 
+/** Lo que se dice aparte de pedir que se quite, o no se ponga, una falta o un retardo. */
+const withoutRemoval = (said: string) =>
+  said.replace(/\b(?:(?:quit|borr|elimin|cancel)\w*|no les? (?:pong|marqu|anot)\w+)\b[^,;.]*?\b(?:faltas?|retardos?)\b/g, " ");
+
 /**
  * Si el mensaje habla del grupo y de alguien, la frase se tiene que entender completa
  * y decir de esa persona justo lo que se guarda. Lo demás se pregunta.
  */
 function isStated(masked: string, claim: Claim, refs: string[]): boolean {
-  const plain = normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " ");
+  const told = normalizeText(masked).replace(/\btodo\s+en\s+si\b|\b(?:al|por lo|cuando) menos\b|\bmas o menos\b/g, " ");
+  // «Quítale el retardo a Bruno» no es ponérselo; «quita la falta de Bruno, llegó tarde» sí es un retardo.
+  const plain = withoutRemoval(told);
+  if (plain !== told && ((claim === "falta" && !/\bfalt|\bno vin/.test(plain)) || (claim === "retardo" && !/\btarde\b|\bretardo/.test(plain)))) return false;
   const read = readGroupPhrase(plain);
   if (read) {
     const fact: Fact = claim === "si" ? (/\banexo\s*#?\d/.test(plain) ? "entrego" : "vino") : ({ falta: "falto", retardo: "tarde", no_entregaron: "debe" } as const)[claim];
@@ -339,8 +347,6 @@ function isStated(masked: string, claim: Claim, refs: string[]): boolean {
       !saysOf(said, claim, [ref]) &&
       direct.some((other) => !(claim === "retardo" && other === "si" && lateIsLoose(said, [ref])) && saysOf(said, other, [ref])),
   );
-  // «Quítale el retardo a Bruno» no es ponérselo.
-  if (claim !== "si" && /^\W*(?:(?:hola|oye|luna|por favor)\W+)*(?:quit|borr|elimin|cancel)(?:a|ar|e)(?:me|les?)?\b/.test(said)) return false;
   if (opposed || /\bno es (?:cierto|verdad|que)\b|\b(?:crei|pense) que\b/.test(said)) return false;
   if (claim === "si" && lateIsLoose(said, refs)) return false;
   // «Regina no faltó, Bruno sí»: ese «sí» es que Bruno faltó.
@@ -387,6 +393,7 @@ const looseNumber = (said: string) =>
       .replace(/\b\d+ (?:de (?!l)\w+|nin\w+|alumn\w+|min\w*|horas?|faltas|dias?|veces|anos?|mas)\b/g, " "),
   );
 
+const WEEKDAY = "lunes|martes|miercoles|jueves|viernes|sabado|domingo";
 const WEEKDAYS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const DAY = "lunes|martes|miercoles|jueves|viernes";
 const OTHER_DAY = new RegExp(
@@ -433,10 +440,10 @@ const CLOSED = new RegExp(`${PERSON}\\s+${BRIEF}(?:falto|faltaron|no\\s+${BRIEF}
 /** «El número 5»: de la lista. «La pregunta número 5», «el número 5 de la revista», «su casa es la número 5»: no se sabe. */
 const NUMBERED =
   /(?<=(?:^|[,;.:]\s*|\b(?:y|e|ni|hoy|(?<!\b(?:me|les?|nos)\s+)falto|faltaron|vino|vinieron|tarde|retardo|hizo|hicieron|trajo|trajeron|entrego|entregaron|menos|excepto|salvo|solo|olvido|alumn[oa]|nin[oa])\s+)(?:a\s+)?(?:al\s+|el\s+)?)numero\s+(\d{1,2})\b(?!\s+del?\s+(?!la\s+lista\b(?!\s+de)|(?:este|mi)\s+(?:grupo|salon)\b))/g;
-/** «El ejercicio #5», «el 2 bloque», «las preguntas… menos la 5»: el número es del trabajo o del horario. */
-const TASK = "(?:pregunta|ejercicio|actividad|pagina|problema|hoja|leccion)";
+/** «Faltó el ejercicio #5», «el 2 bloque», «las preguntas… menos la 5»: el número es del trabajo o del horario. */
 const TASK_NUMBER = new RegExp(
-  `\\b${TASK}(?:e?s)? (?:numero )?#?\\s*\\d|\\b${TASK}(?:e?s)\\b.*\\b${EXCEPT}\\s+(?:el|la|#)\\s*\\d|` +
+  `\\bfalt\\w+ (?:el|la) (?!numero|nin|alumn|chic|companer|dia|${WEEKDAY})[a-z]+ (?:numero )?#?\\s*\\d|` +
+    `\\b(?:preguntas|actividades|paginas|hojas|lecciones)\\b.*\\b${EXCEPT}\\s+la\\s+\\d|\\b(?:ejercicios|problemas)\\b.*\\b${EXCEPT}\\s+el\\s+\\d|` +
     "\\b(?:el|la)\\s+\\d{1,2}\\s+(?:bloque|sesion|clase|hora|modulo|recreo|turno|periodo|trimestre)\\b",
 );
 /** Un número con «al» o «número» del que no consta que sea de alguien. */
@@ -483,13 +490,19 @@ const claimOf = (said: string): Claim | null =>
           : /\banexo\s*\d/.test(said)
             ? "no_entregaron"
             : null;
-/** «Faltaron [A1] y Kevin», que no está en la lista. En «y Marta avisó» no se le anota nada. */
-const STRANGER = new RegExp(
-  "\\[A\\d+\\]\\s*(?:,|,?\\s(?:y|e|ni))\\s+(?!(?:Hoy|Ayer|No|Luna|Gracias|Saludos|Buen[oa]s|Por|Ok|Ya|Eso|Listo|Es)\\b)\\p{Lu}\\p{Ll}+(?:\\s\\p{Lu}\\p{Ll}+)*(?=\\s*(?:[,;.]|$)|\\s+(?:hoy|no|falt|vin|lleg|tampoco|tambi))|" +
-    "(?<=^\\W*(?:(?:[Hh]oy|[Ff]alt\\p{L}+|[Vv]in\\p{L}+|[Nn]o vin\\p{L}+)\\s+)?)(?!(?:Hoy|Ayer|No|Luna)\\b)\\p{Lu}\\p{Ll}+\\s+(?:y|e|ni)\\s+\\[A\\d+\\]|" +
-    "(?:[Ff]altaron|[Vv]inieron|[Ll]legaron)\\s+\\[A\\d+\\]\\s+(?:y|e)\\s+\\p{Ll}{3,}[\\s.]*$",
-  "u",
+/** «Faltaron Bruno y Kevin»: el verbo habla de varios y sólo uno está en la lista. «Sus papás no vinieron» es otra cosa. */
+const SEVERAL = new RegExp(
+  `(?<!\\b(?:les?|sus \\w+|l[oa]s \\w+) )\\b(?:faltaron|no ${BRIEF}(?:vinieron|llegaron|asistieron|trajeron|entregaron|hicieron)|llegaron\\s+tarde)\\b(?!\\s+(?:sus?|l[oa]s)\\s)`,
 );
+const NOT_A_NAME = "(?!(?:hoy|ayer|no|si|ya|yo|el|ella|ellos|eso|esta|gracias|tambien|tampoco|avisaron|luna)\\b)";
+/** «Faltaron A, B y kevin»; «A no vino, Kevin tampoco». */
+const ONE_MORE = new RegExp(
+  `\\b(?:faltaron|vinieron|llegaron)\\b[^;.]*${PERSON}\\s+(?:y|e)\\s+${NOT_A_NAME}[a-z]{3,}\\s*(?:[,;.]|$|(?:hoy|por|porque)\\b)|(?:^|,|\\by)\\s*${NOT_A_NAME}[a-z]{3,}\\s+(?:tambien|tampoco)\\s*(?:[,;.]|$)|^\\W*${NOT_A_NAME}[a-z]{3,}\\s+(?:falto|no\\s+vino|llego\\s+tarde)\\s*(?:,|y\\b)`,
+);
+/** Con el verbo en singular sólo la mayúscula dice que es un nombre: «Faltó A y Kevin», «… y Kevin Uc no vino». */
+const NAMED_MORE = /\]\s+(?:y|e)\s+(?!(?:Hoy|Ayer|Luna|Gracias)\b)\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)*(?=[\s.]*$|\s+(?:falt[oó]|no\s+vino|lleg[oó]\s+tarde)(?!\p{L}))/u;
+const someoneElse = (said: string, masked: string, people: number) =>
+  (people === 1 && SEVERAL.test(said)) || ONE_MORE.test(said) || NAMED_MORE.test(masked);
 /** Sin IA o sin conexión: las reglas de texto, y «todo en sí» con las mismas garantías que con IA. */
 export function runLocalCommand(
   text: string,
@@ -527,7 +540,7 @@ export function runLocalCommand(
     const result = runDecision(fullMarks(text), text, masked, repo, printer, offline);
     if (result) return result;
   }
-  const claim = claimOf(said);
+  const claim = claimOf(withoutRemoval(said)) ?? claimOf(said);
   // «Todos hicieron el anexo 1, sólo faltó Regina»: sin IA se leería como inasistencia.
   // «A Bruno le faltó completar el anexo 1» tampoco lo es.
   const about: Claim = claim === "falta" && /\banexo\b/.test(said) ? "no_entregaron" : claim ?? "falta";
@@ -596,7 +609,7 @@ export function runLocalCommand(
   const given = refs.flatMap((ref) => located(ref) ?? []);
   // «Faltaron Bruno y Mateo Rivas», que no está en la lista: anotar sólo a Bruno callaría al otro.
   // Lo mismo con un número que no se ubica: «Bruno y el 8…» no puede quedar sólo en Bruno.
-  if (claim && ((refs.length && (strayNumber(said) || STRANGER.test(masked.text))) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
+  if (claim && ((refs.length && (strayNumber(said) || someoneElse(said, masked.text, others.length))) || given.length < refs.length || given.some((mention) => !mention.candidates.length))) return unclear(text, about);
   return runLunaCommand(text, repo, printer, {
     offline,
     given,
@@ -834,7 +847,6 @@ const NUMBER_WORDS = [
   ...UNITS.map((u) => `veinti${u}`), "treinta", ...UNITS.map((u) => `treinta y ${u}`), "cuarenta",
 ];
 
-const WEEKDAY = "lunes|martes|miercoles|jueves|viernes|sabado|domingo";
 const NUMBER_MARK = "(?:numero|num\\.?|n\\.?\\s*[º°o]\\.?|no\\.|#)";
 
 /** El número con cifras o con letra, como parte de una expresión regular sobre texto normalizado. */
