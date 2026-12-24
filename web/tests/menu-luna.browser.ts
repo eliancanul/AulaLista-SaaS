@@ -229,6 +229,17 @@ async function slowLuna(page: Page) {
   return release;
 }
 
+test("con una conversación abierta se llega a Proyectos desde «+» y se vuelve al chat", async ({ page }) => {
+  await heldLuna(page, 3);
+  await expect(page.getByText("Respuesta lista 3")).toBeInViewport();
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(8);
+  await page.getByRole("menuitem", { name: /^Proyectos/ }).click();
+  await expect(page.getByRole("heading", { name: /Proyectos/ }).first()).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Respuesta lista 3")).toBeInViewport();
+});
+
 test("la petición en espera no se escribe en otro grupo", async ({ page }) => {
   const release = await slowLuna(page);
   await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
