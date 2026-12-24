@@ -1327,11 +1327,7 @@ export function AnnexesView({
               <p role="status" className="minimal-empty-hint">
                 Cargando fichas…
               </p>
-            ) : annexes.length === 0 ? (
-              <p className="minimal-empty-hint">
-                Aún no tienes fichas.
-              </p>
-            ) : filteredAnnexes.length === 0 ? (
+            ) : annexes.length === 0 ? null : filteredAnnexes.length === 0 ? (
               <p className="minimal-empty-hint">Sin coincidencias.</p>
             ) : (
               <div className="minimal-annex-list">
@@ -1397,9 +1393,11 @@ export function AnnexesView({
             ) : !draft ? (
               <section className="glass-card empty-state-card minimal-empty-canvas">
                 <UiIcon name="worksheet" size={28} />
-                <h2>Elige una ficha</h2>
+                <h2>{annexes.length ? "Elige una ficha" : "Aún no tienes fichas"}</h2>
                 <p className="field-hint">
-                  Se mostrará lista en formato Carta para revisar, editar o imprimir directo en tu Epson.
+                  {annexes.length
+                    ? "Se mostrará lista en formato Carta para revisar, editar o imprimir directo en tu Epson."
+                    : "Las hojas que hace Luna se guardan en Documentos, listas para abrir e imprimir."}
                 </p>
               </section>
             ) : (
