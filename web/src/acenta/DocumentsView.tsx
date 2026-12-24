@@ -121,9 +121,8 @@ export function DocumentsView({
   const [printing, setPrinting] = useState(false);
   const [printNotice, setPrintNotice] = useState("");
   const printButton = useRef<HTMLButtonElement>(null);
-  // El envío tarda; al terminar puede haber otro documento elegido.
-  const selectedId = useRef<string | null>(null);
-  selectedId.current = selected?.id ?? null;
+  // El envío tarda; al terminar puede haber otro documento elegido o abriéndose.
+  const chosenId = useRef<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -161,6 +160,7 @@ export function DocumentsView({
       setDocs((prev) => [uploaded, ...prev]);
       setPrinting(false);
       setPrintNotice("");
+      chosenId.current = uploaded.id;
       setSelected(uploaded);
       setNotice(
         uploaded.status === "ready"
@@ -201,6 +201,7 @@ export function DocumentsView({
   };
 
   const handleSelect = async (doc: TeacherDocumentItem) => {
+    chosenId.current = doc.id;
     setPrinting(false);
     setPrintNotice("");
     setConfirmRevokeId(null);
@@ -214,6 +215,7 @@ export function DocumentsView({
       const full = await client.readDocument(doc.id);
       setSelected(full);
     } catch {
+      chosenId.current = selected?.id ?? null;
       setError("No se pudo leer el contenido extraído del documento.");
     } finally {
       setBusy(null);
@@ -530,13 +532,15 @@ export function DocumentsView({
                     controller={controller}
                     document={selected}
                     onDone={(message) => {
-                      if (selectedId.current !== selected.id) {
+                      if (chosenId.current !== selected.id) {
                         setNotice(message);
                         return;
                       }
                       setPrinting(false);
                       setPrintNotice(message);
-                      printButton.current?.focus();
+                      // Sólo si el foco se quedaría sin sitio al cerrarse el panel.
+                      const at = document.activeElement;
+                      if (!at || at === document.body || at.closest(".dc-print")) printButton.current?.focus();
                     }}
                     onLateError={setError}
                   />

@@ -228,6 +228,7 @@ class PrintJobsService:
             return {
                 "job_kind": "document",
                 "document_id": document.id,
+                "pages": document.page_count,
                 "annex_title": re.sub(r"(?i)\.pdf$", "", document.filename),
             }
 
@@ -288,6 +289,8 @@ class PrintJobsService:
                 if payload.copies is not None
                 else (settings.default_copies if settings else DEFAULT_COPIES)
             )
+            if printed.pop("pages", 0) * copies > MAX_PRINT_PAGES:
+                raise MaterialError(422, "too_many_pages")
             require_print_quota(session, scope_id, instant)
 
             job = PrintJob(

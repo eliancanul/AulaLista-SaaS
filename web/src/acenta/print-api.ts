@@ -161,6 +161,7 @@ export function printErrorMessage(error: unknown): string {
   }
   const map: Record<string, string> = {
     printer_email_required: PRINT_ERROR_MESSAGES.printer_email_required,
+    too_many_pages: PRINT_ERROR_MESSAGES.too_many_pages,
     document_not_printable: "Sólo se pueden imprimir archivos PDF.",
     document_revoked: "Este documento ya se eliminó.",
     scheduled_for_required:

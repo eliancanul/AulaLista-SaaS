@@ -533,13 +533,16 @@ class DocumentService:
             # Import tardío: print_jobs importa este módulo.
             from aulalista_api.print_jobs import PrintJob
 
-            pending = (PrintJob.scope_id == scope_id, PrintJob.status == "pending")
-            # Una hoja que venía de Anexos pudo quedar programada con su ficha.
+            # Una hoja que venía de Anexos pudo quedar programada con su ficha, o fallar y
+            # seguir disponible para reintentar: la ficha original se conserva.
+            alive = PrintJob.status.in_(("pending", "failed"))
             from_annex = [
                 annex_id
                 for annex_id in session.scalars(
                     select(PrintJob.annex_id).where(
-                        *pending, PrintJob.annex_id.is_not(None)
+                        PrintJob.scope_id == scope_id,
+                        PrintJob.annex_id.is_not(None),
+                        alive,
                     )
                 )
                 if archived_sheet_id(annex_id) == doc_id
@@ -547,7 +550,8 @@ class DocumentService:
             session.execute(
                 update(PrintJob)
                 .where(
-                    *pending,
+                    PrintJob.scope_id == scope_id,
+                    alive,
                     or_(
                         PrintJob.document_id == doc_id,
                         PrintJob.annex_id.in_(from_annex),

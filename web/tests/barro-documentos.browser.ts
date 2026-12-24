@@ -172,7 +172,7 @@ test("Imprimir: copias guardadas, sin repetir un envío dudoso, y programado par
     sent.push(body);
     if (sent.length === 1) return route.abort();
     if (sent.length === 3) await new Promise((done) => setTimeout(done, 600));
-    await route.fulfill({ status: 201, json: { annex_title: "Planeación de diciembre", copies: body.copies, scheduled_for: body.scheduled_for, status: body.mode === "now" ? "sent" : "pending", last_error: null } });
+    await route.fulfill({ status: 201, json: { annex_title: "Planeación de diciembre", copies: body.copies, scheduled_for: body.scheduled_for, status: body.mode === "now" ? "sent" : "pending", last_error: null, sent_at: body.mode === "now" ? new Date().toISOString() : null } });
   });
   await openSection(page, "Documentos");
   await page.locator(".dc-row").first().click();
@@ -200,7 +200,7 @@ test("Imprimir: copias guardadas, sin repetir un envío dudoso, y programado par
   await expect(panel.getByRole("alert")).toContainText("de 1 a 50");
   await panel.getByLabel("Copias", { exact: true }).pressSequentially("27");
   await panel.getByRole("button", { name: "Mandar a mi impresora" }).click();
-  await expect(page.getByText("va camino a tu impresora · 27 copias")).toBeVisible();
+  await expect(page.getByText(/«Planeación de diciembre» .* · 27 copias/)).toBeVisible();
   await expect(panel).toHaveCount(0);
   await expect(open).toBeFocused();
   expect(sent.map((s) => [s.mode, s.copies])).toEqual([["now", 27], ["now", 27]]);

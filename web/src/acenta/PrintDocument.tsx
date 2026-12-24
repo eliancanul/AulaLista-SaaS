@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "./api";
 import type { AcentaController } from "./controller";
 import type { TeacherDocumentItem } from "./documents-api";
-import { PrintClient, humanizePrintError, printErrorMessage, type PrintSettings } from "./print-api";
+import { PrintClient, humanizePrintError, printErrorMessage, type PrintInput, type PrintJob, type PrintSettings } from "./print-api";
 import { UiIcon } from "./ui";
 
 /** Mañana a la hora que la docente guardó en Impresora, en el formato de `datetime-local`. */
@@ -18,18 +18,35 @@ export function startingCopies(filename: string, defaultCopies: number): number 
 }
 
 /**
- * Envíos sin respuesta confirmada, por documento. Viven fuera del panel: cerrarlo o cambiar
- * de vista no debe convertir un reintento en otras 28 copias. Pasado el plazo es un envío nuevo.
+ * Claves de envíos que el servidor aún no confirma, por documento y petición. Viven fuera del
+ * panel y no vencen: sólo una respuesta con el trabajo cierra la suya. Repetir lo mismo antes
+ * de eso es el mismo envío, no otras 28 copias.
  */
-const ATTEMPT_MS = 10 * 60_000;
-const attempts = new Map<string, { request: string; key: string; at: number }>();
+const unconfirmed = new Map<string, string>();
 
-export function attemptKey(documentId: string, request: string, now = Date.now()): string {
-  const last = attempts.get(documentId);
-  if (last && last.request === request && now - last.at < ATTEMPT_MS) return last.key;
-  const key = `ui-${documentId}-${crypto.randomUUID()}`;
-  attempts.set(documentId, { request, key, at: now });
-  return key;
+const isUnsure = (err: unknown) => !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
+
+/** Manda una vez. `repeated`: ya se había intentado, así que el trabajo pudo salir antes. */
+export async function sendOnce(
+  client: Pick<PrintClient, "printDocument">,
+  documentId: string,
+  input: Omit<PrintInput, "idempotency_key">,
+): Promise<{ job: PrintJob; repeated: boolean }> {
+  const request = `${documentId}|${input.copies}|${input.scheduled_for ?? "now"}`;
+  const pending = unconfirmed.get(request);
+  const key = pending ?? `ui-${documentId}-${crypto.randomUUID()}`;
+  unconfirmed.set(request, key);
+  try {
+    const job = await client.printDocument(documentId, { ...input, idempotency_key: key });
+    if (unconfirmed.get(request) === key) unconfirmed.delete(request);
+    // Se canceló en Impresora mientras tanto: pedirlo otra vez es un envío nuevo.
+    if (pending && job.status === "cancelled") return await sendOnce(client, documentId, input);
+    return { job, repeated: pending !== undefined };
+  } catch (err) {
+    // Otro intento igual pudo confirmarse y borrar la clave; éste sigue en duda.
+    if (isUnsure(err)) unconfirmed.set(request, key);
+    throw err;
+  }
 }
 
 /** Copias, hora y envío de un PDF a la impresora configurada. */
@@ -85,20 +102,17 @@ export function PrintDocument({
       setError("Elige una fecha y hora que todavía no pasen.");
       return;
     }
-    const key = attemptKey(document.id, `${copies}|${scheduled}`);
     const fail = (message: string) =>
       mounted.current ? setError(message) : onLateError(`«${document.filename}»: ${message}`);
     setSending(true);
     setError("");
     try {
-      const job = await client.printDocument(document.id, {
+      const { job, repeated } = await sendOnce(client, document.id, {
         mode: when ? "scheduled" : "now",
         copies,
         scheduled_for: when?.toISOString() ?? null,
-        idempotency_key: key,
       });
       const amount = `${job.copies} ${job.copies === 1 ? "copia" : "copias"}`;
-      attempts.delete(document.id);
       if (job.status === "failed") {
         fail(humanizePrintError(job.last_error));
       } else if (job.status === "pending") {
@@ -106,14 +120,16 @@ export function PrintDocument({
         onDone(
           `«${job.annex_title}» se imprime el ${new Date(job.scheduled_for).toLocaleString("es-MX", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })} · ${amount}. Puedes cancelarlo en Impresora.`,
         );
+      } else if (repeated && job.sent_at) {
+        onDone(
+          `«${job.annex_title}» se mandó una sola vez, el ${new Date(job.sent_at).toLocaleString("es-MX", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })} · ${amount}.`,
+        );
       } else {
         onDone(`«${job.annex_title}» va camino a tu impresora · ${amount}.`);
       }
     } catch (err) {
-      const unsure = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
-      if (!unsure) attempts.delete(document.id);
       fail(
-        unsure
+        isUnsure(err)
           ? "Se cortó la conexión y no sabemos si se mandó. Puedes repetirlo igual: no sale dos veces."
           : printErrorMessage(err),
       );

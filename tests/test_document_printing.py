@@ -21,6 +21,7 @@ from aulalista_api.documents import TeacherDocument
 from aulalista_api.mail_sender import FakeMailSender
 from aulalista_api.material_routes import require_actor
 from aulalista_api.pdf_annex import render_test_page_pdf
+from aulalista_api.print_jobs import PrintJob
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06"
@@ -152,10 +153,17 @@ def test_unreadable_pdf_is_never_reported_as_sent(setup, copies):
     assert mail.sent == []
 
 
-def test_too_many_pages_are_refused_before_copying(setup, monkeypatch):
-    client, mail, _app, _current, ((_, scope), _), _engine = setup
+def test_too_many_pages_are_refused_before_scheduling_or_copying(setup, monkeypatch):
+    client, mail, _app, _current, ((_, scope), _), engine = setup
+    doc_id = _upload(client, scope)
     monkeypatch.setattr("aulalista_api.print_jobs.MAX_PRINT_PAGES", 2)
-    job = _print(client, scope, _upload(client, scope), copies=3).json()
+    refused = _print(client, scope, doc_id, copies=3)
+    assert (refused.status_code, refused.json()["detail"]) == (422, "too_many_pages")
+    assert client.get(f"/scopes/{scope}/print-jobs").json()["items"] == []
+    # Si no se supo cuántas páginas tiene, se cuentan al enviar.
+    with Session(engine) as session, session.begin():
+        session.get(TeacherDocument, UUID(doc_id)).page_count = 0
+    job = _print(client, scope, doc_id, copies=3).json()
     assert (job["status"], job["last_error"]) == ("failed", "too_many_pages")
     assert mail.sent == []
 
@@ -182,7 +190,7 @@ def test_printing_waits_for_a_deletion_in_progress(setup):
 
 
 def test_deleting_a_moved_sheet_cancels_the_print_scheduled_from_annexes(setup):
-    client, mail, app, _current, ((_, scope), _), _engine = setup
+    client, mail, app, _current, ((_, scope), _), engine = setup
     later = datetime.now(UTC) + timedelta(hours=2)
     kept, deleted = _annex(client, scope, "Una"), _annex(client, scope, "Dos")
     for annex_id in (kept, deleted):
@@ -202,6 +210,17 @@ def test_deleting_a_moved_sheet_cancels_the_print_scheduled_from_annexes(setup):
     client.post(f"/scopes/{scope}/documents/{doc_id}/revoke")
     app.state.print_jobs.dispatch_due_jobs(as_of=later + timedelta(minutes=1))
     assert [m.subject for m in mail.sent] == ["Una (2x)"]
+    # La ficha sigue en la base: reintentar un envío fallido tampoco debe imprimirla.
+    jobs = client.get(f"/scopes/{scope}/print-jobs").json()["items"]
+    una = next(j for j in jobs if j["annex_title"] == "Una")
+    with Session(engine) as session, session.begin():
+        row = session.get(PrintJob, UUID(una["id"]))
+        row.status, row.sent_at = "failed", None
+    [doc_id] = [d["id"] for d in items if d["filename"] == "Una.pdf"]
+    client.post(f"/scopes/{scope}/documents/{doc_id}/revoke")
+    retry = client.post(f"/scopes/{scope}/print-jobs/{una['id']}/retry")
+    assert retry.status_code == 409
+    assert len(mail.sent) == 1
 
 
 def _annex(client, scope, title="Fracciones", **content) -> str:
