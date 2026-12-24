@@ -427,13 +427,13 @@ export function buildAbsencesQueryTurn(
 ): LunaTurn {
   const range = { start: state.schoolYear.start, end: state.today };
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
-  const totals = attendanceTotals(active, state.attendance, range, state.schoolYear);
+  const totals = attendanceTotals(active, state, range);
   const byId = new Map(active.map((s) => [s.id, s]));
 
   const rows = totals.rows
     .map((r) => {
       const s = byId.get(r.studentId)!;
-      const ratePct = r.rate !== null ? Math.round(r.rate * 1000) / 10 : 100;
+      const ratePct = r.rate !== null ? Math.round(r.rate * 1000) / 10 : null;
       return {
         studentId: s.id,
         listNumber: s.listNumber,
@@ -441,10 +441,10 @@ export function buildAbsencesQueryTurn(
         absences: r.absent,
         lates: r.late,
         ratePct,
-        belowThreshold: ratePct < 80,
+        belowThreshold: ratePct !== null && ratePct < 80,
       };
     })
-    .sort((a, b) => b.absences - a.absences || a.ratePct - b.ratePct)
+    .sort((a, b) => b.absences - a.absences || (a.ratePct ?? 101) - (b.ratePct ?? 101))
     .slice(0, 6);
 
   const atRiskCount = rows.filter((r) => r.belowThreshold).length;
@@ -455,7 +455,9 @@ export function buildAbsencesQueryTurn(
     userText,
     mentions: [],
     assistantText:
-      atRiskCount > 0
+      totals.group.rate === null
+        ? "Aún no hay asistencia registrada en este ciclo. En cuanto pases lista, te digo quién acumula faltas."
+        : atRiskCount > 0
         ? `Revisé la bitácora del ciclo: hay ${atRiskCount} alumno${atRiskCount === 1 ? "" : "s"} por debajo del umbral de 80 % de asistencia.`
         : "Revisé la bitácora del ciclo: ningún alumno está debajo del 80 % de asistencia. Estos son quienes acumulan más faltas:",
     status: "query",

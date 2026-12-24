@@ -406,12 +406,23 @@ export interface AttendanceTotal {
   rate: number | null;
 }
 
-export function attendanceTotals(students: Student[], attendance: Attendance[], range: DateRange, sy: SchoolYear) {
-  const days = classDaysIn(range, sy);
+/**
+ * Totales de lo que sí se registró: un día cuenta para un alumno si ese día se cerró la lista
+ * o si él tiene marca. Un día sin lista no es una asistencia.
+ */
+export function attendanceTotals(
+  students: Student[],
+  data: { attendance: Attendance[]; attendanceTaken: ISODate[]; schoolYear: SchoolYear },
+  range: DateRange,
+) {
+  const { attendance } = data;
+  const days = classDaysIn(range, data.schoolYear);
+  const taken = new Set(data.attendanceTaken);
+  const marked = new Set(attendance.map((r) => key(r.studentId, r.date)));
   const absent = absenceIndex(attendance);
   const late = lateIndex(attendance);
   const rows: AttendanceTotal[] = students.map((s) => {
-    const own = days.filter((d) => enrolledOn(s, d));
+    const own = days.filter((d) => enrolledOn(s, d) && (taken.has(d) || marked.has(key(s.id, d))));
     const missed = own.filter((d) => isAbsent(absent, s.id, d)).length;
     const tardy = own.filter((d) => isLate(late, s.id, d)).length;
     return {
@@ -596,7 +607,7 @@ export function annexWeeks(annexes: Annex[], range: DateRange, sy: SchoolYear): 
 export function monthlyDelivery(data: GroupData, month: MonthKey) {
   const range = clampRange(monthRange(month), schoolYearRange(data.schoolYear));
   const students = data.students.filter((s) => enrolledDuring(s, range)).sort(byList);
-  const attendance = attendanceTotals(students, data.attendance, range, data.schoolYear);
+  const attendance = attendanceTotals(students, data, range);
   const daysTaken = classDaysIn(range, data.schoolYear).filter((d) => data.attendanceTaken.includes(d)).length;
   const planning = data.attachments.filter((a) => a.month === month);
   const instruments = data.instruments
@@ -630,7 +641,8 @@ export function monthlyDelivery(data: GroupData, month: MonthKey) {
           : ("partial" as const)
         : ("empty" as const),
       annexes: annexes.length ? (pendingAnnexMarks ? ("partial" as const) : ("complete" as const)) : ("empty" as const),
-      behavior: "complete" as const,
+      // Sin lista ni registros no se sabe si el mes pasó sin incidentes.
+      behavior: behavior.length || daysTaken ? ("complete" as const) : ("empty" as const),
     },
     pendingAnnexMarks,
   };

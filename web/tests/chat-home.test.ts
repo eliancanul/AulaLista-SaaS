@@ -65,3 +65,9 @@ it("en día sin clases no ofrece lista ni anexos", () => {
   const state: GroupState = { ...base, today: "2026-12-05" }; // sábado
   expect(buildTodayCards(state).map((c) => c.id)).toEqual(["delivery"]);
 });
+
+it("un grupo sin alumnos sólo pide agregarlos: no hay lista que pasar ni entrega que revisar", () => {
+  const cards = buildTodayCards({ ...buildGroupState(), students: [] });
+  expect(cards.map((c) => c.id)).toEqual(["students"]);
+  expect(cards[0]!.action).toEqual({ label: "Agregar alumnos", target: "alumnos" });
+});

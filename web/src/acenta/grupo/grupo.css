@@ -118,7 +118,7 @@
 .gp-root .gp-btn:disabled { opacity: 0.48; cursor: not-allowed; }
 .gp-root .gp-btn.is-primary { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
 .gp-root .gp-btn.is-primary:hover:not(:disabled) { background: var(--clay-hover); border-color: var(--clay-hover); }
-.gp-root .gp-btn.is-danger { background: var(--coral); border-color: var(--coral); color: var(--clay-ink); }
+.gp-root .gp-btn.is-danger { background: var(--coral); border-color: var(--coral); color: var(--on-solid); }
 .gp-root .gp-btn.is-block { width: 100%; }
 .gp-root :is(button, a, input, select, textarea):focus-visible { outline: none; box-shadow: var(--ac-focus-ring); }
 .gp-root .gp-icon-btn {

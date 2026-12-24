@@ -208,7 +208,7 @@ function deterministicGroupState(): GroupState {
     instruments: [],
     grades: [],
     attachments: [],
-    attendanceTaken: [],
+    attendanceTaken: [...classDays],
     savedComments: {},
     drafts: { student: {}, studentFallback: "", group: "" },
   };

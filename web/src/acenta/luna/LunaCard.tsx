@@ -696,7 +696,7 @@ function QueryCardBody({
               {r.lates > 0 && <small> · {r.lates} ret.</small>}
             </span>
             <span className={`luna-pill ${r.belowThreshold ? "is-no" : "is-ok"}`}>
-              {r.ratePct.toFixed(1)} %
+              {r.ratePct === null ? "—" : `${r.ratePct.toFixed(1)} %`}
             </span>
           </li>
         ))}

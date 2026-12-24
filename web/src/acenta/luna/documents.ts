@@ -307,13 +307,8 @@ export function createInitialFichaPayload(
   moment: FichaMomentId = "m1",
 ): FichaCardPayload {
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
-  const att = attendanceTotals(
-    active,
-    state.attendance,
-    { start: state.schoolYear.start, end: state.today },
-    state.schoolYear,
-  );
-  const above80 = att.rows.filter((r) => (r.rate ?? 1) > 0.8).length;
+  const att = attendanceTotals(active, state, { start: state.schoolYear.start, end: state.today });
+  const above80 = att.rows.filter((r) => r.rate !== null && r.rate > 0.8).length;
   const writingCaptured = active.filter((s) => Boolean(s.writingLevel?.[moment])).length;
   const alfabeticos = active.filter((s) => s.writingLevel?.[moment] === "alfabetico").length;
   const lecturaApoyo = active.filter((s) => s.sisat?.lectura === "requiere_apoyo").length;
@@ -340,8 +335,9 @@ export function createInitialFichaPayload(
     humano: pickGrade("humano"),
   };
 
-  const defaultStrengths =
-    writingCaptured > 0
+  const defaultStrengths = !att.rows.some((r) => r.rate !== null)
+    ? "Aún no hay asistencia registrada en el ciclo."
+    : writingCaptured > 0
       ? `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 % y ${alfabeticos} consolidaron el nivel alfabético de escritura (${FICHA_MOMENTS[moment].shortLabel}).`
       : `${above80} de ${active.length} alumnos mantienen asistencia superior al 80 %.`;
   const defaultOpportunities = `Fortalecer comprensión lectora (${lecturaApoyo} requieren apoyo y ${lecturaDes} están en desarrollo) y acompañar a quienes acumulan más faltas.`;
@@ -442,7 +438,7 @@ export function computeFichaSnapshot(
   const active = state.students.filter((s) => enrolledOn(s, state.today)).sort(byList);
   const activeIds = new Set(active.map((s) => s.id));
   const range = { start: state.schoolYear.start, end: state.today };
-  const att = attendanceTotals(active, state.attendance, range, state.schoolYear);
+  const att = attendanceTotals(active, state, range);
   const attByStudent = new Map(att.rows.map((r) => [r.studentId, r]));
 
   const girlsCount = active.filter((s) => s.sex === "F").length;
@@ -482,7 +478,8 @@ export function computeFichaSnapshot(
   let between60And80 = 0;
   let above80 = 0;
   for (const row of att.rows) {
-    const pct = (row.rate ?? 1) * 100;
+    if (row.rate === null) continue; // Sin lista tomada no hay porcentaje que reportar.
+    const pct = row.rate * 100;
     if (pct < 60) below60 += 1;
     else if (pct <= 80) between60And80 += 1;
     else above80 += 1;
@@ -1137,7 +1134,7 @@ export function createInitialRezagoPayload(
 ): RezagoCardPayload {
   const period = resolveRezagoPeriod(state, periodLabel);
   const active = state.students.filter((s) => enrolledOn(s, period.cutoff)).sort(byList);
-  const att = attendanceTotals(active, state.attendance, period.range, state.schoolYear);
+  const att = attendanceTotals(active, state, period.range);
   const topAbsence = [...att.rows]
     .filter((r) => r.absent > 0)
     .sort((a, b) => b.absent - a.absent)[0];
@@ -1257,8 +1254,8 @@ export function computeRezagoSnapshot(
       : `Sin incidencias de convivencia registradas en la bitácora ${periodScopeText}.`;
 
   // 5. Asistencia (filtrada al periodo pedido + porcentaje acumulado en el ciclo, como mockup 16)
-  const periodAtt = attendanceTotals(active, state.attendance, period.range, state.schoolYear);
-  const cycleAtt = attendanceTotals(active, state.attendance, cycleRange, state.schoolYear);
+  const periodAtt = attendanceTotals(active, state, period.range);
+  const cycleAtt = attendanceTotals(active, state, cycleRange);
   const cycleByStudent = new Map(cycleAtt.rows.map((r) => [r.studentId, r]));
   const topAbsences = [...periodAtt.rows]
     .filter((r) => r.absent > 0)
@@ -1281,7 +1278,9 @@ export function computeRezagoSnapshot(
                 : `${st?.name ?? r.studentId} acumula ${r.absent} falta${r.absent === 1 ? "" : "s"} en ${period.label} y ${cyclePct} % de asistencia en el ciclo`;
             })
             .join("; ") + "."
-        : `El grupo mantiene asistencia completa en los días capturados ${periodScopeText}.`;
+        : periodAtt.group.rate === null
+          ? `Aún no hay asistencia registrada ${periodScopeText}.`
+          : `El grupo mantiene asistencia completa en los días capturados ${periodScopeText}.`;
 
   // Optional USAER/BAP (strictly opt-in)
   const usaerList = active.filter((s) => Boolean(s.usaerBap?.trim()));

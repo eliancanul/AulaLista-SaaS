@@ -168,7 +168,7 @@ export function DeliverySectionView({ input, section }: { input: DeliveryInput; 
           <tfoot>
             <tr>
               <td />
-              <th scope="row">Total del grupo · {delivery.attendance.classDays} días de clase</th>
+              <th scope="row">Total del grupo · lista tomada en {delivery.daysTaken} de {delivery.attendance.classDays} días de clase</th>
               <td className="gp-c">{delivery.attendance.group.present}</td>
               <td className="gp-c">{delivery.attendance.group.absent}</td>
               <td className="gp-c">{delivery.attendance.group.late}</td>

@@ -130,7 +130,8 @@ export interface QueryCardPayload {
     name: string;
     absences: number;
     lates: number;
-    ratePct: number;
+    /** `null` cuando no hay ningún día con lista para ese alumno. */
+    ratePct: number | null;
     belowThreshold: boolean;
   }[];
   followUps: { label: string; prompt: string }[];

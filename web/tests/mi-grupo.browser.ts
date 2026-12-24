@@ -142,3 +142,22 @@ test("Bloque 2 (#158 y #159): Bitácora, Alumnos, Evaluar, Entrega del mes y Cic
   // En el build de demostración (VITE_ACENTA_DEMO=true) nunca se llama a la API de /groups/{id}
   expect(groupApiCalls.filter((c) => /\/groups\/[^/]+(\/operations|$)/.test(c))).toEqual([]);
 });
+
+test("Alumnos: pegar la lista agrega a todos de una vez y en orden", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountApp(page);
+  await openSection(page, "Alumnos");
+  const rows = page.locator(".gp-student-row");
+  const before = await rows.count();
+  await page.getByRole("button", { name: "+ Agregar alumnos" }).click();
+  const dialog = page.getByRole("dialog", { name: "Agregar alumnos" });
+  await dialog.getByRole("button", { name: "Pegar la lista" }).click();
+  await dialog.getByRole("button", { name: "Agregar", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Pega un nombre por renglón.");
+  await dialog.getByRole("textbox", { name: /Un nombre por renglón/ }).fill("Nombre\n1. Pech Uc Lucía\n2. Tun May Joel\n3. Zapata Ku Inés");
+  await dialog.getByRole("button", { name: "Agregar 3" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(rows).toHaveCount(before + 3);
+  await expect(rows.nth(before)).toContainText("Pech Uc Lucía");
+  await expect(rows.nth(before + 2)).toContainText("Zapata Ku Inés");
+});

@@ -10,7 +10,7 @@ import { ProjectsView } from "./ProjectsView";
 import { ReplaceDraftDialog } from "./ReplaceDraftDialog";
 import { LUNA_REQUESTS, TOPIC, isUntouchedRequest } from "./luna-requests";
 import { projectsFor } from "./projects";
-import { LunaAvatar, NextSteps, buildTodayCards, greetingFor } from "./ChatHome";
+import { LunaAvatar, NextSteps, buildTodayCards, greetingFor, type TodayTarget } from "./ChatHome";
 import { SchoolSwitcher } from "./SchoolSwitcher";
 import { panelTitles } from "./WorkspacePanels";
 import { GroupWorkspaceView, formatGroupLabel, type GroupRepository, type GroupSaveState, type GroupState } from "./grupo";
@@ -1081,7 +1081,7 @@ export function Chat({
   const contextChipLabel = groupRepo
     ? `${activeGroupLabel} · Hoy`
     : `${activeSchool.shortName} · ${activeSchool.grade}`;
-  const goToday = (target: "bitacora" | "entrega") => controller.navigate(target);
+  const goToday = (target: TodayTarget) => controller.navigate(target);
 
   const overflowItem = (props: { label: string; icon: "trash" | "refresh" | "document" | "users" | "chat"; onSelect: () => void; disabled?: boolean; focusKey?: string; expanded?: boolean; controls?: string }) => (
     <button
