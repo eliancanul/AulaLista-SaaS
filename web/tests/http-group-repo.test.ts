@@ -884,6 +884,26 @@ describe("HttpGroupRepository y cola en memoria (#187)", () => {
     expect(got.names).toContain("Ana");
   });
 
+  it("cerrar sesión avisa si falta enviar algo que no está en el grupo abierto", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    await expireWithPending(api, first);
+    const reads = first.calls.length;
+    const manager = new GroupRepoManager(false);
+    first.nextResponses.push(new Response("{}", { status: 503 }));
+    manager.sync(api, GROUP_ID);
+    await vi.waitFor(() => expect(first.calls.length).toBe(reads + 1));
+    const done = vi.fn();
+    expect(manager.settleBeforeLeaving(done)).toBe(false);
+    expect(done).toHaveBeenCalledWith("network");
+    groupOutbox.report(GROUP_ID, "rejected");
+    groupOutbox.dismiss(GROUP_ID);
+    expect(groupOutbox.notices().get(GROUP_ID)).toBe("unsent");
+    groupOutbox.discard();
+    expect(manager.settleBeforeLeaving(done)).toBe(true);
+    manager.dispose();
+  });
+
   it("cambiar sin guardar, elegido por la docente, sí lo descarta", async () => {
     groupOutbox.discard();
     const { api, first } = twoGroups();

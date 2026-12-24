@@ -2056,6 +2056,15 @@ export class GroupRepoManager {
     return false;
   }
 
+  /** Cerrar sesión borra lo de todos los grupos, también lo que está por reenviarse. */
+  settleBeforeLeaving(done: (reason: UnsavedReason | null) => void): boolean {
+    const elsewhere = (): UnsavedReason | null => (groupOutbox.isHolding() || this.background.size ? "network" : null);
+    if (!this.settleBeforeSwitch((reason) => done(reason ?? elsewhere()))) return false;
+    if (!elsewhere()) return true;
+    done(elsewhere());
+    return false;
+  }
+
   dispose(): void {
     this.disposed = true;
     this.abandoned = null;

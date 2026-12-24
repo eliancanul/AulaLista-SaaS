@@ -44,6 +44,11 @@ class GroupOutbox {
     for (const listener of this.listeners) listener();
   }
 
+  /** La docente leyó que algo se rechazó; si además falta enviar algo de ese grupo, queda dicho. */
+  dismiss(groupId: string): void {
+    this.report(groupId, this.held.has(groupId) ? "unsent" : null);
+  }
+
   watch(source: OutboxSource): void {
     this.sources.set(source.groupId, source);
   }

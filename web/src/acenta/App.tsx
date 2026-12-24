@@ -769,7 +769,7 @@ function Workspace({
   };
   const handleLogoutClick = () => {
     // Al salir se borra lo que falte por enviar del grupo: se avisa antes, como al cambiar de grupo.
-    const settled = groupRepoManager.settleBeforeSwitch((reason) => {
+    const settled = groupRepoManager.settleBeforeLeaving((reason) => {
       if (reason) setBlockedSwitch({ reason, proceed: leaveAccount, leaving: true });
       else leaveAccount();
     });
@@ -1359,7 +1359,7 @@ function Workspace({
             {notice === "unsent"
               ? `Falta guardar lo último que marcaste en ${name}. Abre ese grupo para enviarlo.`
               : `Algo de lo último que marcaste en ${name} no se pudo guardar.${group ? " Revísalo y vuelve a marcarlo." : ""}`}{" "}
-            {notice === "rejected" && <button type="button" className="quiet" onClick={() => groupOutbox.report(id, null)}>Entendido</button>}
+            {notice === "rejected" && <button type="button" className="quiet" onClick={() => groupOutbox.dismiss(id)}>Entendido</button>}
           </p>;
         })}
         {(s.recoveryAvailable || s.recoveryWarning) && <div>
@@ -1611,8 +1611,9 @@ function Workspace({
           <section className="exit-guard">
             <h2>{UNSAVED_NOTICES[blockedSwitch.reason].title}</h2>
             <p>
-              Lo último que marcaste en {activeSchool.shortName} {activeSchool.grade} aún no se guarda.{" "}
-              {UNSAVED_NOTICES[blockedSwitch.reason].next}
+              {blockedSwitch.leaving
+                ? "Lo último que marcaste en tu grupo aún no se guarda. Si sales ahora, se pierde."
+                : `Lo último que marcaste en ${activeSchool.shortName} ${activeSchool.grade} aún no se guarda. ${UNSAVED_NOTICES[blockedSwitch.reason].next}`}
             </p>
             <div className="actions">
               <button autoFocus type="button" className="primary" onClick={() => setBlockedSwitch(null)}>
