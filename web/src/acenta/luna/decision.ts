@@ -197,11 +197,35 @@ const DID_HOW_MANY = `\\w+ron (?:como |casi |solo |mas de |menos de |cerca de |a
 const LISTED = "(?:el|la|#|numero|anexo) ?|\\d|(?:^|[.;:]\\s*|\\bhoy\\s+)(?:(?:el |la |#)?\\[?a?\\d+\\]?\\s*(?:,|y|e|ni)\\s*(?:y\\s+)?)+";
 const THEN_DID = "(?:(?:no|si|me|lo|la) )*\\w+ron";
 const HOW_MANY = `${DID_HOW_MANY}|${WORD_COUNT} ${THEN_DID}|(?<!${LISTED})\\d+ ${THEN_DID}|${WORD_COUNT} (?:tampoco|tambien)|${COUNT} mas|(?<!(?:lleva|tiene) )${COUNT} faltas`;
+/**
+ * «Su hermano tampoco», «y el niño nuevo», «y compañía», «A, B, etc.»: alguien más, sin nombre.
+ * Sólo donde puede haber otro alumno: «avisó con su hermana» o «los del DIF llamaron» son comentarios.
+ */
+const KIN = "(?:herman|prim|gemel|cuat|amig|vecin|companer)\\w+";
+const ATTENDED = "(?:falt|vin|lleg|asist)\\w+";
+const MISSED = `(?:falt\\w+|no ${ATTENDED})`;
+const NEW_KID = "(?:nin|alumn|chic|companer)[oa] nuev[oa]";
+const UNNAMED = [
+  `sus? (?:${KIN}|equipo) (?:tampoco|tambien|igual)`,
+  `(?:tambien|tampoco) (?:(?:falto|vino|llego|a) )?sus? ${KIN}`,
+  `${ATTENDED} (?:hoy )?(?:a )?${PERSON} con sus? ${KIN}`,
+  `(?<=(?:\\]|\\d) )con sus? ${KIN} (?:(?:no|si|tampoco|tambien) )*${ATTENDED}`,
+  "y compania",
+  "(?<=(?:\\]|\\d)\\s*,?\\s*(?:y\\s+)?)etc(?:etera)?",
+  `(?:y|e|ni|con) (?:(?:el|la|un|una) )?${NEW_KID}(?! \\[)`,
+  `${NEW_KID} (?:y|e|ni|tampoco|tambien)`,
+  // «Vino el equipo de USAER» o «y los del DIF ya saben» es una visita o un aviso.
+  `${MISSED} (?:l[oa]s del|(?:tod[oa] )?el equipo(?! de\\b))|l[oa]s del equipo(?! de\\b)`,
+  `l[oa]s del \\w+ (?:tampoco|tambien)|(?:y|ni) l[oa]s del \\w+(?=\\s*(?:[,;.]|$)|\\s+(?:no\\s+)?${ATTENDED})`,
+  `(?<!\\bdel )equipo \\w+ (?:tampoco|tambien|(?:(?:no|si) )?${ATTENDED})`,
+  `mas de ${COUNT} (?:deben|faltan)`,
+].join("|");
+const OPENS = `(?<=(?:^|[,;.:]|\\bpero\\b)\\s*(?:(?:hoy\\s+)?(?:no\\s+)?${ATTENDED}\\s+)?(?<![,;.:]\\s*|\\bpero\\s+))`;
 /** El grupo entero, una parte de él o alguien sin nombre: al guardar, los demás quedarían como presentes. */
 const GROUP = new RegExp(
   "\\b(?:tod(?:o|a|os|as|itos|itas)|nadie|ningun[oa]?|demas|resto|mundo|vari[oa]s|algun[oa]s|otr[oa]s?(?! vez)|poc[oa]s|poquit[oa]s|unic[oa]s?|ni(?! avis)|mitad|tercio|mayoria|parte del|" +
     "much[oa]s|mucha gente|muchisim[oa]s|bastantes?|monton|gente|tant[oa]s|cuant[oa]s|nin[oa]s|alumn[oa]s|companer[oa]s?|un[oa]? (?:nin|alumn|chic)[oa]|(?:mas|solo) que|(?:alguien|quien) mas|y sus? \\w+(?! (?:me |nos |ya )*(?:avis|dij|mand|habl|llam|escrib|trajo un|justific))|los de|pur[oa]s?|solo|complet[oa]s?|" +
-    `(?:el|mi|la|medi[oa]) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|${HOW_MANY})\\b`,
+    `(?:el|mi|la|medi[oa]) (?:grupo|salon|clase)|(?:grupo|salon|clase) (?:enter|complet)[oa]|${UNNAMED}|${HOW_MANY})\\b`,
 );
 
 /** A quién le pasó lo que se acaba de decir: en «faltó A, B sí vino» sólo a A. */
@@ -222,6 +246,11 @@ function spellOutSame(said: string): string {
   );
   let text = said
     .replace(new RegExp(`\\bni\\s+(${PERSON})\\s+ni\\s+(${PERSON})\\s+(?=falt|lleg|vin|asist|traj|entreg|hic|olvid)`, "g"), "$1 y $2 no ")
+    // «Faltaron los hermanos Regina y Bruno», «llegaron Bruno y Regina tarde».
+    // Sólo al inicio o tras un verbo que abre: en «Faltó A, los hermanos B y C…» y «A faltó el niño B…» ahí empieza otra persona.
+    .replace(new RegExp(`${OPENS}l[oa]s\\s+(?:numeros?|herman[oa]s|gemel[oa]s|prim[oa]s)\\s+(?=${PERSON})`, "g"), "")
+    .replace(new RegExp(`${OPENS}(?:el|la)\\s+(?:nin|alumn|chic|companer)[oa]\\s+(?:nuev[oa]\\s+)?(?=\\[a\\d+\\])`, "g"), "")
+    .replace(new RegExp(`\\b(llego|llegaron)\\s+(${PEOPLE})\\s+tarde\\b`, "g"), "$2 $1 tarde")
     .replace(new RegExp(`(${PERSON})\\s+tampoco\\s+(?=(?:falt|lleg|vin|asist|traj|entreg|hizo|hic|olvid|cumpl|termin))`, "g"), "$1 no ");
   for (let turn = 0; turn < 5; turn += 1) {
     const next = text.replace(same, (whole, ...rest) => {
