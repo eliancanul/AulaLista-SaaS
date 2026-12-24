@@ -29,6 +29,9 @@ from aulalista_api.pdf_worksheet import (
 )
 
 SIN_LISTA, MIN_BOARDS, MAX_BOARDS = 12, 4, 40
+# Columnas y renglones del tablero: el segundo da casillas anchas para palabras largas y el
+# tercero sirve cuando hay pocas casillas distintas (sumas hasta 10).
+_SHAPES = ((3, 3), (2, 4), (2, 3))
 _CUT = (7.0, 5.0)
 # Intentos acotados: un juego que no se puede armar se rechaza, nunca se queda dando vueltas.
 _BOARD_TRIES, _SOUP_TRIES, _FILL_TRIES = 200, 100, 20
@@ -61,18 +64,22 @@ def board_count(students: int, one_each: bool) -> int:
     return min(max(math.ceil(wanted / 4) * 4, MIN_BOARDS), MAX_BOARDS)
 
 
-def boards(cards: int, count: int, rng: random.Random) -> list[list[int]]:
-    """Tableros de 9 casillas distintas entre sí; todas las cartas salen en alguno."""
+def boards(
+    cards: int, count: int, rng: random.Random, cells: int = 9
+) -> list[list[int]]:
+    """Tableros distintos entre sí, sin repetir casillas; todas las cartas salen en alguno."""
     used = [0] * cards
     seen: set[frozenset[int]] = set()
     out = []
     for _ in range(count):
         for attempt in range(_BOARD_TRIES):
             if attempt:
-                pick = rng.sample(range(cards), 9)
+                pick = rng.sample(range(cards), cells)
             else:
                 # Primero las que menos han salido.
-                pick = sorted(range(cards), key=lambda i: (used[i], rng.random()))[:9]
+                pick = sorted(range(cards), key=lambda i: (used[i], rng.random()))[
+                    :cells
+                ]
             if frozenset(pick) not in seen:
                 break
         else:
@@ -143,7 +150,7 @@ def soup(
     words: Sequence[str], early: bool, rng: random.Random
 ) -> tuple[list[str], list[list[Cell]]]:
     """Cuadrícula y celdas de cada respuesta, en el orden de `words`."""
-    size = 8 if early else 11
+    size = 8 if early else 12
     directions = [(0, 1), (1, 0)] if early else [(0, 1), (1, 0), (1, 1)]
     order = sorted(range(len(words)), key=lambda i: -len(words[i]))
     for _ in range(_SOUP_TRIES):
@@ -209,6 +216,25 @@ def _fit(
         if len(lines) * current * 1.15 <= height:
             return current, lines
     raise GameLayoutError(f"«{text}» no cabe a un tamaño legible: acórtalo.")
+
+
+def _common_size(
+    sheet: Sheet,
+    texts: Sequence[str],
+    sizes: tuple[int, int],
+    width: float,
+    height: float,
+) -> tuple[int, int]:
+    """Un solo tamaño para todo el juego, como rango fijo: el del texto que más lo necesita."""
+    size = min(
+        (_fit(sheet, text, *sizes, width, height)[0] for text in texts),
+        default=sizes[0],
+    )
+    return size, size
+
+
+def _written(faces: Sequence) -> list[str]:
+    return [face.texto for face in faces if not isinstance(face, CaraDibujo)]
 
 
 def _centered(
@@ -302,39 +328,66 @@ def _memorama(sheet: Sheet, game: Memorama, rng: random.Random) -> None:
     top = _head(sheet, game.titulo, game.instruccion)
     w = WIDTH / columns
     h = (PAGE_H - BOTTOM - 14 - top) / math.ceil(len(cards) / columns)
+    sizes = _common_size(sheet, _written(cards), (44, 14), w - 16, h - 14)
     for face, (x, y) in zip(cards, _cut_grid(sheet, len(cards), columns, top, w, h)):
-        _face(sheet, face, x, y, w, h, (44, 14), 124)
+        _face(sheet, face, x, y, w, h, sizes, 124)
+
+
+def _board_shape(
+    sheet: Sheet, cells: Sequence, bw: float, hh: float
+) -> tuple[int, int, tuple[int, int]]:
+    """El tablero más lleno en el que todo se lee y alcanza para que no haya dos iguales."""
+    reason = GameLayoutError("Faltan casillas distintas: deben ser al menos 9.")
+    for columns, rows in _SHAPES:
+        if math.comb(len(cells), columns * rows) < 2 * MAX_BOARDS:
+            continue
+        try:
+            sizes = _common_size(
+                sheet, _written(cells), (40, 20), bw / columns - 16, hh / rows - 14
+            )
+        except GameLayoutError as error:
+            reason = error
+            continue
+        return columns, rows, sizes
+    raise reason
 
 
 def _loteria(sheet: Sheet, game: Loteria, students: int, rng: random.Random) -> None:
     cards = game.cartas
     count = board_count(students, game.uno_por_estudiante)
+    # «6 × 4» y «8 × 3» comparten la casilla 24: en el tablero va una sola vez.
+    cells = list(
+        {card.casilla.model_dump_json(): card.casilla for card in cards}.values()
+    )
     gap = 26
     bw = (WIDTH - gap) / 2
-    for number, picked in enumerate(boards(len(cards), count, rng)):
+    top = _head(sheet, game.titulo, game.instruccion)
+    bh = (PAGE_H - BOTTOM - 10 - top - gap) / 2
+    columns, rows, sizes = _board_shape(sheet, cells, bw, bh - 26)
+    for number, picked in enumerate(boards(len(cells), count, rng, columns * rows)):
         slot = number % 4
-        if slot == 0:
-            if number:
-                _page_break(sheet)
-            top = _head(sheet, game.titulo, game.instruccion)
-            bh = (PAGE_H - BOTTOM - 10 - top - gap) / 2
+        if number and slot == 0:
+            _page_break(sheet)
+            _head(sheet, game.titulo, game.instruccion)
         x = LEFT + slot % 2 * (bw + gap)
         y = top + slot // 2 * (bh + gap)
         sheet.text(x + 2, y + 17, f"Tablero {number + 1}", 15, BOLD)
         y0, hh = y + 26, bh - 26
         sheet.box(x, y0, bw, hh, 10, 3)
-        for k in (1, 2):
-            sheet.line(x + k * bw / 3, y0, x + k * bw / 3, y0 + hh, 1.6)
-            sheet.line(x, y0 + k * hh / 3, x + bw, y0 + k * hh / 3, 1.6)
+        w, h = bw / columns, hh / rows
+        for k in range(1, columns):
+            sheet.line(x + k * w, y0, x + k * w, y0 + hh, 1.6)
+        for k in range(1, rows):
+            sheet.line(x, y0 + k * h, x + bw, y0 + k * h, 1.6)
         for cell, index in enumerate(picked):
             _face(
                 sheet,
-                cards[index].casilla,
-                x + cell % 3 * bw / 3,
-                y0 + cell // 3 * hh / 3,
-                bw / 3,
-                hh / 3,
-                (40, 20),
+                cells[index],
+                x + cell % columns * w,
+                y0 + cell // columns * h,
+                w,
+                h,
+                sizes,
                 84,
             )
     _page_break(sheet)
@@ -345,8 +398,11 @@ def _loteria(sheet: Sheet, game: Loteria, students: int, rng: random.Random) -> 
         "en el tablero está abajo, en chico.",
     )
     w, h = WIDTH / 4, (PAGE_H - BOTTOM - 14 - top) / 4
+    sung = _common_size(
+        sheet, [card.cantar for card in cards], (44, 14), w - 20, h - 76
+    )
     for card, (x, y) in zip(cards, _cut_grid(sheet, len(cards), 4, top, w, h)):
-        size, lines = _fit(sheet, card.cantar, 44, 14, w - 20, h - 76)
+        size, lines = _fit(sheet, card.cantar, *sung, w - 20, h - 76)
         _centered(sheet, x + w / 2, y + (h - 60) / 2 + 6, size, lines)
         answer = card.casilla
         if isinstance(answer, CaraDibujo):
@@ -407,7 +463,7 @@ def _sopa(sheet: Sheet, game: Sopa, early: bool, rng: random.Random) -> None:
         "palabras pueden ir acostadas, paradas o en diagonal."
     )
     top = _head(sheet, game.titulo, instruction, student=True)
-    cells = (56, 52, 48) if early else (44, 40, 36)
+    cells = (56, 52, 48) if early else (42, 38, 35)
     sizes = (22, 20, 18, 16) if early else (18, 17, 16, 15, 14)
     for cell, size in [(c, s) for c in cells for s in sizes]:
         lines, heights = _clue_layout(sheet, game, size)
@@ -434,7 +490,7 @@ def _sopa(sheet: Sheet, game: Sopa, early: bool, rng: random.Random) -> None:
 
     _page_break(sheet)
     top = _head(sheet, "Respuestas · para la docente", game.titulo)
-    cell = 56 if early else 44
+    cell = 56 if early else 42
     x0 = _letters(sheet, grid, top, cell)
     canvas = sheet.canvas
     for cells_of_word in placed:

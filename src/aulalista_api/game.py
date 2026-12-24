@@ -43,11 +43,11 @@ class TextoTarjeta(_Model):
 
 
 class TextoCasilla(_Model):
-    texto: _text(18)
+    texto: _text(24)
 
 
 class TextoPista(_Model):
-    texto: _text(70)
+    texto: _text(110)
 
 
 def _face_kind(value: Any) -> str:
@@ -68,6 +68,7 @@ class Pareja(_Model):
     b: _face(TextoTarjeta)
 
 
+# Topes holgados: lo que de verdad decide es si cabe legible en la hoja.
 class Memorama(_Model):
     tipo: Literal["memorama"]
     titulo: _text(60)
@@ -76,7 +77,7 @@ class Memorama(_Model):
 
 
 class CartaLoteria(_Model):
-    cantar: _text(60)
+    cantar: _text(90)
     casilla: _face(TextoCasilla)
 
 
@@ -90,7 +91,8 @@ class Loteria(_Model):
 
 class PistaSopa(_Model):
     pista: _face(TextoPista)
-    respuesta: _text(11)
+    # El largo por grado lo revisa `game_rules`, que dice cuál palabra no cabe.
+    respuesta: _text(40)
 
 
 class Sopa(_Model):

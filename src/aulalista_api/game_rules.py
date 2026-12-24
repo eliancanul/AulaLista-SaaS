@@ -34,7 +34,7 @@ from aulalista_api.worksheet_rules import _fold, _strict
 # Marca del texto de origen de un PDF de juego; sólo cuenta en documentos de Luna.
 SOURCE_MARK = "[juego-v1]\n"
 HISTORY_MARK = "[Juego entregado]"
-MAX_EARLY_LETTERS, MAX_LETTERS = 8, 11
+MAX_EARLY_LETTERS, MAX_LETTERS = 8, 12
 
 # --- Cuándo se ofrece
 
@@ -113,10 +113,10 @@ def game_instructions(early: bool) -> str:
     )
     return f"""JUEGO IMPRIMIBLE
 El memorama, la lotería (o bingo) y la sopa de letras van en «documento.juego», no en «contenido» ni en «mensaje»; el sistema arma las tarjetas, los tableros y la cuadrícula. Llénalo sólo si el docente pide uno de esos juegos; si pregunta cómo se juega o pide otra cosa, va null. Si sólo pidió el juego, «contenido» y «pda» van vacíos, sin hojas ni instrumento. Si corrige uno, devuélvelo completo a partir de [Juego entregado].
-Todo sale del tema: nunca rellenes con palabras genéricas («concepto», «síntesis») y no pongas nombres de alumnos. Nada se repite y cada respuesta tiene un solo acierto posible: dos operaciones no pueden dar lo mismo y revisa cada resultado. Una cara es {{dibujo}} (de la lista) o {{texto}}.
-- memorama: «titulo» de hasta 6 palabras, «instruccion» de una frase corta, 6, 8 o 10 pares (8 si no dice); cada texto de hasta 24 letras. Sirven dibujo y palabra, operación («6 × 4») y resultado, palabra y significado corto.
-- loteria: «titulo», «instruccion» de una frase corta y 12 a 16 cartas (16 mejor). «cantar» es lo que se lee en voz alta, hasta 60 letras; en matemáticas sólo la operación («6 × 4»). «casilla» es lo que se busca: dibujo o texto de hasta 18 letras, en una o dos palabras de 10 letras o menos. «uno_por_estudiante» sólo si lo pide.
-- sopa: «titulo» y 6 a 8 pistas. «respuesta» es una sola palabra de 3 a {letters} letras, sin espacios, y ninguna va dentro de otra. La pista, de hasta 70 letras, no dice la respuesta.{clue}
+Todo sale del tema: nunca rellenes con palabras genéricas («concepto», «síntesis») y no pongas nombres de alumnos. Revisa cada resultado. Una cara es {{dibujo}} (de la lista) o {{texto}}. Usa un dibujo sólo si es exactamente lo que dice la palabra («casa» con el dibujo de casa, nunca «cocina» con casa ni «hermana» con conejo); si no hay dibujo, escribe texto.
+- memorama: «titulo» de hasta 6 palabras, «instruccion» de una frase corta, 6, 8 o 10 pares (8 si no dice); cada texto de hasta 24 letras. Sirven dibujo y palabra, operación («6 × 4») y resultado, palabra y significado corto. Cada tarjeta va sólo con su pareja: no se repiten, dos operaciones no dan lo mismo y ninguna podría ir con otra (con «ma» y «mapa» no pongas «mano»; con «feliz» y «contento» no pongas «alegre»). Une cosas que son lo mismo, no asociaciones: nunca un familiar con un lugar o un quehacer; para la familia y la casa, «abuela» con «mamá de mi papá», «recámara» con «ahí dormimos». Con sílabas, cada par es una palabra distinta y la misma palabra partida («mesa» con «me-sa», «mula» con «mu-la»), sin sílabas sueltas. Si el tema tiene menos elementos que pares, completa con dibujo y palabra.
+- loteria: «titulo», «instruccion» de una frase corta y 12 a 16 cartas (16 mejor). «cantar» es lo que se lee en voz alta, hasta 60 letras; en matemáticas sólo la operación («6 × 4»). «casilla» es lo que se busca: dibujo o texto de hasta 18 letras, de una o dos palabras. Una casilla puede servir a varias cartas («6 × 4» y «8 × 3» van a 24), pero debe haber al menos 9 distintas y, si se puede, 12 o más; dos casillas distintas no pueden ser correctas para la misma carta. Reparte las cartas entre todo lo que pidió (si son tres tablas, de las tres). «uno_por_estudiante» sólo si lo pide.
+- sopa: «titulo» y 6 a 8 pistas. «respuesta» es una sola palabra que existe, en minúsculas y con acentos («estómago»), de 3 a {letters} letras; un nombre de dos palabras («San Luis») no sirve y ninguna va dentro de otra. La pista, de hasta 70 letras, lleva sólo a esa respuesta y no la dice.{clue}
 Dibujos (no hay otros): {", ".join(sorted(ICONS))}."""
 
 
@@ -179,18 +179,30 @@ def _name(text: str) -> str:
     return re.sub(r"^(el|la|los|las|un|una) ", "", _fold(text).strip(" .¡!¿?"))
 
 
+_META_RE = re.compile(r"\b(dibujo|imagen) (no|invalid|sin)|\bsin (dibujo|imagen)")
+
+
 def _check_faces(groups: Sequence[Sequence[Any]]) -> None:
     """Nada repetido, y un texto no puede nombrar el dibujo de otra tarjeta."""
     seen: set[tuple[str, str]] = set()
     drawn: dict[str, int] = {}
+    twice: list[str] = []
     for number, group in enumerate(groups):
         for face in group:
+            # El modelo a veces explica en la tarjeta que no hay dibujo.
+            if not isinstance(face, CaraDibujo) and _META_RE.search(_fold(face.texto)):
+                raise GameError(f"«{face.texto}» no es del tema: escribe contenido.")
             if _key(face) in seen:
                 what = face.dibujo if isinstance(face, CaraDibujo) else face.texto
-                raise GameError(f"«{what}» está repetido.")
+                twice.append(f"«{what}»")
             seen.add(_key(face))
             if isinstance(face, CaraDibujo):
                 drawn[_name(ICONS[face.dibujo].nombre)] = number
+    if twice:
+        raise GameError(
+            f"Cada tarjeta se usa una sola vez y se repite {', '.join(twice)}: "
+            "cambia esas por otras distintas."
+        )
     for number, group in enumerate(groups):
         for face in group:
             if (
@@ -202,15 +214,44 @@ def _check_faces(groups: Sequence[Sequence[Any]]) -> None:
                 )
 
 
-def _check_sums(groups: Sequence[Sequence[str]]) -> None:
-    """Cada operación da lo que dice su pareja y ningún resultado sirve para dos."""
+_FAMILY_RE = re.compile(
+    r"(mi |la |el )?(mama|papa|madre|padre|abuel[oa]|herman[oa]|ti[oa]|hij[oa]|bebe)s?"
+)
+_CHORE_RE = re.compile(
+    r"\b(cocina|sala|comedor|bano|patio|recamara|jardin|garaje|cochera|casa|cocinar?"
+    r"|lava(r|ndo)?|limpia(r|ndo)?|barre(r)?|plancha(r)?|trabaja(r)?|cuida(r)?)\b"
+)
+
+
+def _check_roles(pairs: Sequence[Sequence[Any]]) -> None:
+    """Un familiar no se empareja con un cuarto ni un quehacer: es arbitrario y encasilla."""
+    for pair in pairs:
+        texts = [
+            ICONS[f.dibujo].nombre if isinstance(f, CaraDibujo) else f.texto
+            for f in pair
+        ]
+        for person, other in (texts, texts[::-1]):
+            if _FAMILY_RE.fullmatch(_fold(person)) and _CHORE_RE.search(_fold(other)):
+                raise GameError(
+                    f"«{person}» no va con «{other}»: une cada familiar con quién es "
+                    "(«abuela», «mamá de mi papá») y cada cuarto con para qué sirve."
+                )
+
+
+def _check_sums(groups: Sequence[Sequence[str]], shared: bool = False) -> None:
+    """Cada operación da lo que dice su pareja y ningún resultado sirve para dos.
+
+    Con `shared`, dos cartas pueden ir a la misma casilla (el último texto).
+    """
     values: list[tuple[set[Fraction], set[Fraction]]] = []
     for texts in groups:
         results = {value for t in texts if (value := _result(t)) is not None}
         numbers = {value for t in texts if (value := _number(t)) is not None}
         if results and (len(results) > 1 or (numbers and numbers != results)):
             raise GameError(f"El resultado no cuadra: «{'» y «'.join(texts)}».")
-        for other_results, other_numbers in values:
+        for before, (other_results, other_numbers) in zip(groups, values):
+            if shared and before[-1] == texts[-1]:
+                continue
             if results & (other_results | other_numbers) or numbers & other_results:
                 raise GameError(
                     f"«{'» y «'.join(texts)}»: ese resultado ya está en otra; cambia "
@@ -261,16 +302,19 @@ def build_game(raw: Any, *, early: bool) -> Game:
             raise GameError("El memorama lleva 6, 8 o 10 pares.")
         pairs = [(pair.a, pair.b) for pair in game.pares]
         _check_faces(pairs)
+        _check_roles(pairs)
         _check_sums(
             [[face.texto for face in pair if hasattr(face, "texto")] for pair in pairs]
         )
     elif isinstance(game, Loteria):
-        _check_faces([[card.casilla] for card in game.cartas])
+        distinct = {c.casilla.model_dump_json(): c.casilla for c in game.cartas}
+        _check_faces([[face] for face in distinct.values()])
         sung = [_fold(card.cantar).strip(" .¡!¿?") for card in game.cartas]
         if len(set(sung)) < len(sung):
             raise GameError("Hay dos cartas que se cantan igual.")
         _check_sums(
-            [[card.cantar, getattr(card.casilla, "texto", "")] for card in game.cartas]
+            [[card.cantar, getattr(card.casilla, "texto", "")] for card in game.cartas],
+            shared=True,
         )
     else:
         _check_soup(game, early)

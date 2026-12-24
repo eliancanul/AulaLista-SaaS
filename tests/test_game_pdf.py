@@ -6,7 +6,15 @@ from io import BytesIO
 
 import pytest
 from pypdf import PdfReader
-from test_game_rules import DRAWN_SOPA, LOTERIA, MEMORAMA, SOPA, WORDS
+from test_game_rules import (
+    DRAWN_SOPA,
+    LOTERIA,
+    MEMORAMA,
+    SOPA,
+    UP_TO_TEN,
+    WORDS,
+    _sums,
+)
 
 from aulalista_api import pdf_game
 from aulalista_api.game_rules import build_game
@@ -66,6 +74,28 @@ def test_boards_that_cannot_differ_are_refused_and_not_looped():
         boards(9, 2, random.Random(1))
 
 
+def test_few_cells_and_long_words_change_the_board_not_the_rules():
+    few = _sums(*UP_TO_TEN)
+    pages = _pages(few, early=True, students=28)
+    assert len(pages) == 5 and sum(p.count("Tablero ") for p in pages) == 16
+    words = "Evaporación Condensación Precipitación Infiltración Nube Río Lago Mar Hielo Vapor Lluvia Granizo".split()
+    long = {**LOTERIA, "cartas": [{"cantar": f"Pista de {w}", "casilla": {"texto": w}} for w in words]}  # fmt: skip
+    pages = _pages(long, students=28)
+    assert any("Precipitación" in page for page in pages[:4])
+    sheet = pdf_game.Sheet("x")
+    shape = lambda raw: pdf_game._board_shape(  # noqa: E731
+        sheet, [c.casilla for c in build_game(raw, early=False).cartas], 349, 400
+    )
+    assert shape(LOTERIA)[:2] == (3, 3) and shape(long)[:2] == (2, 4)
+
+
+def test_all_the_cards_of_a_game_share_one_size():
+    sheet = pdf_game.Sheet("x")
+    small, _ = pdf_game._common_size(sheet, ["Sol", "Produce alimento con luz"], (44, 14), 160, 160)  # fmt: skip
+    alone, _ = pdf_game._common_size(sheet, ["Sol"], (44, 14), 160, 160)
+    assert small < alone == 44
+
+
 def test_the_lottery_pdf_prints_the_boards_and_the_cards_to_sing():
     pages = _pages(LOTERIA, students=28)
     assert len(pages) == 5
@@ -90,7 +120,7 @@ WORDS_UP = ["VAPOR", "NUBE", "LLUVIA", "HIELO", "MONTAÑA", "MAR", "POZO", "GRAN
 
 @pytest.mark.parametrize("early,words", [(True, WORDS_EARLY), (False, WORDS_UP)])
 def test_every_answer_is_written_once_in_the_grid_of_its_grade(early, words):
-    size = 8 if early else 11
+    size = 8 if early else 12
     for seed in range(40):
         grid, placed = soup(words, early, random.Random(seed))
         assert [len(row) for row in grid] == [size] * size

@@ -202,7 +202,7 @@ def test_the_schema_is_strict_without_lengths_and_the_count_stays_home():
 )
 def test_the_soup_size_follows_the_grade(grade, school, early):
     assert early_grade(grade, school) is early
-    letters = "3 a 8 letras" if early else "3 a 11 letras"
+    letters = "3 a 8 letras" if early else "3 a 12 letras"
     if school == "Escuela":
         assert letters in _payload(grade, "Haz una sopa de letras")["instructions"]
 
@@ -252,6 +252,10 @@ def test_valid_games_are_accepted(raw):
         _change(LOTERIA, ["cartas", 0, "cantar"], "7 × 8"),
         _change(LOTERIA, ["cartas", 0, "casilla"], {"texto": "25"}),
         _pairs(("2 + 2", "5")),
+        _pairs(("manzana", "dibujo inválido")),
+        _pairs(("Mamá", "Cocina")),
+        _pairs(("lavar ropa", "la abuela")),
+        _change(SOPA, ["pistas", 0, "respuesta"], "constitucionalista"),
         _pairs(("3 × 4", "12"), ("2 × 6", "doce")),
         _pairs(("3 × 4", "docena"), ("12", "mes")),
         _pairs(("12 ÷ 0", "1")),
@@ -263,9 +267,9 @@ def test_valid_games_are_accepted(raw):
         _change(MEMORAMA, ["titulo"], "x" * 61),
         _change(MEMORAMA, ["instruccion"], "x " * 71),
         _change(MEMORAMA, ["pares", 0, "a"], {"texto": "a" * 25}),
-        _change(LOTERIA, ["cartas", 0, "cantar"], "a " * 31),
-        _change(LOTERIA, ["cartas", 0, "casilla"], {"texto": "a " * 10}),
-        _change(SOPA, ["pistas", 0, "pista"], {"texto": "a " * 36}),
+        _change(LOTERIA, ["cartas", 0, "cantar"], "a " * 46),
+        _change(LOTERIA, ["cartas", 0, "casilla"], {"texto": "a " * 13}),
+        _change(SOPA, ["pistas", 0, "pista"], {"texto": "a " * 56}),
         # Cabe por largo pero no a un tamaño legible.
         _change(LOTERIA, ["cartas", 0, "casilla"], {"texto": "M" * 18}),
         _change(MEMORAMA, ["pares", 0, "a"], {"texto": "W" * 24}),
@@ -282,6 +286,26 @@ def test_what_does_not_add_up_is_rejected(raw):
         build_game(raw, early=False)
 
 
+def _sums(*pairs):
+    cards = [{"cantar": f"{a} + {b}", "casilla": {"texto": str(a + b)}} for a, b in pairs]  # fmt: skip
+    return {**LOTERIA, "cartas": cards}
+
+
+UP_TO_TEN = [(1, 1), (1, 2), (2, 2), (2, 3), (3, 3), (3, 4), (4, 4), (4, 5), (5, 5), (1, 4), (1, 5), (2, 5)]  # fmt: skip
+
+
+def test_two_cards_may_share_a_cell_but_nine_must_differ():
+    build_game(_sums(*UP_TO_TEN), early=True)
+    few = _sums(*UP_TO_TEN[:8], *UP_TO_TEN[9:], (1, 3))
+    with pytest.raises(GameError, match="al menos 9"):
+        build_game(few, early=True)
+    # Dos casillas distintas que valen lo mismo dejarían dos aciertos.
+    two_right = _change(LOTERIA, ["cartas", 0], {"cantar": "24", "casilla": {"texto": "6 × 4"}})  # fmt: skip
+    two_right["cartas"][1] = {"cantar": "8 × 3", "casilla": {"texto": "24"}}
+    with pytest.raises(GameError):
+        build_game(two_right, early=False)
+
+
 @pytest.mark.parametrize(
     "pair",
     [
@@ -291,6 +315,8 @@ def test_what_does_not_add_up_is_rejected(raw):
         ("12 ÷ 4", "3"),
         ("999 + 1", "1,000"),
         ("3 + 3", "2 × 3"),
+        ("cocina", "ahí guisamos"),
+        ("abuela", "mamá de mi papá"),
     ],
 )
 def test_right_operations_are_accepted(pair):
@@ -302,6 +328,7 @@ def test_right_operations_are_accepted(pair):
     [
         ("condensar", True, False),
         ("condensar", False, True),
+        ("constitución", False, True),
         ("manantiales", False, True),
         ("evaporación", False, False),
         ("precipitación", False, False),
@@ -360,7 +387,7 @@ def test_a_bad_game_is_asked_again_once():
     model, result = _generate(reply(TWICE), reply(MEMORAMA))
     assert result.retried and result.game is not None and result.text == "Va."
     asked = model.sent[1]["input"][-1]["content"]
-    assert "No pudo" not in asked and "está repetido" in asked
+    assert "No pudo" not in asked and "se repite «" in asked
     assert "el material, todas las hojas y el juego" in asked
     assert result.input_tokens == 2000
 
