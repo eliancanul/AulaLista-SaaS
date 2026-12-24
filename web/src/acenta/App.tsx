@@ -56,6 +56,7 @@ import {
   type UnsavedReason,
   GroupWorkspaceView,
 } from "./grupo";
+import { groupOutbox } from "./grupo/outbox";
 
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 import {
@@ -531,6 +532,7 @@ function Workspace({
     groupRepoManager.subscribe,
     groupRepoManager.snapshot,
   );
+  const groupNotices = useSyncExternalStore(groupOutbox.subscribe, groupOutbox.notices);
   // Al cambiar de grupo hay un render con el repositorio anterior: entregarlo guardaría lo de un grupo en otro.
   const groupRepo =
     IS_DEMO || managedRepo?.snapshot().group.id === schoolState.activeSchoolId ? managedRepo : null;
@@ -1342,6 +1344,15 @@ function Workspace({
           </p>
         )}
         {s.recoveryWarning && <p className="workspace-error" role="alert">{s.recoveryWarning}</p>}
+        {[...groupNotices].filter(([id]) => id !== schoolState.activeSchoolId).map(([id, notice]) => {
+          const group = schoolState.schools.find((school) => school.id === id);
+          const name = group ? `${group.shortName} ${group.grade}` : "un grupo que ya no está en tu lista";
+          return <p key={id} className="workspace-error" role="alert">
+            {notice === "unsent"
+              ? `Falta guardar lo último que marcaste en ${name}. Abre ese grupo para enviarlo.`
+              : `Algo de lo último que marcaste en ${name} no se pudo guardar.${group ? " Abre ese grupo y revísalo." : ""}`}
+          </p>;
+        })}
         {(s.recoveryAvailable || s.recoveryWarning) && <div>
           {s.recoveryAvailable && <button onClick={() => void controller.restoreRecovery()}>Reintentar recuperar edición</button>}
           <button onClick={() => controller.discardRecovery()}>Descartar respaldo de edición</button>

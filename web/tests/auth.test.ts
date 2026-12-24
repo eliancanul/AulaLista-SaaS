@@ -103,6 +103,22 @@ describe("real session boundary", () => {
     expect(s.auth.snapshot().recoveryWarning).toContain("Entraste con otra cuenta");
     expect(groupOutbox.groups(ownerOf(identity))).toEqual([]);
   });
+  it("cerrar sesión descarta lo pendiente; renovar la misma sesión en otra pestaña lo conserva", async () => {
+    groupOutbox.discard();
+    const s = setup();
+    s.setSession(session);
+    await s.auth.start();
+    const step = { operationId: "op-1", steps: [], entityKeys: [], attempts: 1, status: "queued" as const };
+    const watch = () => groupOutbox.watch({ owner: ownerOf(identity), groupId: "g", takeUnsent: () => [step] });
+    watch();
+    s.setSession({ ...session, csrf_token: "renovado" });
+    await s.auth.revalidate();
+    expect(s.auth.snapshot().phase).toBe("ready");
+    expect(groupOutbox.groups(ownerOf(identity))).toEqual(["g"]);
+    watch();
+    await s.auth.logout();
+    expect(groupOutbox.capture()).toBe(false);
+  });
   it("recovers a valid session on reload without a pre-session", async () => {
     const s = setup();
     s.setSession(session);

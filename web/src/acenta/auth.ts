@@ -193,6 +193,7 @@ export class AuthController {
   }
   private async accept(session: AuthSession, generation: number, restore = false) {
     const uncertain = !!this.state.controller?.snapshot().editor?.pending || !!this.recovery.candidate?.pending || !!this.state.controller?.snapshot().pending || !!this.recovery.generations.candidate;
+    groupOutbox.capture();
     this.clear(!restore);
     this.session = session;
     const transport: Transport = async (input, init) => {

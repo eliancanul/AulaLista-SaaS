@@ -456,7 +456,7 @@ function makeFakeServer(initialDoc = makeBaseDoc()) {
     { actorId: ACTOR_ID, scopeId: SCOPE_ID },
     transport,
   );
-  return { api, calls, nextResponses, getDoc: () => doc };
+  return { api, transport, calls, nextResponses, getDoc: () => doc };
 }
 
 async function runCommonScenario(repo: GroupRepository) {
@@ -620,6 +620,161 @@ describe("HttpGroupRepository y cola en memoria (#187)", () => {
     groupOutbox.discard();
     expect(groupOutbox.admit(ownerOf(server.api.session))).toBe(false);
     expect(groupOutbox.groups(ownerOf(server.api.session))).toEqual([]);
+  });
+
+  const OTHER_ID = "55555555-5555-4555-8555-555555555555";
+  const unauthorized = () => new Response(JSON.stringify({ detail: "unauthorized" }), { status: 401 });
+  const names = (repo: HttpGroupRepository) => repo.snapshot().students.map((s) => s.name);
+  /** Dos grupos de la misma cuenta, cada uno con su servidor. */
+  const twoGroups = () => {
+    const first = makeFakeServer();
+    const second = makeFakeServer();
+    const api = new AcentaApi({ actorId: ACTOR_ID, scopeId: SCOPE_ID }, (input, init) => {
+      const url = String(input);
+      return url.includes(OTHER_ID) ? second.transport(url.replace(OTHER_ID, GROUP_ID), init) : first.transport(url, init);
+    });
+    return { api, first, second };
+  };
+  /** Marca algo en el primer grupo con la sesión vencida y cierra el espacio de trabajo. */
+  const expireWithPending = async (api: AcentaApi, first: ReturnType<typeof makeFakeServer>) => {
+    const manager = new GroupRepoManager(false);
+    manager.sync(api, GROUP_ID);
+    const repo = manager.snapshot() as HttpGroupRepository;
+    await repo.load();
+    first.nextResponses.push(unauthorized());
+    repo.addStudent("Ana", "2026-08-31");
+    await vi.waitFor(() => expect(repo.saveState().phase).toBe("paused_auth"));
+    manager.dispose();
+    return ownerOf(api.session);
+  };
+
+  it("si la app se cierra para comprobar la sesión, lo pendiente y lo que se escribía vuelven al abrirse", async () => {
+    groupOutbox.discard();
+    const server = makeFakeServer();
+    const manager = new GroupRepoManager(false);
+    manager.sync(server.api, GROUP_ID);
+    const before = manager.snapshot() as HttpGroupRepository;
+    await before.load();
+    server.nextResponses.push(new Error("sin red"));
+    before.addStudent("Ana", "2026-08-31");
+    before.onBeforeClose(() => void before.addStudent("Luis", "2026-08-31"));
+    await vi.waitFor(() => expect(before.saveState().pending[0]?.status).toBe("retrying"));
+    server.nextResponses.push(new Error("sin red"));
+    manager.dispose();
+    expect(groupOutbox.isHolding()).toBe(true);
+    server.nextResponses.length = 0;
+
+    const next = new GroupRepoManager(false);
+    next.sync(server.api, GROUP_ID);
+    await vi.waitFor(() => expect(names(next.snapshot() as HttpGroupRepository)).toEqual(["Ana", "Luis"]));
+    expect(groupOutbox.isHolding()).toBe(false);
+    next.dispose();
+  });
+
+  it("tras salir de la cuenta, cerrar la app no vuelve a guardar lo pendiente", async () => {
+    groupOutbox.discard();
+    const server = makeFakeServer();
+    const manager = new GroupRepoManager(false);
+    manager.sync(server.api, GROUP_ID);
+    const repo = manager.snapshot() as HttpGroupRepository;
+    await repo.load();
+    server.nextResponses.push(new Error("sin red"));
+    repo.addStudent("Ana", "2026-08-31");
+    groupOutbox.discard();
+    manager.dispose();
+    expect(groupOutbox.isHolding()).toBe(false);
+  });
+
+  it("si primero no se puede enviar, al lograrlo se relee sin tapar lo que se marcó mientras tanto", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    await expireWithPending(api, first);
+    const next = new GroupRepoManager(false);
+    next.sync(api, GROUP_ID);
+    const after = next.snapshot() as HttpGroupRepository;
+    // La lectura sale bien y el primer envío no.
+    await vi.waitFor(() => expect(first.calls.at(-1)!.method).toBe("GET"));
+    first.nextResponses.push(new Error("sin red"));
+    await vi.waitFor(() => expect(after.saveState().pending[0]?.status).toBe("retrying"));
+    expect(names(after)).toEqual([]);
+    const flushed = after.retryPending();
+    after.addStudent("Luis", "2026-08-31");
+    expect(names(after)).toContain("Luis");
+    await flushed;
+    await vi.waitFor(() => expect(names(after)).toEqual(["Ana", "Luis"]));
+    next.dispose();
+  });
+
+  it("si queda abierto otro grupo, lo del primero se envía igual", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    const owner = await expireWithPending(api, first);
+    const next = new GroupRepoManager(false);
+    next.sync(api, OTHER_ID);
+    await vi.waitFor(() => expect(first.getDoc().students).toHaveLength(1));
+    await vi.waitFor(() => expect(groupOutbox.groups(owner)).toEqual([]));
+    expect(groupOutbox.notices().size).toBe(0);
+    next.sync(api, GROUP_ID);
+    await vi.waitFor(() => expect(names(next.snapshot() as HttpGroupRepository)).toEqual(["Ana"]));
+    next.dispose();
+  });
+
+  it.each([
+    ["sin red, se conserva y avisa", () => new Error("sin red"), "unsent", 1],
+    ["si el servidor no lo acepta, avisa", () => new Response(JSON.stringify({ detail: "invalid" }), { status: 422 }), "rejected", 0],
+  ] as const)("lo de un grupo que no está abierto: %s", async (_, response, notice, held) => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    const owner = await expireWithPending(api, first);
+    const reads = first.calls.length;
+    const next = new GroupRepoManager(false);
+    next.sync(api, OTHER_ID);
+    await vi.waitFor(() => expect(first.calls.length).toBe(reads + 1));
+    first.nextResponses.push(response());
+    await vi.waitFor(() => expect(groupOutbox.notices().get(GROUP_ID)).toBe(notice));
+    expect(groupOutbox.groups(owner)).toHaveLength(held);
+    next.sync(api, GROUP_ID);
+    expect(groupOutbox.notices().size).toBe(0);
+    await vi.waitFor(() => expect(names(next.snapshot() as HttpGroupRepository)).toEqual(held ? ["Ana"] : []));
+    next.dispose();
+  });
+
+  it("un grupo que ya no existe no se queda pendiente para siempre", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    const owner = await expireWithPending(api, first);
+    first.nextResponses.push(new Response(JSON.stringify({ detail: "not_found" }), { status: 404 }));
+    const next = new GroupRepoManager(false);
+    next.sync(api, OTHER_ID);
+    await vi.waitFor(() => expect(groupOutbox.notices().get(GROUP_ID)).toBe("rejected"));
+    expect(groupOutbox.groups(owner)).toEqual([]);
+    next.dispose();
+  });
+
+  it("abrir el grupo mientras se enviaba por separado no pierde ni repite nada", async () => {
+    groupOutbox.discard();
+    const { api, first } = twoGroups();
+    await expireWithPending(api, first);
+    const next = new GroupRepoManager(false);
+    next.sync(api, OTHER_ID);
+    next.sync(api, GROUP_ID);
+    const after = next.snapshot() as HttpGroupRepository;
+    await vi.waitFor(() => expect(names(after)).toEqual(["Ana"]));
+    expect(new Set(first.calls.filter((c) => c.method === "POST").map((c) => c.key)).size).toBe(1);
+    expect(groupOutbox.isHolding()).toBe(false);
+    next.dispose();
+  });
+
+  it("al guardar dos veces la misma operación queda la copia nueva y no se pierden las demás", () => {
+    groupOutbox.discard();
+    const op = (operationId: string, attempts: number) => ({ operationId, steps: [], entityKeys: [], attempts, status: "queued" as const });
+    groupOutbox.watch({ owner: "o", groupId: "g", takeUnsent: () => [op("1", 1), op("2", 0)] });
+    groupOutbox.capture();
+    groupOutbox.watch({ owner: "o", groupId: "g", takeUnsent: () => [op("2", 1), op("3", 0)] });
+    groupOutbox.capture("otro");
+    groupOutbox.capture("g");
+    expect(groupOutbox.take("o", "g").map((o) => [o.operationId, o.attempts])).toEqual([["1", 1], ["2", 1], ["3", 0]]);
+    groupOutbox.discard();
   });
 
   it("maneja 409 conflict con valor del servidor y «Usar el mío» o conservar servidor", async () => {

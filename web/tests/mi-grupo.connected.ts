@@ -760,7 +760,8 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   // ------------------------------------------------------------------ (g) La sesión vence con una marca sin enviar (#225)
   await openSection(page, "Bitácora");
   const mateoRow = page.getByRole("group", { name: "Asistencia de Bautista Cruz, Mateo" });
-  const wanted = (await mateoRow.getByRole("button", { name: "Retardo", exact: true }).getAttribute("aria-pressed")) === "true" ? "Faltó" : "Retardo";
+  const wanted = "Faltó";
+  await expect(mateoRow.getByRole("button", { name: wanted, exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.context().clearCookies();
   await mateoRow.getByRole("button", { name: wanted, exact: true }).click();
   await expect(page.getByText(/Entra con la misma cuenta en esta pestaña/)).toBeVisible();
@@ -775,6 +776,21 @@ test("Spec 0018 connected journey: fail-closed, real OTP, 2-school Barro onboard
   await expect(accountBtn).toBeVisible();
   await openSection(page, "Bitácora");
   await expect(mateoRow.getByRole("button", { name: wanted, exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // ------------------------------------------------------------------ (h) Volver a la ventana con una marca sin enviar (#225)
+  await page.route("**/operations", (route) => route.abort());
+  await mateoRow.getByRole("button", { name: "Retardo", exact: true }).click();
+  await expect(page.getByText(/[Pp]endiente de enviar/).filter({ visible: true }).first()).toBeVisible();
+  const checked = page.waitForResponse((r) => new URL(r.url()).pathname === "/auth/session");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await checked;
+  await page.unroute("**/operations");
+  await expect(accountBtn).toBeVisible();
+  await expect(mateoRow.getByRole("button", { name: "Retardo", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+  await page.reload();
+  await expect(accountBtn).toBeVisible();
+  await openSection(page, "Bitácora");
+  await expect(mateoRow.getByRole("button", { name: "Retardo", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Zero private data in URL, localStorage, or sessionStorage.
   const clientSurfaces = await page.evaluate(() => ({
