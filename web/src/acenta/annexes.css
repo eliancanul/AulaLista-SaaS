@@ -189,33 +189,6 @@
   color: var(--ac-action);
 }
 
-.annex-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.annex-field label {
-  font-weight: 600;
-  font-size: var(--ac-text-sm);
-  color: var(--ac-ink);
-}
-
-.annex-field input,
-.annex-field select,
-.annex-field textarea {
-  width: 100%;
-  padding: 10px 12px;
-  font-size: 15px;
-  border-radius: var(--ac-radius-sm);
-}
-
-.annex-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ac-space-3);
-}
-
 /* --------------------------------------------------------------------------
    Quick-Start Topic Chips
    -------------------------------------------------------------------------- */
@@ -1080,7 +1053,6 @@
     padding: var(--ac-space-4);
   }
 
-  .annex-pair,
   .letter-student-grid {
     grid-template-columns: 1fr;
   }
@@ -1354,12 +1326,6 @@
   overflow-y: auto;
 }
 
-.anexos-mini-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .drawer-section-label {
   font-size: 11.5px;
   font-weight: 600;
@@ -1368,99 +1334,6 @@
   color: var(--ac-ink-muted);
   padding: 0 6px;
   margin: 0;
-}
-
-.mini-composer {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 5px 5px 14px;
-  border-radius: 999px;
-  background: var(--ac-glass-bg-strong);
-  box-shadow: var(--ac-glass-shadow-sm);
-  transition: box-shadow 160ms var(--ac-ease-out);
-}
-
-.mini-composer:focus-within {
-  box-shadow: var(--ac-glass-shadow-focus);
-}
-
-.mini-composer input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  padding: 4px 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-  font-family: inherit;
-  font-size: 14px;
-  color: var(--ac-ink);
-}
-
-.mini-composer input:focus,
-.mini-composer input:focus-visible {
-  border: 0;
-  outline: none;
-  box-shadow: none;
-}
-
-.mini-composer input::placeholder {
-  color: var(--ac-ink-muted);
-}
-
-.mini-send {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-radius: 999px;
-  border: 0;
-  background: var(--ac-action);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 2px 6px rgba(150, 78, 59, 0.24);
-}
-
-.mini-send:hover:not(:disabled) {
-  background: var(--ac-action-hover);
-  border-color: transparent;
-}
-
-.minimal-gen-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.minimal-gen-row select {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
-  border-radius: 999px;
-  border: 1px solid var(--ac-glass-stroke);
-  background: rgba(255, 255, 255, 0.62);
-}
-
-.minimal-adjust-toggle {
-  flex: none;
-  padding: 0 9px;
-  font-size: 12.5px;
-}
-
-.minimal-advanced-fields {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.62);
-  border: 1px solid var(--ac-glass-stroke);
 }
 
 .search-glass {

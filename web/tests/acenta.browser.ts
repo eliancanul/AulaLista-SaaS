@@ -257,7 +257,7 @@ test("Planear keeps Planeación and Proyecto without a separate Secuencia action
   await expect(menu.locator(".tool-unavailable")).toHaveCount(0);
   await expect(menu.getByText("Secuencia didáctica", { exact: true })).toHaveCount(0);
   await expect(menu.locator(".catalog-items a, .catalog-items input, .catalog-items img")).toHaveCount(0);
-  await expect(menu.getByText("Todas las herramientas están activas y listas para editar, imprimir o proyectar.", { exact: true })).toBeVisible();
+  await expect(menu.getByText("Elige una, escribe el tema y Luna la prepara en PDF.", { exact: true })).toBeVisible();
   await expect(menu.getByRole("button")).toHaveText([
     "Cerrar", "Planeación de clase", "Proyecto de aula", "Ajustar planeación ↗", "Revisar recurso ↗",
   ]);

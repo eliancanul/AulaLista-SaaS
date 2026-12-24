@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OWN_PROJECT_MESSAGE, campoLabel, projectMessage, type Project } from "./projects";
-import { Dialog } from "./ui";
+import { isUntouchedRequest } from "./luna-requests";
+import { ReplaceDraftDialog } from "./ReplaceDraftDialog";
 
 /** Proyectos listos del grupo (spec 0028). Elegir sólo escribe el mensaje; no envía ni cobra. */
 export function ProjectsView({
@@ -22,7 +23,7 @@ export function ProjectsView({
   }, []);
   // Lo ya escrito no se borra sin preguntar.
   const pick = (message: string) =>
-    draft.trim() && draft !== message ? setReplacement(message) : onPick(message);
+    draft.trim() && draft !== message && !isUntouchedRequest(draft) ? setReplacement(message) : onPick(message);
 
   return (
     <section className="projects-view" aria-labelledby="projects-title">
@@ -53,18 +54,7 @@ export function ProjectsView({
         Crear uno con lo que vive mi grupo
       </button>
       {replacement !== null && (
-        <Dialog title="¿Cambiar tu mensaje?" onClose={() => setReplacement(null)} className="projects-confirm">
-          <h2 className="barro-serif-heading">¿Cambiar tu mensaje?</h2>
-          <p>Ya tienes un mensaje escrito. Si continúas, se cambia por el del proyecto.</p>
-          <div className="actions">
-            <button type="button" autoFocus onClick={() => setReplacement(null)}>
-              Conservar mi mensaje
-            </button>
-            <button type="button" className="primary" onClick={() => onPick(replacement)}>
-              Cambiarlo
-            </button>
-          </div>
-        </Dialog>
+        <ReplaceDraftDialog onKeep={() => setReplacement(null)} onReplace={() => onPick(replacement)} />
       )}
     </section>
   );

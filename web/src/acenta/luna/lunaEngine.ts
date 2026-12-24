@@ -350,6 +350,11 @@ export function resolveStudentsInText(
   return { resolved, mentions };
 }
 
+/** «Hazme una rúbrica para…» pide un material nuevo; no es calificar uno que ya existe. */
+const asksForNewInstrument = (n: string) =>
+  /\b(haz|hazme|elabora|elaborame|crea|creame|prepara|preparame|arma|armame|genera|generame|disena|dame|quiero|necesito)\s+(una|otra)( nueva)? (rubrica|lista de cotejo|escala valorativa)\b/.test(n) &&
+  !/\b(todo en si|califica)\b/.test(n);
+
 /** Determina si una frase corresponde a una regla local de Luna (Mi grupo / Impresora / Importar / Ficha / Informe). */
 export function matchesLunaRule(rawText: string): boolean {
   const n = normalizeText(rawText);
@@ -360,9 +365,10 @@ export function matchesLunaRule(rawText: string): boolean {
     /\b(si vino|si vinieron|si asistio|si asistieron)\b/.test(n) ||
     /\banexo\s*\d+\b/.test(n) ||
     /\b(si lo entrego|si entrego|si lo hizo|no lo hicieron|no lo hizo)\b/.test(n) ||
-    /\b(califica|calificar|rubrica)\b/.test(n) ||
-    /\b(lista de cotejo|todo en si)\b/.test(n) ||
-    /\b(escala valorativa|trabajo en equipo de la rampa)\b/.test(n) ||
+    (!asksForNewInstrument(n) &&
+      (/\b(califica|calificar|rubrica)\b/.test(n) ||
+        /\b(lista de cotejo|todo en si)\b/.test(n) ||
+        /\b(escala valorativa|trabajo en equipo de la rampa)\b/.test(n))) ||
     /\b(quien lleva mas faltas|mas faltas|faltas del grupo|asistencia del grupo|asistencia en el ciclo)\b/.test(n) ||
     /\b\d+\s*copias?\b/.test(n) ||
     /\ba las\s*\d{1,2}(?::\d{2})?\b/.test(n) ||
@@ -976,7 +982,7 @@ export function runLunaCommand(
       ? ordered?.kind === kind
         ? ordered
         : null
-      : rule.test(norm)
+      : rule.test(norm) && !asksForNewInstrument(norm)
         ? findInstrument(before.instruments, text, kind)
         : null;
 
@@ -1184,7 +1190,6 @@ export function buildInformeRezagoTurn(
 export function runQuickTool(
   action: QuickToolAction,
   repo: GroupRepository,
-  printer: PrinterPrefs,
 ): LunaExecutionResult {
   const state = repo.snapshot();
   const date = captureDayAtOrBefore(state.today, state.schoolYear) ?? state.today;
@@ -1212,41 +1217,30 @@ export function runQuickTool(
       },
     };
   }
-  if (action === "annex") {
-    const annex = state.annexes.find((a) => a.date === date) ?? state.annexes[0];
-    return {
-      turn: {
-        id: nextTurnId(),
-        createdAt: formatClock(),
-        userText: null,
-        mentions: [],
-        assistantText: annex
-          ? `Abrí ${annex.title}. Toca un alumno para cambiar entre Cumplió y No lo hizo.`
-          : "No hay anexos registrados para hoy todavía.",
-        status: "saved",
-        hasDirectControls: true,
-        openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
-        payload: {
-          kind: "annex",
-          date,
-          annexId: annex?.id ?? "",
-          annexNumber: 10,
-          affectedIds: state.students.slice(0, 6).map((s) => s.id),
-          disambiguations: [],
-          nextAnnexNumber: 11,
-        },
+  const annex = state.annexes.find((a) => a.date === date) ?? state.annexes[0];
+  return {
+    turn: {
+      id: nextTurnId(),
+      createdAt: formatClock(),
+      userText: null,
+      mentions: [],
+      assistantText: annex
+        ? `Abrí ${annex.title}. Toca un alumno para cambiar entre Cumplió y No lo hizo.`
+        : "No hay anexos registrados para hoy todavía.",
+      status: "saved",
+      hasDirectControls: true,
+      openTarget: { view: "bitacora", label: "Abrir en Bitácora" },
+      payload: {
+        kind: "annex",
+        date,
+        annexId: annex?.id ?? "",
+        annexNumber: 10,
+        affectedIds: state.students.slice(0, 6).map((s) => s.id),
+        disambiguations: [],
+        nextAnnexNumber: 11,
       },
-    };
-  }
-  if (action === "rubric") return runLunaCommand("Califica el periódico mural", repo, printer);
-  if (action === "checklist") return runLunaCommand("Lista de cotejo de obra artística", repo, printer);
-  if (action === "scale") return runLunaCommand("Escala valorativa de la rampa", repo, printer);
-  if (action === "query-absences") return { turn: buildAbsencesQueryTurn(state, null) };
-  return runLunaCommand(
-    action === "ficha-grupo" ? "Arma la ficha de grupo" : "Informe de rezago de diciembre",
-    repo,
-    printer,
-  );
+    },
+  };
 }
 
 export { schoolYearRange };

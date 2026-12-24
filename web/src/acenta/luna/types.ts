@@ -243,16 +243,7 @@ export interface LunaTurn {
   payload: LunaCardPayload;
 }
 
-export type QuickToolAction =
-  | "attendance"
-  | "annex"
-  | "rubric"
-  | "checklist"
-  | "scale"
-  | "query-absences"
-  | "import-planning"
-  | "ficha-grupo"
-  | "informe-rezago";
+export type QuickToolAction = "attendance" | "annex";
 
 export interface ScoreChange {
   instrumentId: string;

@@ -7,6 +7,8 @@ import type { SchoolSpace } from "./school-context";
 import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
 import { ProjectsView } from "./ProjectsView";
+import { ReplaceDraftDialog } from "./ReplaceDraftDialog";
+import { LUNA_REQUESTS, TOPIC, isUntouchedRequest } from "./luna-requests";
 import { projectsFor } from "./projects";
 import { LunaAvatar, NextSteps, buildTodayCards, greetingFor } from "./ChatHome";
 import { SchoolSwitcher } from "./SchoolSwitcher";
@@ -273,6 +275,8 @@ export function Chat({
   topbarSlot = null,
   onAddSchool,
   projectsOpen = false,
+  request = null,
+  onRequestTaken,
 }: {
   controller: AcentaController;
   onPlan: () => void;
@@ -291,6 +295,9 @@ export function Chat({
   onAddSchool?: () => void;
   /** Inicio muestra los proyectos del grupo en lugar del chat (spec 0028). */
   projectsOpen?: boolean;
+  /** Petición elegida fuera del chat (Herramientas, Anexos): se escribe en el cuadro y se da por tomada. */
+  request?: string | null;
+  onRequestTaken?: () => void;
 }) {
   const state = useSyncExternalStore(controller.chat.subscribe, controller.chat.snapshot);
   const agentState = useSyncExternalStore(controller.agentChat.subscribe, controller.agentChat.snapshot);
@@ -332,6 +339,24 @@ export function Chat({
   const plusTriggerRef = useRef<HTMLButtonElement>(null);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
+  const [plusSpace, setPlusSpace] = useState<{ below: boolean; height?: number }>({ below: false });
+  // El menú se abre hacia donde quepa y, si no cabe entero, se desplaza por dentro.
+  useLayoutEffect(() => {
+    if (!plusOpen) return;
+    const place = () => {
+      const shell = plusRef.current?.getBoundingClientRect();
+      const menu = plusMenuRef.current;
+      if (!shell || !menu) return;
+      const bar = document.querySelector(".barro-topbar")?.getBoundingClientRect().bottom ?? 0;
+      const above = shell.top - bar - 18, under = window.innerHeight - shell.bottom - 18;
+      const below = menu.scrollHeight > above && under > above;
+      setPlusSpace({ below, height: Math.max(below ? under : above, 120) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [plusOpen]);
   const [isMultiline, setIsMultiline] = useState(false);
 
   // Luna local cards, printer prefs, autocomplete & side-by-side split pane (strictly in memory)
@@ -421,8 +446,64 @@ export function Chat({
   const setDraftValue = (value: string) =>
     useAgentChat ? controller.agentChat.setDraft(activeTarget.channelKey, value) : controller.chat.setDraft(value);
 
+  /** Deja «[tema]» seleccionado para escribir encima; falso si ya no está. */
+  const selectTopic = () => {
+    const at = input.current?.value.indexOf(TOPIC) ?? -1;
+    if (at < 0) return false;
+    input.current?.focus({ preventScroll: true });
+    input.current?.setSelectionRange(at, at + TOPIC.length);
+    return true;
+  };
+  const [topicMissing, setTopicMissing] = useState(false);
+  const [replacement, setReplacement] = useState<string | null>(null);
+  const [pickedCount, setPickedCount] = useState(0);
+  const writeRequest = (message: string) => {
+    picked.current = message;
+    setReplacement(null);
+    setTopicMissing(false);
+    setPickedCount((n) => n + 1);
+  };
+  // Mientras Luna responde el cuadro no admite texto: la petición espera a que termine.
+  const composerBusy = useAgentChat
+    ? agentThread.status === "sending"
+    : !archive && (thread.status === "sending" || Boolean(thread.pending));
+  const [queued, setQueued] = useState<{ channelKey: string; message: string } | null>(null);
+  const requestFromMenu = (message: string) => {
+    setPlusOpen(false);
+    if (composerBusy) return setQueued({ channelKey: activeTarget.channelKey, message });
+    if (activeDraft.trim() && activeDraft !== message && !isUntouchedRequest(activeDraft)) setReplacement(message);
+    else writeRequest(message);
+  };
+
+  // Nada de esto pasa a otro grupo, ni queda un diálogo abierto sobre otra sección.
+  useEffect(() => {
+    setQueued(null);
+    setTopicMissing(false);
+    setReplacement(null);
+  }, [activeTarget.channelKey]);
+  useEffect(() => {
+    if (!visible || showProjects) setReplacement(null);
+  }, [visible, showProjects]);
+  useEffect(() => {
+    if (queued === null || composerBusy || !visible || showProjects) return;
+    setQueued(null);
+    if (queued.channelKey !== activeTarget.channelKey) return;
+    // Quien ya está en otro control sigue ahí: lo que teclea no debe caer sobre la petición.
+    const active = document.activeElement;
+    keepFocus.current = Boolean(active && active !== document.body && !composer.current?.contains(active));
+    requestFromMenu(queued.message);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, composerBusy, visible, showProjects]);
+  useEffect(() => {
+    if (!request || !visible) return;
+    onRequestTaken?.();
+    requestFromMenu(request);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request, visible]);
+
   // El mensaje elegido se escribe ya de vuelta en Inicio: oculto, el cuadro no se puede medir ni enfocar.
   const picked = useRef<string | null>(null);
+  const keepFocus = useRef(false);
   useEffect(() => {
     const message = picked.current;
     if (projectsOpen || message === null) return;
@@ -430,10 +511,15 @@ export function Chat({
     if (activeDraft !== message && setDraftValue(message)) return;
     picked.current = null;
     if (activeDraft !== message) return;
+    if (keepFocus.current) {
+      keepFocus.current = false;
+      return;
+    }
     focusComposer();
+    if (selectTopic()) return;
     input.current?.setSelectionRange(message.length, message.length);
     if (input.current) input.current.scrollTop = input.current.scrollHeight;
-  }, [projectsOpen, activeDraft]);
+  }, [projectsOpen, activeDraft, pickedCount]);
 
   const autocomplete = useMemo(() => {
     if (!groupState || archive) return null;
@@ -649,7 +735,7 @@ export function Chat({
     if (!groupRepo) return;
     setPlusOpen(false);
     if (!groupReady()) return;
-    const res = runQuickTool(action, groupRepo, printerPrefs);
+    const res = runQuickTool(action, groupRepo);
     appendLunaResult(res);
   };
 
@@ -708,6 +794,8 @@ export function Chat({
   const submitMessage = () => {
     const trimmed = activeDraft.trim();
     if (!trimmed) return;
+    // Con el tema sin escribir, Luna trabajaría sobre nada y cobraría el mensaje.
+    if (selectTopic()) return setTopicMissing(true);
     if (!IS_DEMO && !controller.schools.groupsKnown()) {
       // Sin saber si hay grupo, la orden se conserva en vez de contestar que no existe.
       setWaitingSchools(true);
@@ -1451,90 +1539,35 @@ export function Chat({
           </div>
         )}
         {plusOpen && (
-          <div className="chat-plus-popover" role="menu" aria-label="Acciones rápidas">
+          <div
+            ref={plusMenuRef}
+            className={`chat-plus-popover${plusSpace.below ? " is-below" : ""}`}
+            style={{ maxHeight: plusSpace.height }}
+            role="menu"
+            aria-label="Acciones rápidas"
+          >
+            <div className="luna-popover-group">Pídeselo a Luna</div>
+            {LUNA_REQUESTS.map(({ label, icon, message }) => (
+              <button key={label} type="button" role="menuitem" className="chat-popover-item" onClick={() => requestFromMenu(message)}>
+                <UiIcon name={icon} size={16} />
+                <span>{label}</span>
+              </button>
+            ))}
+            <div className="luna-popover-group">Mi grupo</div>
             {groupRepo && (
               <>
-                <div className="luna-popover-group">Registrar hoy</div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => triggerQuickTool("attendance")}
-                >
+                <button type="button" role="menuitem" className="chat-popover-item" onClick={() => triggerQuickTool("attendance")}>
                   <UiIcon name="users" size={16} />
-                  <span>Asistencia de hoy</span>
-                  <span className="chat-popover-hint">3 estados</span>
+                  <span>Pasar lista</span>
+                  <span className="chat-popover-hint">Hoy</span>
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => triggerQuickTool("annex")}
-                >
+                <button type="button" role="menuitem" className="chat-popover-item" onClick={() => triggerQuickTool("annex")}>
                   <UiIcon name="worksheet" size={16} />
-                  <span>Anexos del día</span>
-                  <span className="chat-popover-hint">Cronograma</span>
-                </button>
-                <div className="luna-popover-group">Evaluar</div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => triggerQuickTool("rubric")}
-                >
-                  <UiIcon name="document" size={16} />
-                  <span>Rúbrica (4 niveles)</span>
-                  <span className="chat-popover-hint">Teclas 1–4</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => triggerQuickTool("checklist")}
-                >
-                  <UiIcon name="document" size={16} />
-                  <span>Lista de cotejo</span>
-                  <span className="chat-popover-hint">Sí / No</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => triggerQuickTool("scale")}
-                >
-                  <UiIcon name="document" size={16} />
-                  <span>Escala valorativa</span>
-                  <span className="chat-popover-hint">4 grados</span>
-                </button>
-                <div className="luna-popover-group">Documentos</div>
-                {IS_DEMO && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="chat-popover-item"
-                    onClick={() => {
-                      setPlusOpen(false);
-                      fileInputRef.current?.click();
-                    }}
-                  >
-                    <UiIcon name="document" size={16} />
-                    <span>Importar planeación</span>
-                    <span className="chat-popover-hint">PDF</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="chat-popover-item"
-                  onClick={() => triggerQuickTool("query-absences")}
-                >
-                  <UiIcon name="users" size={16} />
-                  <span>Consultar faltas del ciclo</span>
-                  <span className="chat-popover-hint">80 %</span>
+                  <span>Registrar anexos</span>
+                  <span className="chat-popover-hint">Hoy</span>
                 </button>
               </>
             )}
-            <div className="chat-popover-title">Acciones del espacio</div>
             <button
               type="button"
               role="menuitem"
@@ -1547,32 +1580,6 @@ export function Chat({
               <UiIcon name="users" size={16} />
               <span>Contexto de mi grupo</span>
               <span className="chat-popover-hint">{activeSchool.grade}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="chat-popover-item"
-              onClick={() => {
-                setPlusOpen(false);
-                onPlan();
-              }}
-            >
-              <UiIcon name="document" size={16} />
-              <span>Planear clase</span>
-              <span className="chat-popover-hint">NEM</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="chat-popover-item"
-              onClick={() => {
-                setPlusOpen(false);
-                controller.navigate("annexes");
-              }}
-            >
-              <UiIcon name="worksheet" size={16} />
-              <span>Ir a Anexos</span>
-              <span className="chat-popover-hint">Carta</span>
             </button>
           </div>
         )}
@@ -1592,6 +1599,7 @@ export function Chat({
             placeholder={placeholderText}
             aria-describedby="chat-input-hint"
             onChange={event => {
+              setTopicMissing(false);
               setDraftValue(event.target.value);
             }}
             onKeyDown={event => {
@@ -1662,6 +1670,20 @@ export function Chat({
           </div>
         </form>
       </div>
+      {topicMissing && <p role="status" className="chat-whisper-status">Escribe el tema donde dice «{TOPIC}» y envía de nuevo.</p>}
+      {queued !== null && <p role="status" className="chat-whisper-status">En cuanto Luna termine, escribo aquí tu petición.</p>}
+      {replacement !== null && (
+        <ReplaceDraftDialog
+          onKeep={() => {
+            setReplacement(null);
+            keepFocus.current = false;
+            requestAnimationFrame(focusComposer);
+          }}
+          onReplace={() => {
+            keepFocus.current = false;
+            writeRequest(replacement);
+          }} />
+      )}
       {!groupRepo && !useAgentChat && agentState.availability !== "loading" && state.availability === "unavailable" && <div className="chat-availability">
         <p role="status">El chat no está disponible en este momento. Tu texto permanece en esta pestaña.</p>
         <button type="button" className="chat-ghost-btn" onClick={() => { void controller.chat.loadAvailability(); void controller.agentChat.loadAvailability(); }}>Comprobar disponibilidad</button>

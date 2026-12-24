@@ -517,6 +517,7 @@ function Workspace({
     "context" | "attachment" | "tools" | null
   >(null);
   const [category, setCategory] = useState("Planear");
+  const [lunaRequest, setLunaRequest] = useState<string | null>(null);
   const [groupRepoManager] = useState(
     () =>
       new GroupRepoManager(
@@ -642,6 +643,10 @@ function Workspace({
   }, [controller]);
   if (s.closed) return <AccessView />;
   const panelView = isPanelView(s.view) ? s.view : null;
+  const askLuna = (message: string) => {
+    setLunaRequest(message);
+    controller.navigate("home");
+  };
   const conversational = s.view === "home" || s.view === "chat" || s.view === "projects" || !!panelView;
   const groupView =
     s.view === "bitacora" ||
@@ -1045,6 +1050,8 @@ function Workspace({
               onPanelClose={closePanel}
               visible={conversational && !hideChatForOnboardingOrError}
               projectsOpen={s.view === "projects"}
+              request={lunaRequest}
+              onRequestTaken={() => setLunaRequest(null)}
               groupRepo={groupRepo ?? undefined}
               groupMemory={groupMemory.current}
               onboardingVisible={onboardingWithComposer}
@@ -1071,10 +1078,7 @@ function Workspace({
                       category={category}
                       onCategory={setCategory}
                       onPlanning={() => controller.navigate("planning")}
-                      onSelectTool={(toolId) => {
-                        window.sessionStorage.setItem("acenta:selected-tool", toolId);
-                        controller.navigate("annexes");
-                      }}
+                      onAskLuna={askLuna}
                     />
                     <button className="text-action" onClick={actionExample}>Ajustar planeación · ejemplo</button>
                   </>}
@@ -1175,7 +1179,7 @@ function Workspace({
               </section>
             </div>
           )
-        ) : s.view === "annexes" ? <AnnexesView controller={controller} /> : s.view === "documents" ? <DocumentsView controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : <GuidedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} />) : s.view === "example" ? (
+        ) : s.view === "annexes" ? <AnnexesView controller={controller} onAskLuna={askLuna} /> : s.view === "documents" ? <DocumentsView controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : <GuidedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
               <Logo />
@@ -1542,10 +1546,9 @@ function Workspace({
               setOverlay(null);
               controller.navigate("planning");
             }}
-            onSelectTool={(toolId) => {
-              window.sessionStorage.setItem("acenta:selected-tool", toolId);
+            onAskLuna={(message) => {
               setOverlay(null);
-              controller.navigate("annexes");
+              askLuna(message);
             }}
           />
           <footer>

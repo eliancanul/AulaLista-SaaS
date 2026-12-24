@@ -1,41 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { GuidedServer } from "./guided-server";
-import { session } from "./acenta-fixtures";
-import { exampleSchoolApi } from "./school-fixtures";
+import { mount } from "./home-mount";
 import { openSection } from "./barro-nav";
 import { PROJECTS, OWN_PROJECT_MESSAGE, projectMessage } from "../src/acenta/projects";
-
-/** Grupos de ejemplo: 4.º A (sin proyectos, activo al entrar) y 3.º B; `grade` cambia el primero. */
-async function mount(page: Page, firstGrade = "4.º A") {
-  const identity = {
-    principal_id: session.actorId,
-    scope_id: session.scopeId,
-    recovery_context_id: crypto.randomUUID(),
-    csrf_token: "synthetic-projects-csrf",
-  };
-  const server = new GuidedServer();
-  const posts: string[] = [];
-  await page.route("**/auth/session", (route) => route.fulfill({ json: identity }));
-  await page.route("**/scopes/**", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    if (req.method() === "POST") posts.push(url.pathname);
-    if (req.method() === "GET" && url.pathname.endsWith("/groups")) {
-      const { groups } = exampleSchoolApi();
-      groups.items[0]!.grade = firstGrade;
-      return route.fulfill({ json: groups });
-    }
-    const res = await server.transport(url.pathname + url.search, {
-      method: req.method(),
-      headers: req.headers(),
-      body: req.postData(),
-    });
-    await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
-  });
-  await page.goto("/");
-  await expect(page.locator("#chat-message")).toBeVisible();
-  return posts;
-}
 
 async function switchGroup(page: Page, grade: string) {
   await page.getByRole("button", { name: /^Cambiar grupo activo/ }).click();
