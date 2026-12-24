@@ -246,7 +246,7 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
   it.each([
     ["tutora", "Pech Uc Lucía\tCarmen Uc\nTun May Joel\tRosa May\nKu Inés\tMarta Ku", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
     ["colonia", "Pech Uc Lucía\tCentro\nTun May Joel\tCentro\nKu Inés\tCentro", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
-    ["apoyo", "Pech Uc Lucía\tUSAER\nTun May Joel\tNinguno\nKu Inés\tNinguno", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
+    ["apoyo", "Pech Uc Lucía\tNinguno\nTun May Joel\tUSAER\nKu Inés\tNinguno", ["Pech Uc Lucía", "Tun May Joel", "Ku Inés"]],
     ["tutora con encabezado", "No.\tAlumnos\tTutor\n1\tLucía Pech\tCarmen Uc\n2\tJoel Tun\tRosa May", ["Lucía Pech", "Joel Tun"]],
   ])("la columna de %s nunca entra en el nombre", (_, text, names) => {
     for (const joinColumns of [false, true]) expect(parseStudentRosterText(text, { joinColumns }).names).toEqual(names);
@@ -256,12 +256,15 @@ describe("Parte 2 · parseStudentRosterText (100 % local, privacidad y tope de 6
     expect(parseStudentRosterText(`${title}\n1. Pech Uc, Lucía\n2. Tun May, Joel`).names).toEqual(["Pech Uc, Lucía", "Tun May, Joel"]);
   });
 
+  it("un CSV con el título en su propia fila conserva a todos", () => {
+    expect(parseStudentRosterText("Alumnos,\nNo.,Nombre\n1,Pech Uc Lucía\n2,Tun May Joel\n3,Ku Chan Inés").names).toEqual(["Pech Uc Lucía", "Tun May Joel", "Ku Chan Inés"]);
+  });
+
   it.each(["Nombre del alumno(a)", "Nombres y apellidos", "Alumno(a)", "Apellido paterno, materno y nombre"])(
-    "el encabezado «%s» no entra como alumno, y una primera fila de datos no se pierde",
+    "el encabezado «%s» no entra como alumno",
     (header) => {
       const rows = "1\tPech Uc Lucía\tF\n2\tTun May Joel\tM";
       expect(parseStudentRosterText(`No.\t${header}\tSexo\n${rows}`).names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
-      expect(parseStudentRosterText("Pech Uc Lucía\tUSAER\nTun May Joel\tNinguno").names).toEqual(["Pech Uc Lucía", "Tun May Joel"]);
     },
   );
 

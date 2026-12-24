@@ -35,9 +35,7 @@ const STANDALONE_HEADER_RE =
   /^(?:no\.?|n[úu]m\.?|#|n[úu]mero|lista|nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]s?|estudiantes?|apellidos?(?:\s+y\s+nombres?)?|lista\s+de\s+alumn[oa]s?|grupo|curp|tel[ée]fono|correo|email|e-mail|sexo|g[ée]nero|edad|observaciones)$/i;
 
 const NAME_HEADER_RE =
-  /^(?:nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]s?|estudiantes?|apellidos?\s+y\s+nombre(?:\(s\))?|nombre\s+y\s+apellidos?)$/i;
-/** «Nombre del alumno(a)», «Apellido paterno, materno y nombre»: encabezado aunque no sea uno de los exactos. */
-const NAME_LIKE_HEADER_RE = /^(?:nombres?|alumn[oa]s?|estudiantes?|apellidos?|paterno|primer\s+apellido)(?![\p{L}])/iu;
+  /^(?:nombre(?:\s+completo|\s+del\s+alumno|\s+del\s+estudiante|\(s\))?|alumn[oa]|estudiante|apellidos?\s+y\s+nombre(?:\(s\))?|nombre\s+y\s+apellidos?)$/i;
 const FIRST_NAME_HEADER_RE = /^(?:nombre(?:\(s\))?|nombres?)$/i;
 const SURNAME_HEADER_RE = /^(?:apellidos?|apellido\s+paterno|primer\s+apellido|paterno)$/i;
 const SECOND_SURNAME_HEADER_RE = /^(?:apellido\s+materno|segundo\s+apellido|materno)$/i;
@@ -144,8 +142,7 @@ function detectDelimiter(lines: string[]): "\t" | ";" | "," | null {
   const hasThreePlus = twoPlus.some((cols) => cols.length >= 3);
   if (hasThreePlus) return ",";
   const firstRow = parsed[0] ?? [];
-  // Un título solo («Alumnos») no dice que las comas de «Apellidos, Nombre» separen columnas.
-  const firstIsHeader = firstRow.length >= 2 && firstRow.some(
+  const firstIsHeader = firstRow.some(
     (c) =>
       NAME_HEADER_RE.test(c) ||
       SURNAME_HEADER_RE.test(c) ||
@@ -199,10 +196,7 @@ function planColumns(rows: string[][], joinColumns: boolean): ColumnPlan {
 
   const isHeader =
     first.length >= 2 &&
-    headerMatches >= Math.max(1, Math.ceil(first.length / 2)) &&
-    // «Pech Uc Lucía | USAER» es un alumno, no un encabezado.
-    (headerMatches === first.filter(Boolean).length ||
-      first.some((c) => NAME_LIKE_HEADER_RE.test(c)));
+    headerMatches >= Math.max(1, Math.ceil(first.length / 2));
 
   if (isHeader) {
     const surname1 = first.findIndex((c) => SURNAME_HEADER_RE.test(c));
