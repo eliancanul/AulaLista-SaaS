@@ -475,3 +475,11 @@ def test_column_widths_follow_the_text_within_limits():
     widths = _column_widths([["n", "texto"], ["1", "x" * 300]], 500)
     assert sum(widths) == pytest.approx(500)
     assert widths[1] > widths[0] >= MIN_COLUMN_WIDTH
+
+
+def test_date_is_the_teachers_and_not_utc():
+    # 20:30 del 21 en el centro de México ya es 22 en UTC.
+    pdf = render_markdown_pdf(
+        SAMPLE, context_line="", created_at=datetime(2026, 12, 22, 2, 30, tzinfo=UTC)
+    )
+    assert "21/12/2026" in _text(pdf)

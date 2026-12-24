@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AcentaController } from "./controller";
+import { LUNA_REQUESTS } from "./luna-requests";
 import {
   type GuidedPlanningRequest,
   type PlanningDocument,
@@ -24,8 +25,10 @@ const lines = (text: string) => (text === "" ? [] : text.split("\n"));
 const brief = (text: string) =>
   text.length > 110 ? `${text.slice(0, 110)}…` : text;
 
+const PLANNING_REQUEST = LUNA_REQUESTS.find(({ label }) => label === "Planeación")!.message;
+
 /** `topbarSlot` indefinido = menú original (encabezado clásico); definido = shell Barro. */
-export function GuidedForm({ controller, topbarSlot }: { controller: AcentaController; topbarSlot?: HTMLElement | null }) {
+export function GuidedForm({ controller, topbarSlot, onAskLuna }: { controller: AcentaController; topbarSlot?: HTMLElement | null; onAskLuna?: (message: string) => void }) {
   const barro = topbarSlot !== undefined;
   const s = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const q = s.guided;
@@ -130,7 +133,7 @@ export function GuidedForm({ controller, topbarSlot }: { controller: AcentaContr
           <p role="status">
             {s.generationAvailable
               ? "La generación con IA está configurada para un piloto limitado. La disponibilidad no garantiza admisión ni reserva presupuesto. Usa sólo entradas manuales autorizadas, sin datos sensibles ni identificables de alumnos o terceros. Revisa el resultado: no acredita alineación curricular."
-              : "La generación con IA no está disponible. Puedes crear un ejemplo de software de Ciencias naturales, 3.º de primaria, el cuidado del agua, aprendizaje activo y español. El contexto manual se conserva; no adapta el ejemplo ni acredita alineación NEM."}
+              : "Este formulario sólo crea un ejemplo fijo: el cuidado del agua, 3.º de primaria. Para una planeación de tu tema, pídesela a Luna."}
           </p>
           <button
             type="button"
@@ -143,6 +146,11 @@ export function GuidedForm({ controller, topbarSlot }: { controller: AcentaContr
           >
             Usar datos del ejemplo
           </button>
+          {onAskLuna && (
+            <button type="button" className="text-action" onClick={() => onAskLuna(PLANNING_REQUEST)}>
+              Pedir la planeación a Luna
+            </button>
+          )}
         </div>
         {!!Object.keys(errors).length && (
           <p role="alert" className="guided-error-summary">

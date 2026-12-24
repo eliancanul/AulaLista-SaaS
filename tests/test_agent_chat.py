@@ -89,6 +89,31 @@ def test_luna_knows_how_many_students_the_group_has_now(runtime_database, actors
     assert "Estudiante" not in json.dumps(messages)
 
 
+def test_long_channel_returns_the_latest_turns_in_order(
+    runtime_database, actors, monkeypatch
+):
+    monkeypatch.setattr("aulalista_api.agent_chat.MAX_TURNS_RETURNED", 2)
+    actor, scope = actors[0]
+    service = AgentChatService(runtime_database, provider=FakeAgentChatProvider())
+    group = make_group(runtime_database, actor, scope)["id"]
+    key = f"orchestrator:{group}"
+    for number in range(3):
+        service.send_turn(
+            actor,
+            scope,
+            key,
+            uuid4(),
+            AgentTurnRequest(
+                text=f"Mensaje {number + 1}",
+                expected_version=number,
+                agent_kind="orchestrator",
+                group_id=group,
+            ),
+        )
+    turns = service.get_channel(actor, scope, key)["turns"]
+    assert [t["user_text"] for t in turns] == ["Mensaje 2", "Mensaje 3"]
+
+
 def test_orchestrator_and_subject_agents_stay_isolated_with_compact_digests(
     runtime_database, actors
 ):

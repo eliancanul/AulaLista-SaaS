@@ -223,6 +223,8 @@ export type LunaCardPayload =
 export interface LunaTurn {
   id: string;
   createdAt: string; // HH:MM
+  /** Último turno guardado del chat cuando se agregó; la tarjeta queda después de él. */
+  afterTurn?: number;
   userText: string | null;
   mentions: StudentMention[];
   assistantText: string;

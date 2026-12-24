@@ -603,7 +603,10 @@ function Workspace({
       if (!userMovedFocus) {
         (focus ?? document.querySelector<HTMLElement>("main"))?.focus({ preventScroll: true });
       }
-      window.scrollTo(saved?.x ?? 0, saved?.y ?? 0);
+      // Al volver a la conversación se ve lo último que se dijo, no el primer mensaje.
+      const lastTurn = saved ? null : document.querySelector<HTMLElement>(".chat-turns > li:last-child");
+      if (lastTurn?.offsetParent) lastTurn.scrollIntoView({ block: "nearest" });
+      else window.scrollTo(saved?.x ?? 0, saved?.y ?? 0);
       if (position.reveal && !userMovedFocus) focus?.scrollIntoView({block: "nearest"});
     });
     return () => cancelAnimationFrame(frame);
@@ -1179,7 +1182,7 @@ function Workspace({
               </section>
             </div>
           )
-        ) : s.view === "annexes" ? <AnnexesView controller={controller} onAskLuna={askLuna} /> : s.view === "documents" ? <DocumentsView controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : <GuidedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} />) : s.view === "example" ? (
+        ) : s.view === "annexes" ? <AnnexesView controller={controller} onAskLuna={askLuna} /> : s.view === "documents" ? <DocumentsView controller={controller} onAskLuna={askLuna} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "printer" ? <PrintSettingsView controller={controller} /> : s.view === "billing" ? <BillingView api={controller.api} onOpenSupport={openSupport} /> : s.view === "account" ? <AccountView api={controller.api} onOpenSupport={openSupport} onOpenBilling={() => controller.navigate("billing")} /> : s.view === "conversations" ? <Conversations controller={controller} /> : s.view === "analytic" ? <AnalyticForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : s.view === "planning" ? (derived.origin ? <AnalyticDerivedForm controller={controller} topbarSlot={isBarroShell ? viewSlot : undefined} /> : <GuidedForm controller={controller} onAskLuna={askLuna} topbarSlot={isBarroShell ? viewSlot : undefined} />) : s.view === "example" ? (
           <section className="home-panel">
             <header className="home-heading">
               <Logo />

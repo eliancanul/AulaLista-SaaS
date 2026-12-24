@@ -21,6 +21,7 @@ from io import BytesIO
 from itertools import zip_longest
 from pathlib import Path
 from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -69,6 +70,13 @@ RULE = colors.HexColor("#d9d2cb")
 HEAD_BG = colors.HexColor("#f3ece6")
 BAND = colors.HexColor("#8a3f2c")
 SOFT_BG = colors.HexColor("#fbf7f3")
+
+
+def local_date(moment: datetime | None) -> str:
+    """Fecha del centro de México: de noche, la de UTC ya es la del día siguiente."""
+    if moment is None:
+        return ""
+    return moment.astimezone(ZoneInfo("America/Mexico_City")).strftime("%d/%m/%Y")
 
 
 @lru_cache(maxsize=1)
@@ -906,7 +914,7 @@ def _render(markdown: str, context_line: str, created_at: datetime | None) -> by
         blocks = blocks[:first] + blocks[first + 1 :]
     elif first is not None:
         heading = "Material de Luna"
-    date_text = created_at.strftime("%d/%m/%Y") if created_at else ""
+    date_text = local_date(created_at)
     meta = " · ".join(part for part in (context_line, date_text) if part)
 
     def on_page(canvas, doc):

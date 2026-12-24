@@ -169,33 +169,6 @@
 }
 .dc-scope .dc-derive { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--stroke); }
 .dc-scope .dc-derive-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--ink); }
-.dc-scope .dc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-.dc-scope .dc-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.dc-scope .dc-field span { font-size: 13px; font-weight: 600; color: var(--ink); }
-.dc-scope .dc-field :is(input, select) {
-  width: 100%; height: 42px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--stroke-2);
-  font: 400 14px var(--sans); color: var(--ink);
-}
-.dc-scope .dc-field :is(input, select):hover:not(:disabled) { border: 0; }
-
-/* ---------- Documentos: búsqueda web con citas ---------- */
-.dc-scope .dc-search-card { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
-.dc-scope .dc-search-form { display: flex; gap: 8px; flex-wrap: wrap; }
-.dc-scope .dc-search-form input {
-  flex: 1 1 240px; min-width: 0; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--stroke-2);
-  font: 400 14px var(--sans); color: var(--ink);
-}
-.dc-scope .dc-search-form input:hover:not(:disabled) { border: 0; }
-.dc-scope .dc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.dc-scope .dc-chip { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--hover); box-shadow: none; font: 500 13px var(--sans); color: var(--ink-2); }
-.dc-scope .dc-chip:hover:not(:disabled) { background: var(--select); color: var(--ink); border: 0; }
-.dc-scope .dc-citations { list-style: none; margin: 0; padding: 0; }
-.dc-scope .dc-citation { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--stroke); }
-.dc-scope .dc-citation > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.dc-scope .dc-citation-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.dc-scope .dc-citation a { color: var(--clay-ink); text-decoration: none; }
-.dc-scope .dc-citation a:hover { text-decoration: underline; }
-@container dc (max-width: 640px) { .dc-scope .dc-citation { flex-direction: column; } }
 
 /* ---------- Planeación y Programa analítico ---------- */
 .dc-page.dc-plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 28px; align-items: start; }

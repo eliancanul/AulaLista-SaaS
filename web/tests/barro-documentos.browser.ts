@@ -133,8 +133,8 @@ for (const vp of viewports) {
 
       // Interacción: elegir un documento abre su detalle con la derivación a Anexos.
       await rows.first().click();
-      await expect(page.getByRole("article", { name: "Documento seleccionado" })).toContainText("Convertir en material editable");
-      await expect(page.getByRole("button", { name: "Crear ficha editable en Anexos" })).toBeVisible();
+      await expect(page.getByRole("article", { name: "Documento seleccionado" })).toContainText("Pídele a Luna material con este texto");
+      await expect(page.getByRole("button", { name: "Hoja de ejercicios" })).toBeVisible();
       await noOverflow();
 
       // ---------------------------------------------------------------- Planeación

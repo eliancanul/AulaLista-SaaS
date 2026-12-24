@@ -8,7 +8,7 @@ import { UiIcon } from "./ui";
 import { CurricularContextPanel } from "./CurricularContextPanel";
 import { ProjectsView } from "./ProjectsView";
 import { ReplaceDraftDialog } from "./ReplaceDraftDialog";
-import { LUNA_REQUESTS, TOPIC, isUntouchedRequest } from "./luna-requests";
+import { LUNA_REQUESTS, TOPIC, isDocumentRequest, isUntouchedRequest } from "./luna-requests";
 import { projectsFor } from "./projects";
 import { LunaAvatar, NextSteps, buildTodayCards, greetingFor, type TodayTarget } from "./ChatHome";
 import { SchoolSwitcher } from "./SchoolSwitcher";
@@ -22,6 +22,8 @@ import {
   LunaCard,
   displayFirstName,
   extractAutocompleteWord,
+  answerAttendance,
+  isPlainAnswer,
   maskStudents,
   matchesLunaRule,
   runDecision,
@@ -46,6 +48,9 @@ import "./luna/luna.css";
 const IS_DEMO = import.meta.env.VITE_ACENTA_DEMO === "true";
 type DemoImportModule = typeof import("./luna/demo-import");
 const NO_LUNA_TURNS: LunaTurn[] = [];
+/** Las tarjetas se guardan sólo en pantalla: recuerdan tras qué turno del chat van, para no quedar debajo de lo que sigue. */
+const placeAfter = (turns: LunaTurn[], last: number | undefined) =>
+  last === undefined ? turns : turns.map((turn) => (turn.afterTurn === undefined ? { ...turn, afterTurn: last } : turn));
 const WORKSPACE_TAB = "workspace";
 const VIEW_TITLES: Record<GroupNavTarget, string> = {
   bitacora: "Bitácora",
@@ -369,8 +374,13 @@ export function Chat({
   const setLunaTurns = (next: LunaTurn[] | ((prev: LunaTurn[]) => LunaTurn[])) =>
     setLunaTurnsByGroup((all) => ({
       ...all,
-      [lunaGroupId]: typeof next === "function" ? next(all[lunaGroupId] ?? NO_LUNA_TURNS) : next,
+      [lunaGroupId]: placeAfter(
+        typeof next === "function" ? next(all[lunaGroupId] ?? NO_LUNA_TURNS) : next,
+        lastTurnRef.current,
+      ),
     }));
+  /** Número del último turno del chat; sin definir mientras no haya cargado. */
+  const lastTurnRef = useRef<number | undefined>(undefined);
   const lunaTurnsRef = useRef<LunaTurn[]>(lunaTurns);
   lunaTurnsRef.current = lunaTurns;
   const [printerPrefs, setPrinterPrefs] = useState<PrinterPrefs>(() => ({ ...DEFAULT_PRINTER_PREFS }));
@@ -661,6 +671,13 @@ export function Chat({
 
   const legacyTurns = thread.document?.turns ?? [];
   const agentTurns = agentThread.turns;
+  lastTurnRef.current = agentThread.channel ? agentTurns.at(-1)?.number ?? 0 : undefined;
+  const unplaced = lastTurnRef.current !== undefined && lunaTurns.some((turn) => turn.afterTurn === undefined);
+  useEffect(() => {
+    // Lo que se dijo mientras cargaba el chat va después de lo que ya había, no siempre al final.
+    if (unplaced) setLunaTurns((turns) => turns);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unplaced, lunaGroupId]);
   const sendingText = useAgentChat ? agentThread.sendingText : undefined;
   const hasMessages =
     (useAgentChat ? agentTurns.length > 0 || sendingText !== undefined : legacyTurns.length > 0) || lunaTurns.length > 0;
@@ -682,15 +699,18 @@ export function Chat({
   const isDemoImportMatch = (text: string) =>
     IS_DEMO && Boolean(demoImportCache?.isImportPlanningPrompt(text));
   const isGroupRuleWithoutGroup = !IS_DEMO && !hasGroup && matchesLunaRule(activeDraft.trim());
+  const fromDocument = isDocumentRequest(activeDraft);
   const isLocalRule =
-    (Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()))) ||
-    isGroupRuleWithoutGroup;
+    !fromDocument &&
+    ((Boolean(groupRepo) && (matchesLunaRule(activeDraft.trim()) || isDemoImportMatch(activeDraft.trim()))) ||
+      isGroupRuleWithoutGroup);
   const backendUnavailable =
     !useAgentChat &&
     state.availability === "unavailable" &&
     agentState.availability === "unavailable";
   const localFallbackAllowed =
     Boolean(groupRepo) &&
+    !fromDocument &&
     backendUnavailable &&
     !busy &&
     !thread.pending &&
@@ -798,6 +818,13 @@ export function Chat({
     if (!trimmed) return;
     // Con el tema sin escribir, Luna trabajaría sobre nada y cobraría el mensaje.
     if (selectTopic()) return setTopicMissing(true);
+    if (isDocumentRequest(trimmed)) {
+      if (!backendReady || composerBusy) return;
+      setEmptyGroupNotice(null);
+      markSent();
+      void (useAgentChat ? controller.agentChat.submit(activeTarget) : controller.chat.submit());
+      return;
+    }
     if (!IS_DEMO && !controller.schools.groupsKnown()) {
       // Sin saber si hay grupo, la orden se conserva en vez de contestar que no existe.
       setWaitingSchools(true);
@@ -812,6 +839,14 @@ export function Chat({
       return;
     }
     setEmptyGroupNotice(null);
+    // «¿Faltó Bruno?» se contesta con la lista; Luna no la ve y diría que no lo sabe.
+    const answer = groupRepo && groupLoaded ? answerAttendance(trimmed, groupRepo.snapshot()) : null;
+    if (answer) {
+      markSent();
+      appendLunaResult({ turn: answer });
+      setDraftValue("");
+      return;
+    }
     const decision = useAgentChat && !busy ? decisionStep(trimmed) : undefined;
     if (decision) {
       markSent();
@@ -1039,6 +1074,40 @@ export function Chat({
     },
   };
 
+  const lunaCards = (turns: LunaTurn[]) => groupRepo && groupState && turns.map((lt) => (
+    <li key={lt.id} className="chat-turn luna-turn">
+      {lt.userText && (
+        <article className="chat-message chat-user" aria-label="Tu mensaje">
+          <h2 className="sr-only">Tú</h2>
+          <HighlightedUserText text={lt.userText} mentions={lt.mentions} />
+        </article>
+      )}
+      <article className="chat-message chat-assistant" aria-label="Respuesta de Luna">
+        <h2 className="chat-assistant-head">
+          <LunaAvatar />
+          <span className="sr-only">Luna</span>
+        </h2>
+        <p>{lt.assistantText}</p>
+        {isPlainAnswer(lt) ? null : groupLoaded ? (
+          <LunaCard
+            turn={lt}
+            state={groupState}
+            repo={groupRepo}
+            activeSplitTurnId={activeTab?.kind === "view" ? activeTab.turnId : null}
+            handlers={lunaHandlers}
+          />
+        ) : (
+          // Sin la lista del grupo la tarjeta no tiene a quién nombrar.
+          <p className="chat-note">
+            {lt.status === "pending"
+              ? "Pendiente de enviar: se guarda solo al volver la conexión."
+              : "El detalle aparece cuando carguen los datos del grupo."}
+          </p>
+        )}
+      </article>
+    </li>
+  ));
+
   const isHome = !archive && !hasMessages;
 
   // Al enviar el primer mensaje, el composer viaja del centro a su lugar de abajo.
@@ -1056,7 +1125,7 @@ export function Chat({
     );
   }, [isHome]);
 
-  // Lo recién enviado y su respuesta quedan a la vista; abrir un historial no mueve la página.
+  // Lo recién enviado y su respuesta quedan a la vista.
   const turnsList = useRef<HTMLOListElement>(null);
   const justSent = useRef(false);
   const turnCount = agentTurns.length + lunaTurns.length;
@@ -1066,6 +1135,14 @@ export function Chat({
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     turnsList.current?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, [sendingText, turnCount]);
+  // La conversación se abre en lo último que se dijo, no en su primer mensaje. Los archivos se leen desde el principio.
+  const openedAtEnd = useRef<string | null>(null);
+  const loadedChannel = visible && !showProjects && !archive && agentTurns.length ? activeTarget.channelKey : null;
+  useLayoutEffect(() => {
+    if (openedAtEnd.current === loadedChannel) return;
+    openedAtEnd.current = loadedChannel;
+    if (loadedChannel) turnsList.current?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [loadedChannel]);
   const activeGroupLabel = hasGroup
     ? activeSchool.grade
     : groupState
@@ -1267,7 +1344,10 @@ export function Chat({
 
       <ol ref={turnsList} className="chat-turns" aria-label="Historial de la conversación">
         {useAgentChat
-          ? agentTurns.map((turn, idx) => {
+          ? <>
+            {lunaCards(lunaTurns.filter((lt) => lt.afterTurn !== undefined && lt.afterTurn < (agentTurns[0]?.number ?? Infinity)))}
+            {agentTurns.map((turn, idx) => {
+              const nextNumber = agentTurns[idx + 1]?.number ?? Infinity;
               const isArchivedTurn = throughTurn > 0 && turn.number <= throughTurn;
               const detectedSubjectLabel = resolveDetectedSubjectLabel(
                 turn.delegated_subject_id,
@@ -1310,8 +1390,10 @@ export function Chat({
                     <span>Conversación anterior · archivada</span>
                   </li>
                 )}
+                {lunaCards(lunaTurns.filter((lt) => lt.afterTurn !== undefined && lt.afterTurn >= turn.number && lt.afterTurn < nextNumber))}
               </Fragment>;
-            })
+            })}
+          </>
           : legacyTurns.map((turn, idx) => {
               const isArchivedTurn = throughTurn > 0 && turn.number <= throughTurn;
               return <Fragment key={turn.operation_id}>
@@ -1340,39 +1422,7 @@ export function Chat({
                 )}
               </Fragment>;
             })}
-        {groupRepo && groupState && lunaTurns.map((lt) => (
-          <li key={lt.id} className="chat-turn luna-turn">
-            {lt.userText && (
-              <article className="chat-message chat-user" aria-label="Tu mensaje">
-                <h2 className="sr-only">Tú</h2>
-                <HighlightedUserText text={lt.userText} mentions={lt.mentions} />
-              </article>
-            )}
-            <article className="chat-message chat-assistant" aria-label="Respuesta de Luna">
-              <h2 className="chat-assistant-head">
-                <LunaAvatar />
-                <span className="sr-only">Luna</span>
-              </h2>
-              <p>{lt.assistantText}</p>
-              {groupLoaded ? (
-                <LunaCard
-                  turn={lt}
-                  state={groupState}
-                  repo={groupRepo}
-                  activeSplitTurnId={activeTab?.kind === "view" ? activeTab.turnId : null}
-                  handlers={lunaHandlers}
-                />
-              ) : (
-                // Sin la lista del grupo la tarjeta no tiene a quién nombrar.
-                <p className="chat-note">
-                  {lt.status === "pending"
-                    ? "Pendiente de enviar: se guarda solo al volver la conexión."
-                    : "El detalle aparece cuando carguen los datos del grupo."}
-                </p>
-              )}
-            </article>
-          </li>
-        ))}
+        {lunaCards(useAgentChat ? lunaTurns.filter((lt) => lt.afterTurn === undefined) : lunaTurns)}
         {sendingText !== undefined && (
           <li key="sending" className="chat-turn is-sending">
             <article className="chat-message chat-user" aria-label="Tu mensaje">

@@ -1,6 +1,7 @@
 """El PDF de la rúbrica y la lista de cotejo con 0, 1, 28 y 45 estudiantes (spec 0027)."""
 
 from copy import deepcopy
+from datetime import UTC, datetime
 from io import BytesIO
 
 import pytest
@@ -135,3 +136,14 @@ def test_a_whole_group_fits_on_one_checklist_page():
     assert len(_pages(raw, _group(28))) == 1
     # Con más renglones de los que caben no se aprietan: pasan a otra hoja.
     assert len(_pages(raw, _group(45))) == 2
+
+
+def test_the_date_is_the_one_in_central_mexico():
+    raw = render_instrument_pdf(
+        build_instrument(deepcopy(RUBRIC)),
+        context_line="",
+        students=[],
+        created_at=datetime(2026, 12, 22, 2, 30, tzinfo=UTC),
+    )
+    text = PdfReader(BytesIO(raw)).pages[0].extract_text()
+    assert "21/12/2026" in text and "22/12/2026" not in text

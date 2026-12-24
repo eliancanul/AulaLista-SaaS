@@ -1,4 +1,5 @@
 import {
+  attendanceMarkOf,
   attendanceStatusOf,
   attendanceTotals,
   byList,
@@ -681,7 +682,7 @@ export function runLunaCommand(
     const { resolved, mentions } = resolveStudentsInText(text, before, { mode: "present", date, given });
     if (resolved.length > 0) {
       const target = resolved[0]!;
-      const prevStatus = attendanceStatusOf(before.attendance, target.studentId, date);
+      const prevStatus = attendanceMarkOf(before, target.studentId, date);
       const undoOperationId = !offline
         ? runCardBatch(() => {
             for (const r of resolved) repo.setAttendanceStatus(r.studentId, date, "present");
@@ -704,7 +705,7 @@ export function runLunaCommand(
           createdAt: formatClock(),
           userText: text,
           mentions,
-          assistantText: `Corregí la asistencia de ${displayShortStudent(student)}: quedó como «Asistió».`,
+          assistantText: `${prevStatus === "pending" ? "Anoté" : "Corregí"} la asistencia de ${displayShortStudent(student)}: quedó como «Asistió».`,
           status: offline ? "pending" : disambiguations.length > 0 ? "suggestion" : "corrected",
           hasDirectControls: true,
           undoOperationId,
@@ -716,7 +717,8 @@ export function runLunaCommand(
             date,
             affectedIds: resolved.map((r) => r.studentId),
             disambiguations,
-            correctionDiff: { studentId: target.studentId, from: prevStatus, to: "present" },
+            // Sin registro previo no hay nada que corregir.
+            ...(prevStatus === "pending" ? {} : { correctionDiff: { studentId: target.studentId, from: prevStatus, to: "present" as const } }),
           },
         },
       };

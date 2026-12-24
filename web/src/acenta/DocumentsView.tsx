@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AcentaController } from "./controller";
 import { ApiError } from "./api";
-import type { DidacticToolId } from "./annex-api";
+import { DOCUMENT_REQUESTS, documentRequest } from "./luna-requests";
 import {
   DocumentsClient,
   documentFileUrl,
-  type CitedWebResult,
   type TeacherDocumentItem,
 } from "./documents-api";
 import { createPortal } from "react-dom";
@@ -86,17 +85,6 @@ function docDetail(doc: TeacherDocumentItem): string {
   return statusLabel(doc.status);
 }
 
-const TOOL_OPTIONS: { id: DidacticToolId; label: string }[] = [
-  { id: "comprension-lectora", label: "Preguntas de comprensión lectora" },
-  { id: "adaptar-material", label: "Adaptar material (lectura fácil)" },
-  { id: "diagnostico-breve", label: "Diagnóstico breve" },
-  { id: "tarjetas-repaso", label: "Tarjetas de repaso recortables" },
-  { id: "quiz-proyectar", label: "Quiz interactivo para proyectar" },
-  { id: "sopa-de-letras", label: "Sopa de letras" },
-  { id: "rubrica-cotejo", label: "Rúbrica y lista de cotejo" },
-  { id: "proyecto-aula", label: "Proyecto de aula" },
-];
-
 /**
  * La búsqueda y «Subir» viven en la barra superior de Barro (`topbarSlot`).
  * En celular, o sin hueco (menú original), se dibujan al inicio de la vista.
@@ -104,9 +92,11 @@ const TOOL_OPTIONS: { id: DidacticToolId; label: string }[] = [
 export function DocumentsView({
   controller,
   topbarSlot,
+  onAskLuna,
 }: {
   controller: AcentaController;
   topbarSlot?: HTMLElement | null;
+  onAskLuna: (message: string) => void;
 }) {
   const client = useMemo(
     () => new DocumentsClient(controller.api),
@@ -129,15 +119,6 @@ export function DocumentsView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  // Annex derivation options
-  const [toolId, setToolId] = useState<DidacticToolId>("comprension-lectora");
-  const [customTopic, setCustomTopic] = useState("");
-
-  // Optional cited web search
-  const [query, setQuery] = useState("");
-  const [citations, setCitations] = useState<CitedWebResult[]>([]);
-  const [searchError, setSearchError] = useState("");
 
   const refresh = async () => {
     setLoading(true);
@@ -171,7 +152,6 @@ export function DocumentsView({
       const uploaded = await client.uploadDocument(file.name, b64);
       setDocs((prev) => [uploaded, ...prev]);
       setSelected(uploaded);
-      setCustomTopic("");
       setNotice(
         uploaded.status === "ready"
           ? `Documento «${uploaded.filename}» procesado correctamente (${uploaded.page_count || 1} pág.).`
@@ -212,7 +192,6 @@ export function DocumentsView({
 
   const handleSelect = async (doc: TeacherDocumentItem) => {
     setConfirmRevokeId(null);
-    setCustomTopic("");
     if (doc.status === "revoked") {
       setSelected(doc);
       return;
@@ -242,10 +221,10 @@ export function DocumentsView({
       }
       setConfirmRevokeId(null);
       setNotice(
-        `Acceso revocado y archivo binario purgado permanentemente («${purged.filename}»).`,
+        `Se eliminó «${purged.filename}».`,
       );
     } catch {
-      setError("No se pudo revocar y purgar el documento.");
+      setError("No se pudo eliminar el documento.");
     } finally {
       setBusy(null);
     }
@@ -260,51 +239,6 @@ export function DocumentsView({
       }, 1800);
     } catch {
       setError("No se pudo copiar al portapapeles.");
-    }
-  };
-
-  const handleGenerateAnnex = async () => {
-    if (!selected || selected.status !== "ready") return;
-    setBusy("generating");
-    setError("");
-    setNotice("");
-    try {
-      await client.generateAnnexFromDocument(selected.id, {
-        tool_id: toolId,
-        subject: subject.name,
-        grade: school.gradeLong,
-        topic: customTopic.trim() || undefined,
-      });
-      setNotice("Ficha editable creada en Anexos a partir de tu documento.");
-      controller.navigate("annexes");
-    } catch {
-      setError("No se pudo generar una ficha desde este documento.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleSearch = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!query.trim()) return;
-    setBusy("searching");
-    setSearchError("");
-    try {
-      const res = await client.webSearch(query.trim());
-      setCitations(res.citations);
-      if (res.citations.length === 0) {
-        setSearchError("No se encontraron fuentes verificables para esa consulta.");
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "web_search_unavailable") {
-        setSearchError(
-          "La búsqueda web con citas está desactivada por configuración (AULALISTA_WEB_SEARCH_ENABLED=true).",
-        );
-      } else {
-        setSearchError("No se pudo realizar la búsqueda en este momento.");
-      }
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -329,7 +263,7 @@ export function DocumentsView({
     ...(countKind("pdf") ? [{ id: "pdf" as const, label: "PDF" }] : []),
     ...(countKind("docx") ? [{ id: "docx" as const, label: "Word" }] : []),
     ...(countKind("img") ? [{ id: "img" as const, label: "Imágenes" }] : []),
-    ...(revokedCount ? [{ id: "purgados" as const, label: "Purgados", count: revokedCount }] : []),
+    ...(revokedCount ? [{ id: "purgados" as const, label: "Eliminados", count: revokedCount }] : []),
   ];
   const extractedText = selected?.extracted_text ?? "";
   const wordCount = extractedText.trim()
@@ -413,13 +347,13 @@ export function DocumentsView({
         <div className="dc-drop-copy">
           <b>
             {busy === "uploading"
-              ? "Validando y extrayendo texto de tu documento…"
+              ? "Leyendo tu documento…"
               : dragging
                 ? "Suelta aquí tu planeación o documento"
                 : "Arrastra tu planeación, lecturas o fotos del libro"}
           </b>
           <span>
-            El texto se extrae en un proceso aislado y puedes purgarlo cuando quieras.
+            Puedes eliminarlo cuando quieras.
             PDF, Word, PNG o JPG · máx. 10 MB.
           </span>
         </div>
@@ -494,10 +428,9 @@ export function DocumentsView({
             {selected.status === "revoked" ? (
               <>
                 <h2>{selected.filename}</h2>
-                <span className="dc-tag is-danger">Purgado permanentemente</span>
+                <span className="dc-tag is-danger">Eliminado</span>
                 <p className="dc-muted">
-                  El archivo binario y su texto extraído fueron eliminados de forma
-                  irreversible y bloqueados contra restauración.
+                  El archivo y su texto ya no existen.
                 </p>
               </>
             ) : (
@@ -508,8 +441,7 @@ export function DocumentsView({
                     <p className="dc-muted">
                       {formatBytes(selected.size_bytes)}
                       {selected.page_count > 0 ? ` · ${selected.page_count} pág.` : ""}
-                      {selected.ocr_engine === "luna" ? " · Hecho por Luna" : selected.ocr_engine ? ` · ${selected.ocr_engine}` : ""} · SHA-256{" "}
-                      <code>{selected.sha256.slice(0, 12)}…</code>
+                      {selected.ocr_engine === "luna" ? " · Hecho por Luna" : selected.ocr_engine ? ` · ${selected.ocr_engine}` : ""}
                     </p>
                   </div>
                   <div className="dc-actions">
@@ -549,7 +481,7 @@ export function DocumentsView({
                         )
                       }
                     >
-                      Revocar y purgar
+                      Eliminar
                     </button>
                   </div>
                 </div>
@@ -557,9 +489,8 @@ export function DocumentsView({
                 {confirmRevokeId === selected.id && (
                   <div className="dc-alert is-error dc-confirm" role="alert">
                     <p>
-                      <strong>¿Purgar permanentemente «{selected.filename}»?</strong>{" "}
-                      Se borrará el archivo binario y el texto extraído sin posibilidad de
-                      recuperarlo.
+                      <strong>¿Eliminar «{selected.filename}»?</strong>{" "}
+                      Se borran el archivo y su texto, y no se pueden recuperar.
                     </p>
                     <div className="dc-actions">
                       <button
@@ -568,7 +499,7 @@ export function DocumentsView({
                         disabled={busy !== null}
                         onClick={() => void handleRevoke(selected)}
                       >
-                        {busy === "revoking" ? "Purgando…" : "Sí, purgar ahora"}
+                        {busy === "revoking" ? "Eliminando…" : "Sí, eliminar"}
                       </button>
                       <button
                         type="button"
@@ -598,46 +529,27 @@ export function DocumentsView({
                     />
                     <div className="dc-derive">
                       <div className="dc-derive-head">
-                        <strong>Convertir en material editable</strong>
+                        <strong>Pídele a Luna material con este texto</strong>
                         <span className="dc-tag">
-                          {school.shortName} · {school.grade} · {subject.name}
+                          {school.shortName} · {school.grade}
                         </span>
                       </div>
-                      <div className="dc-fields">
-                        <label className="dc-field">
-                          <span>Herramienta didáctica</span>
-                          <select
-                            aria-label="Herramienta destino"
-                            value={toolId}
-                            onChange={(e) => setToolId(e.target.value as DidacticToolId)}
+                      <div className="dc-actions">
+                        {DOCUMENT_REQUESTS.map(({ label, icon, ask }) => (
+                          <button
+                            key={label}
+                            type="button"
+                            className="dc-btn"
+                            onClick={() => onAskLuna(documentRequest(selected.filename, extractedText, ask).message)}
                           >
-                            {TOOL_OPTIONS.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="dc-field">
-                          <span>Tema o título (opcional)</span>
-                          <input
-                            type="text"
-                            placeholder={selected.filename.replace(/\.[^.]+$/, "")}
-                            value={customTopic}
-                            onChange={(e) => setCustomTopic(e.target.value)}
-                          />
-                        </label>
+                            <UiIcon name={icon} size={16} />
+                            {label}
+                          </button>
+                        ))}
                       </div>
-                      <button
-                        type="button"
-                        className="dc-btn is-primary"
-                        disabled={busy !== null}
-                        onClick={() => void handleGenerateAnnex()}
-                      >
-                        {busy === "generating"
-                          ? "Creando ficha en Anexos…"
-                          : "Crear ficha editable en Anexos"}
-                      </button>
+                      {documentRequest(selected.filename, extractedText, "").trimmed && (
+                        <p className="dc-muted">Es un texto largo: Luna trabaja con el principio.</p>
+                      )}
                     </div>
                   </>
                 ) : (
@@ -651,77 +563,6 @@ export function DocumentsView({
           </article>
         )}
       </div>
-
-      <article className="dc-card dc-search-card">
-        <div>
-          <h2>Búsqueda web con citas verificables</h2>
-          <p className="dc-muted">
-            Devuelve únicamente enlaces HTTPS verificables con fecha de consulta para
-            respaldar tus planeaciones.
-          </p>
-        </div>
-        <form className="dc-search-form" onSubmit={(e) => void handleSearch(e)}>
-          <input
-            type="search"
-            aria-label="Consulta de búsqueda con citas"
-            placeholder="Ej. Ciclo del agua primaria México SEP"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <button
-            type="submit"
-            className="dc-btn"
-            disabled={busy !== null || !query.trim()}
-          >
-            {busy === "searching" ? "Buscando…" : "Buscar citas"}
-          </button>
-        </form>
-        <div className="dc-chips" aria-label="Ejemplos rápidos de búsqueda">
-          {[
-            "Ciclo del agua primaria SEP",
-            "Fracciones equivalentes 4° primaria NEM",
-            "Revolución Mexicana lectura primaria",
-          ].map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              className="dc-chip"
-              onClick={() => setQuery(suggestion)}
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
-        {searchError && <p className="dc-muted">{searchError}</p>}
-        {citations.length > 0 && (
-          <ul className="dc-citations">
-            {citations.map((c, idx) => {
-              const citeKey = `cite-${idx}`;
-              const formattedCitation = `${c.title} (${c.domain}) — ${c.url}`;
-              return (
-                <li key={idx} className="dc-citation">
-                  <div>
-                    <div className="dc-citation-title">
-                      <a href={c.url} target="_blank" rel="noreferrer">
-                        <strong>{c.title}</strong>
-                      </a>
-                      <span className="dc-tag">{c.domain}</span>
-                    </div>
-                    <p className="dc-muted">{c.snippet}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="dc-btn"
-                    onClick={() => void handleCopy(formattedCitation, citeKey)}
-                  >
-                    {copiedId === citeKey ? "Copiada ✓" : "Copiar cita"}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </article>
     </section>
   );
 }
