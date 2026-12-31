@@ -445,3 +445,48 @@
     color: var(--coral);
   }
 }
+
+.gp-root .gp-sync-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 1120px;
+  margin: 0 auto 12px;
+  padding: 0 28px;
+}
+
+.gp-root .gp-sync-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 0;
+}
+
+.gp-root .gp-sync-banner.is-pending {
+  background: var(--ochre-bg);
+  border: 1px solid var(--ac-ochre-border);
+  color: var(--ochre);
+}
+
+.gp-root .gp-sync-banner.is-error {
+  background: var(--coral-bg);
+  border: 1px solid var(--ac-danger-border);
+  color: var(--coral);
+}
+
+.gp-root .gp-sync-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .gp-root .gp-sync-stack {
+    padding: 0 16px;
+  }
+}

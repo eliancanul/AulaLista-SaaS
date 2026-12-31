@@ -1887,7 +1887,17 @@ export class GroupRepoManager {
     this.activeApi = api;
     this.activeGroupId = activeGroupId;
     if (typeof window !== "undefined") {
-      this.detachBeforeUnload = attachBeforeUnloadGuard(nextRepo);
+      const detachUnload = attachBeforeUnloadGuard(nextRepo);
+      const onOnline = () => {
+        if (nextRepo.saveState().phase === "pending") {
+          void nextRepo.retryPending();
+        }
+      };
+      window.addEventListener("online", onOnline);
+      this.detachBeforeUnload = () => {
+        detachUnload();
+        window.removeEventListener("online", onOnline);
+      };
     }
     void nextRepo.load();
     this.emit();

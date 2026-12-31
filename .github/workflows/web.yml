@@ -107,6 +107,11 @@ jobs:
         env:
           ACENTA_GUIDED_A11Y_GREP: ""
         run: uv run --locked --no-editable pytest tests/guided_accessibility_browser_integration.py
+      - name: Mi grupo reload journey through production bundle, real auth and PostgreSQL
+        if: ${{ !cancelled() && steps.web_dependencies.outcome == 'success' && steps.api_setup.outcome == 'success' && steps.web_build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        working-directory: .
+        # Production bundle (web/dist, no VITE_ACENTA_DEMO), real sessions/CSRF and PostgreSQL 17 (aulalista_runtime).
+        run: uv run --locked --no-editable pytest tests/mi_grupo_browser_integration.py
       - name: Preserve synthetic browser evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

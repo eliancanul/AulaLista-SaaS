@@ -9,4 +9,7 @@ export default defineConfig({
   server: {
     proxy: { "/auth": target, "/scopes": target, "/__test__": target },
   },
+  preview: {
+    proxy: { "/auth": target, "/scopes": target, "/__test__": target },
+  },
 });
